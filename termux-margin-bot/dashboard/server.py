@@ -5,7 +5,7 @@ Guvenlik
 * Yalnizca 127.0.0.1'e baglanir: Wi-Fi'daki diger cihazlar erisemez.
 * Erisim anahtari (data/dashboard_token, 0600): telefondaki baska uygulamalar da
   localhost'a istek atabilir; anahtar olmadan hicbir veri donmez.
-  Ilk giris ?t=ANAHTAR ile; sonra HttpOnly + SameSite=Strict cerez.
+  Ilk giris ?t=ANAHTAR ile; sonra HttpOnly + SameSite=Lax cerez (POST: Origin + CSRF).
 * Host basligi kontrolu: DNS rebinding ile kotu niyetli bir sitenin tarayici
   uzerinden panele erismesini engeller.
 * Katı CSP, nosniff, frame engeli; istek satirlari (anahtar iceren URL) loglanmaz.
@@ -116,7 +116,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy",
                              "default-src 'self'; script-src 'self'; style-src 'self' " + LWC_STYLE_HASH + "; img-src 'self' data:; "
-                             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             self.send_header("Cache-Control", "public, max-age=3600" if cache else "no-store")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
@@ -132,7 +132,9 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             c = SimpleCookie(self.headers.get("Cookie", ""))
             if COOKIE in c and hmac.compare_digest(c[COOKIE].value, token):
                 return True, False
-            t = (qs.get("t") or [""])[0]
+            t = (qs.get("t") or [""])[0].strip()
+            if "t=" in t:  # kilit sayfasina tum baglanti yapistirildiysa
+                t = t.rsplit("t=", 1)[1].split("&", 1)[0].strip()
             if t and hmac.compare_digest(t, token):
                 return True, True
             return False, False
@@ -149,10 +151,19 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             if not ok:
                 if url.path.startswith("/api/"):
                     return self._json(401, {"error": "yetkisiz"})
+                wrong = "t" in qs
                 body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                         "<title>Panel kilitli</title><body>"
-                        "<h3>Panel kilitli</h3><p>Telegram'da botunuza <b>/panel</b> yazin ve gelen "
-                        "baglantiyi acin.</p>").encode()
+                        "<h3>Panel kilitli</h3>"
+                        + ("<p><b>Baglanti gecersiz.</b> Telegram'dan yeni /panel baglantisi alin.</p>" if wrong else "")
+                        + "<p>1) Telegram'da botunuza <b>/panel</b> yazin.</p>"
+                        "<p>2) Gelen baglantiya <b>basili tutun &rarr; Kopyala</b>.</p>"
+                        "<p>3) Asagiya yapistirip <b>Giris</b>'e basin. (Bir kez yeterli.)</p>"
+                        "<form method=get action='/'>"
+                        "<input name=t autocomplete=off autocapitalize=off spellcheck=false "
+                        "size=34 placeholder='http://127.0.0.1:8000/?t=...'>"
+                        "<p><button type=submit>Giris</button></p>"
+                        "</form>").encode()
                 self._headers(401, "text/html; charset=utf-8", {"Content-Length": str(len(body))})
                 self.end_headers()
                 self.wfile.write(body)
@@ -160,7 +171,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             if via_url:  # anahtari URL'den cerezlere tasi, adres cubugunda birakma
                 self._headers(303, "text/plain", {
                     "Location": "/",
-                    "Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000",
+                    "Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000",
                 })
                 self.end_headers()
                 return

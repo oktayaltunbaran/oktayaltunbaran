@@ -35,7 +35,7 @@ içinde gerçek HTTP istekleriyle test edildi.
 
 ## Mimari güvenlik önlemleri
 
-- Panel yalnızca `127.0.0.1`; erişim anahtarı (0600) → HttpOnly + SameSite=Strict çerez;
+- Panel yalnızca `127.0.0.1`; erişim anahtarı (0600) → HttpOnly + SameSite=Lax çerez (yazma işlemleri ayrıca Origin + CSRF ile korunur); kilit sayfasında bağlantı yapıştırarak giriş;
   Host kontrolü (DNS rebinding); katı CSP; dizin dışına çıkma engeli; dış metinler `textContent`.
 - Uygulama (PWA): yalnızca manifest, servis çalışanı ve simgeler anahtarsız verilir (gizli bilgi
   içermez); uygulama kodu ve tüm `/api/` uçları anahtar ister. Servis çalışanı `/api/`

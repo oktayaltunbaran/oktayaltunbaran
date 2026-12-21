@@ -283,10 +283,21 @@ class TestServer(unittest.TestCase):
         self.assertEqual(r.getheader("Location"), "/")
         sc = r.getheader("Set-Cookie")
         self.assertIn("HttpOnly", sc)
-        self.assertIn("SameSite=Strict", sc)
+        self.assertIn("SameSite=Lax", sc)
         r, body = self.req("/api/status", cookie=self.cookie())
         self.assertEqual(r.status, 200)
         self.assertEqual(json.loads(body)["data"]["mode"], "paper")
+
+    def test_login_with_pasted_full_link(self):
+        from urllib.parse import quote
+        link = f" http://127.0.0.1:{self.dash.port}/?t={self.dash.token} "
+        r, _ = self.req("/?t=" + quote(link, safe=""))
+        self.assertEqual(r.status, 303)
+        self.assertIn("mb_auth=", r.getheader("Set-Cookie"))
+        r, body = self.req("/?t=" + quote("http://127.0.0.1/?t=yanlis", safe=""))
+        self.assertEqual(r.status, 401)
+        self.assertIn("gecersiz".encode(), body)
+        self.assertIn(b"<form", body)
 
     def test_dns_rebinding_blocked(self):
         r, _ = self.req("/api/status", host="evil.example.com", cookie=self.cookie())
