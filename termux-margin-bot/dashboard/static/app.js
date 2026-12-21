@@ -267,7 +267,7 @@ function renderMarkets() {
   const M = U.memes.map((c) => ({ ...c, _b: c.symbol }));
   const SC = state.mk.scan || new Set();
   const priceRow = (r) => el("div", { class: "row click", onclick: () => openChart(r.symbol) }, star(r._b),
-    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b, SC.has(r._b) ? el("span", { class: "small warn" }, "  🔍 tarayıcı") : ""), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume))),
+    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b, SC.has(r._b) ? el("span", { class: "small warn" }, "  🔍 tarayıcı") : ""), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume) + (r.listed ? " · " + r.listed.map((x) => x === r.venue ? x.toUpperCase() : x).join(", ") : ""))),
     el("div", { class: "num" }, el("div", null, fmtPx(r.last)), el("div", { class: "small " + cls(r.change_pct) }, fmtPct(r.change_pct))));
   const topRow = (c) => el("div", { class: "row click", onclick: () => openChart(c._b + "/USDT") }, star(c._b),
     el("div", { class: "grow" }, el("div", { class: "sym" }, c._b, el("span", { class: "muted small" }, c.rank ? "  #" + c.rank : "")), el("div", { class: "sub" }, c.name)),

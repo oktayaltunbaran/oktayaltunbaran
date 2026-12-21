@@ -81,6 +81,7 @@ class DashboardAPI:
         self._demo: Optional[DemoAccount] = None
         self._demo_lock = threading.Lock()
         self._px_cache: Dict[str, tuple] = {}
+        self._vmap: Dict[str, str] = {}  # panelin kendi coin -> borsa tablosu (Piyasalar listesinden)
 
     # ---------------------------------------------------------------- yardimcilar
     @property
@@ -90,7 +91,7 @@ class DashboardAPI:
                 self._md = self._md_factory()
             else:
                 from bot.exchanges import MarketData
-                self._md = MarketData([self.cfg.exec_exchange])
+                self._md = MarketData(self.cfg.data_exchanges)
         return self._md
 
     def _db(self) -> Optional[sqlite3.Connection]:
@@ -210,25 +211,38 @@ class DashboardAPI:
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")
 
+    def _venue(self, symbol: str) -> str:
+        """Coinin grafik/fiyat alinacagi borsa: botun tablosu > panelin tablosu > EXEC_EXCHANGE."""
+        v = getattr(self.engine, "venues", None)
+        m = getattr(v, "map", None) or {}
+        return m.get(symbol) or self._vmap.get(symbol) or self.cfg.exec_exchange
+
     def perps(self) -> Dict[str, Any]:
-        """Borsadaki TUM USDT vadeli ciftler (tek istek, 15 sn onbellek). Tarayicinin buldugu
-        kucuk coinler de dahil; hacme gore sirali."""
+        """Binance + OKX + Bybit'teki TUM USDT vadeli ciftler (borsa basina tek istek, 15 sn
+        onbellek). Ayni coin tek satir; hacim borsalarin toplami, fiyat secilen borsadan."""
+        from bot.venues import build
+
         def fetch():
-            with self._lock:
-                ex = self.md.swap[self.cfg.exec_exchange]
-                self.md._ensure(ex)
-                tick = ex.fetch_tickers()
-            rows = []
-            for sym, t in tick.items():
-                if not sym.endswith("/USDT:USDT") or t.get("last") is None:
-                    continue
-                rows.append({"symbol": sym.split(":")[0], "last": t.get("last"), "change_pct": t.get("percentage"),
-                             "quote_volume": t.get("quoteVolume") or 0, "ts": t.get("timestamp")})
-            rows.sort(key=lambda r: r["quote_volume"], reverse=True)
-            return rows
+            tickers, errors = {}, {}
+            for ex in self.cfg.data_exchanges:
+                try:
+                    with self._lock:
+                        cl = self.md.swap[ex]
+                        self.md._ensure(cl)
+                        tickers[ex] = cl.fetch_tickers()
+                except Exception as e:  # noqa: BLE001 - bir borsa duserse digerleri gosterilir
+                    errors[ex] = type(e).__name__
+                    log.info("panel perps %s: %s", ex, e)
+            rows = build(tickers, self.cfg.exec_exchange, 0.0, live=self.cfg.is_live)
+            self._vmap = {r.symbol: r.venue for r in rows}
+            return {"rows": [{"symbol": r.symbol, "venue": r.venue, "last": r.last, "change_pct": r.change_pct,
+                              "quote_volume": r.total_volume, "listed": sorted(r.listed)} for r in rows],
+                    "ok": sorted(tickers), "errors": errors}
 
         try:
-            return wrap(self._cached("perps", 15, fetch), "real", f"{self.cfg.exec_exchange} vadeli · tum ciftler")
+            d = self._cached("perps", 15, fetch)
+            src = " + ".join(d["ok"]) + " vadeli" + (f" · erisilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
+            return wrap(d["rows"], "real", src)
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")
 
@@ -392,7 +406,7 @@ class DashboardAPI:
         if hit and time.time() - hit[0] < 3:
             return hit[1]
         with self._lock:
-            ex = self.md.swap[self.cfg.exec_exchange]
+            ex = self.md.swap[self._venue(sym)]
             self.md._ensure(ex)
             px = float((ex.fetch_ticker(perp_symbol(sym)) or {}).get("last") or 0)
         self._px_cache[sym] = (time.time(), px)
@@ -400,16 +414,27 @@ class DashboardAPI:
 
     def _demo_candles(self, sym: str, n: int) -> list:
         with self._lock:
-            ex = self.md.swap[self.cfg.exec_exchange]
+            ex = self.md.swap[self._venue(sym)]
             self.md._ensure(ex)
             return ex.fetch_ohlcv(perp_symbol(sym), "1m", limit=n)
 
     def _demo_resolve(self, raw: str) -> Optional[str]:
+        """Once EXEC_EXCHANGE (canliya gecince ayni yer), yoksa OKX/Bybit listesinden."""
+        base = raw.upper().split("/")[0]
         with self._lock:
             ex = self.md.swap[self.cfg.exec_exchange]
             self.md._ensure(ex)
-            found = resolve_perp(ex, raw.upper().split("/")[0])
-        return found[0] if found else None
+            found = resolve_perp(ex, base)
+        if found:
+            return found[0]
+        if not self._vmap:
+            self.perps()
+        from bot.exchanges import split_multiplier
+        want = split_multiplier(base)[0]
+        for sym in self._vmap:
+            if split_multiplier(sym.split("/")[0])[0] == want:
+                return sym
+        return None
 
     @property
     def demo(self) -> DemoAccount:
@@ -522,9 +547,10 @@ class DashboardAPI:
 
         def fetch():
             with self._lock:
-                return self.md.ohlcv(self.cfg.exec_exchange, symbol, tf, limit=max(limit, 400))
+                return self.md.ohlcv(venue, symbol, tf, limit=max(limit, 400))
 
-        raw = self._cached(f"c:{symbol}:{tf}", 20, fetch)
+        venue = self._venue(symbol)
+        raw = self._cached(f"c:{venue}:{symbol}:{tf}", 20, fetch)
         h = [c[2] for c in raw]
         lo = [c[3] for c in raw]
         cl = [c[4] for c in raw]
@@ -547,23 +573,24 @@ class DashboardAPI:
             if t.closed_at:
                 marks.append({"t": t.closed_at, "type": "exit", "side": t.side, "price": t.exit_price,
                               "pnl": t.pnl_usdt, "reason": t.exit_reason, "id": t.id})
-        closed_n = len(closed_candles(raw, int(self.md.swap[self.cfg.exec_exchange].parse_timeframe(tf) * 1000)))
+        closed_n = len(closed_candles(raw, int(self.md.swap[venue].parse_timeframe(tf) * 1000)))
         return wrap({"symbol": symbol, "tf": tf, "candles": out_c, "ind": out_i, "marks": marks,
-                     "live_bar_open": closed_n < len(raw), "volumes": vol[cut:]},
-                    "real", f"{self.cfg.exec_exchange} vadeli")
+                     "live_bar_open": closed_n < len(raw), "volumes": vol[cut:], "venue": venue},
+                    "real", f"{venue} vadeli")
 
     def analysis(self, symbol: str) -> Dict[str, Any]:
         symbol = symbol.upper()
         if "/" not in symbol:
             symbol += "/USDT"
+        venue = self._venue(symbol)
         with self._lock:
-            raw = self.md.ohlcv(self.cfg.exec_exchange, symbol, self.cfg.timeframe, limit=1000)
+            raw = self.md.ohlcv(venue, symbol, self.cfg.timeframe, limit=1000)
         an = self.strategy.analyze(symbol, closed_candles(raw, self.cfg.timeframe_ms), None, None,
                                    require_market=False)
         d = analysis_to_dict(an)
         d["note"] = ("Piyasa filtreleri (funding/baz/sapma) panel analizinde uygulanmaz; "
                      "bot sinyal aninda 3 borsadan kontrol eder.")
-        return wrap(d, "computed", f"{self.cfg.exec_exchange} {self.cfg.timeframe} kapanmis mumlar")
+        return wrap(d, "computed", f"{venue} {self.cfg.timeframe} kapanmis mumlar")
 
     def signals(self) -> Dict[str, Any]:
         live = self._live()

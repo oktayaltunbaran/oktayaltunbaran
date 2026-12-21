@@ -111,6 +111,7 @@ class PaperBroker:
         self.md = md
         self.ex = md.swap[cfg.exec_exchange]
         self.storage = storage
+        self.venue_of = lambda symbol: cfg.exec_exchange  # Engine coklu borsa tablosunu baglar
         self.reset_note: Optional[str] = None
         self.reset_pending = False
         self._sync_start_equity()
@@ -150,12 +151,16 @@ class PaperBroker:
     def name(self) -> str:
         return f"{self.cfg.exec_exchange} (paper)"
 
+    def ex_for(self, symbol: str):
+        ex = self.md.swap.get(self.venue_of(symbol)) or self.ex
+        self.md._ensure(ex)
+        return ex
+
     def prepare(self, symbol: str) -> None:
-        self.md._ensure(self.ex)
+        self.ex_for(symbol)
 
     def market_info(self, symbol: str) -> MarketInfo:
-        self.md._ensure(self.ex)
-        return _market_info(self.ex, symbol)
+        return _market_info(self.ex_for(symbol), symbol)
 
     def equity(self) -> float:
         return float(self.storage.get("paper_equity", self.cfg.paper_start_equity))
@@ -165,7 +170,7 @@ class PaperBroker:
         return self.equity() - used
 
     def last_price(self, symbol: str) -> float:
-        return float(self.ex.fetch_ticker(perp_symbol(symbol))["last"])
+        return float(self.ex_for(symbol).fetch_ticker(perp_symbol(symbol))["last"])
 
     def open_position(self, symbol: str, side: str, plan: SizePlan, sl_dist: float, tp_dist: float) -> Dict[str, Any]:
         px = self.last_price(symbol)
@@ -186,7 +191,8 @@ class PaperBroker:
     def check(self, t: Trade) -> PositionStatus:
         psym = perp_symbol(t.symbol)
         since = int(t.meta.get("paper_checked_ms", t.opened_at))
-        candles = self.ex.fetch_ohlcv(psym, "1m", since=since, limit=500)
+        ex = self.md.swap.get(t.exchange) or self.ex_for(t.symbol)  # pozisyonun acildigi borsa
+        candles = ex.fetch_ohlcv(psym, "1m", since=since, limit=500)
         for c in candles:
             # Giris dakikasi (giristen onceki fiyatlari da icerir) ve oncesi atlanir
             if c[0] < t.opened_at:

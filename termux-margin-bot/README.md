@@ -213,6 +213,23 @@ sv restart marginbot
 olmayan yeni coinler sessizce atlanır). Stop borsada **stop-market** emridir: tetiklenince
 piyasa fiyatından kapanır (telefon kapalıyken de çalışır).
 
+**Çoklu borsa evreni (Binance + OKX + Bybit):** liste üç borsanın USDT vadeli çiftlerinin
+birleşimidir. `1000PEPE` ile `PEPE` gibi çarpanlı adlar tek coin sayılır; hacim üç borsanın
+toplamıdır. Her coin için veri ve simülasyon **bir borsadan** alınır: `EXCHANGE` borsasında
+varsa oradan, yoksa en hacimli borsadan (panelde rozet olarak görünür). Bir borsa yanıt
+vermezse diğerleriyle devam edilir. Tüm vadeli coinler için:
+
+```
+python main.py ayar SYMBOLS=ALL VOLUME_MIN_USD=5000000 MIN_PRICE_SOURCES=1
+sv restart marginbot
+```
+
+`MIN_PRICE_SOURCES` (1–3, varsayılan 2): sinyal için fiyatı doğrulayan borsa sayısı; tek
+borsada listeli coinlerin engellenmemesi için 1 gerekir (doğrulama zayıflar). **Canlı modda**
+yalnızca `EXCHANGE` borsasında listeli coinler işlenir (emir o borsaya gider). Akıllı tarayıcı
+şimdilik yalnızca Binance verisini kullanır. Düşük hacimli coinlerde kayma ve manipülasyon
+riski yüksektir; ilk döngü yüzlerce coinde birkaç dakika sürebilir.
+
 > ⚠️ **Geriye dönük test (25 hacimli coin, 2024–2025, 2 saatlik, 300$ × 5x, komisyon+kayma dahil):**
 > %20/%7 şeması 2637 işlemde isabet %23.4, kâr faktörü 0.88, işlem başına **−0.09R**
 > (≈ −5.000$; 2024: −0.04R, 2025: −0.14R). Aynı girişlerle Supertrend iz süren çıkış
@@ -647,7 +664,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-247 test (ağ gerektirmez):
+253 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -669,6 +686,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |
+| `test_venues` | Binance+OKX+Bybit birleşimi (çarpanlı ad tek coin, toplam hacim, borsa seçimi, canlıda yalnızca işlem borsası), bir borsa düşünce devam, önbellek, mum/simülasyon doğru borsadan, `SYMBOLS=ALL`, `MIN_PRICE_SOURCES` |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

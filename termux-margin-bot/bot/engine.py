@@ -78,6 +78,10 @@ class Engine:
         else:
             self.broker = PaperBroker(cfg, self.md, self.storage)
         self.universe = universe or (CoinUniverse(cfg, self.storage) if cfg.coins_enabled else None)
+        from .venues import Venues
+        self.venues = Venues(self.md, cfg)
+        if isinstance(self.broker, PaperBroker):
+            self.broker.venue_of = self.venue  # simulasyon: coin hangi borsadaysa fiyat oradan
         self.pending: Dict[str, Dict[str, Any]] = {}
         self.pending_close: Dict[str, float] = {}  # tek kullanimlik kapatma onaylari
         # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
@@ -168,45 +172,26 @@ class Engine:
 
     VOLUME_REFRESH_S = 1800
 
+    def venue(self, symbol: str) -> str:
+        """Coinin mum/fiyat alinacagi borsa (EXEC_EXCHANGE'de varsa her zaman orasi)."""
+        return self.venues.venue(symbol)
+
     def _volume_symbols(self) -> List[str]:
-        """SYMBOLS=VOLn: borsadaki USDT vadeli ciftlerden 24s hacmi en yuksek n tanesi (tek istek,
-        30 dk onbellek). 'Riskli' etiketli meme coinler ve stabil coinler haric. Liste alinamazsa
-        son basarili liste, o da yoksa sabit liste kullanilir."""
-        now = time.time()
-        cached = getattr(self, "_vol_cache", None)
-        if cached and now - cached[0] < self.VOLUME_REFRESH_S:
-            return list(cached[1])
+        """SYMBOLS=VOLn / ALL: Binance+OKX+Bybit USDT vadeli ciftlerinin birlesimi; toplam 24s
+        hacmi VOLUME_MIN_USD ustunde olan en hacimli n tanesi (30 dk onbellek). 'Riskli' meme
+        coinler haric. Liste alinamazsa son basarili liste, o da yoksa sabit liste."""
+        u = self.universe
         try:
-            ex = self.md.swap[self.cfg.exec_exchange]
-            self.md._ensure(ex)
-            tick = ex.fetch_tickers()
+            syms = self.venues.tradable(self.cfg.volume_min_usd, self.cfg.volume_count,
+                                        exclude=(lambda x: u.level_of(x) == RISKY) if u is not None else None)
         except Exception as e:  # noqa: BLE001
-            log.warning("hacim listesi: %s", e)
-            return list(cached[1]) if cached else list(self.cfg.symbols)
-        stable = {"USDC", "FDUSD", "TUSD", "BUSD", "USDP", "DAI", "USDE", "EUR", "USD1"}
-        rows = []
-        for sym, t in tick.items():
-            if not sym.endswith("/USDT:USDT"):
-                continue
-            spot = sym.split(":")[0]
-            if spot.split("/")[0] in stable:
-                continue
-            qv = float(t.get("quoteVolume") or 0)
-            if qv < self.cfg.volume_min_usd:
-                continue
-            if self.universe is not None and self.universe.level_of(spot) == RISKY:
-                continue
-            rows.append((qv, spot))
-        rows.sort(reverse=True)
-        out = [s for _, s in rows[: self.cfg.volume_count]]
-        if not out:
-            return list(cached[1]) if cached else list(self.cfg.symbols)
-        self._vol_cache = (now, out)
-        return list(out)
+            log.warning("coin listesi: %s", e)
+            syms = []
+        return syms or list(self.cfg.symbols)
 
     # ------------------------------------------------------------ analysis
     def analyze_symbol(self, symbol: str, record_oi: bool = False, with_market: bool = True):
-        raw = self.md.ohlcv(self.cfg.exec_exchange, symbol, self.cfg.timeframe, limit=max(1000, self.strategy.min_bars + 10))
+        raw = self.md.ohlcv(self.venue(symbol), symbol, self.cfg.timeframe, limit=max(1000, self.strategy.min_bars + 10))
         candles = closed_candles(raw, self.cfg.timeframe_ms)
         if not with_market:
             # Hizli tarama: yalnizca mumlar. Sinyal cikarsa cagiran taraf piyasa verisiyle tekrar degerlendirir.
@@ -447,7 +432,7 @@ class Engine:
         entry = float(res["entry"])
         t = Trade(
             mode=self.broker.mode,
-            exchange=self.cfg.exec_exchange,
+            exchange=self.venue(s.symbol) if self.broker.mode == "paper" else self.cfg.exec_exchange,
             symbol=s.symbol,
             side=s.side,
             qty=float(res["qty"]),
@@ -676,7 +661,7 @@ class Engine:
             rows = []
             for sym in self.symbols():
                 try:
-                    raw = self.md.ohlcv(self.cfg.exec_exchange, sym, self.cfg.timeframe,
+                    raw = self.md.ohlcv(self.venue(sym), sym, self.cfg.timeframe,
                                         limit=max(1000, self.strategy.min_bars + 10))
                     rows.append(self.strategy.analyze(sym, closed_candles(raw, self.cfg.timeframe_ms), None, None,
                                                       require_market=False))

@@ -90,6 +90,8 @@ class Settings:
     volume_symbols: bool = False
     volume_count: int = 100
     volume_min_usd: float = 20_000_000.0
+    # Sinyal icin fiyati dogrulayan en az borsa sayisi (tek borsada listeli coinler icin 1)
+    min_price_sources: int = 2
     universe_size: int = 30
     meme_count: int = 30
     universe_refresh_min: int = 360
@@ -277,8 +279,10 @@ class Settings:
             errs.append("DASHBOARD_PORT 1024..65535 olmali")
         if not (1 <= self.max_open_positions <= 10):
             errs.append("MAX_OPEN_POSITIONS 1..10 olmali")
-        if self.volume_symbols and not (10 <= self.volume_count <= 200):
-            errs.append("SYMBOLS=VOLn icin n 10..200 olmali")
+        if self.volume_symbols and not (10 <= self.volume_count <= 1000):
+            errs.append("SYMBOLS=VOLn icin n 10..1000 olmali (tumu: SYMBOLS=ALL)")
+        if self.min_price_sources not in (1, 2, 3):
+            errs.append("MIN_PRICE_SOURCES 1, 2 veya 3 olmali")
         if self.sl_roi_pct < 0 or self.sl_roi_pct >= 100:
             errs.append("SL_ROI_PCT 0..100 araliginda olmali")
         if self.max_daily_loss_usdt < (self.sl_loss_usdt if self.risk_mode == "fixed" else self.risk_per_trade_usdt):
@@ -346,6 +350,7 @@ _INT_FIELDS = {
     "LEVERAGE": "leverage",
     "MAX_CONSECUTIVE_LOSSES": "max_consecutive_losses",
     "MAX_OPEN_POSITIONS": "max_open_positions",
+    "MIN_PRICE_SOURCES": "min_price_sources",
     "CANDLE_CLOSE_DELAY_SEC": "candle_close_delay_sec",
     "CONFIRM_TIMEOUT_MIN": "confirm_timeout_min",
     "EMA_FAST": "ema_fast",
@@ -398,7 +403,11 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
             s.data_exchanges = [x.strip().lower() for x in raw["DATA_EXCHANGES"].split(",") if x.strip()]
         if raw.get("SYMBOLS"):
             val = raw["SYMBOLS"].strip().upper()
-            if val.startswith("VOL"):
+            if val == "ALL":  # uc borsadaki tum USDT vadeli ciftler (VOLUME_MIN_USD ustu)
+                s.auto_symbols = True
+                s.volume_symbols = True
+                s.volume_count = 1000
+            elif val.startswith("VOL"):
                 s.auto_symbols = True
                 s.volume_symbols = True
                 if val[3:].isdigit():

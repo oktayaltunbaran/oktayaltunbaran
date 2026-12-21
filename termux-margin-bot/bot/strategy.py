@@ -185,7 +185,7 @@ class Strategy:
             div = snap.divergence_pct
             if div is not None and div > c.max_price_divergence_pct:
                 an.blocks.append(f"Borsalar arasi fiyat sapmasi %{div:.2f} (> %{c.max_price_divergence_pct:g})")
-            if snap.sources_ok < 2:
+            if snap.sources_ok < max(1, getattr(c, "min_price_sources", 2)):
                 an.blocks.append(
                     f"Capraz dogrulama icin yetersiz borsa ({snap.sources_ok}/{len(snap.per_exchange)})"
                 )
