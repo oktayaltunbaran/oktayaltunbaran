@@ -5,6 +5,7 @@
   python -m bot backtest ETH 365  -> geriye donuk test (sembol yoksa hepsi)
   python -m bot chatid       -> bota yazdiginiz mesajdan chat id'nizi gosterir
   python -m bot ayar-guncelle -> .env'yi yeni sablona tasir (token/anahtar/mod korunur)
+  python -m bot sim-sifirla [tutar] -> simulasyon bakiyesini PAPER_START_EQUITY'den (veya tutardan) baslat
   python -m bot ayar ANAHTAR=DEGER ...  -> .env'de ayar degistir (dogrulanir; gizli anahtarlar haric)
   python -m bot kasa olustur [borsa] -> API anahtarlarini sifreli kasaya koy (.env'den tasir/temizler)
   python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
@@ -303,6 +304,37 @@ def cmd_set(args, base=None) -> int:
     return 0
 
 
+def cmd_paper_reset(args, cfg=None) -> int:
+    """Simulasyon bakiyesini elle yeniden baslatir. Acik simulasyon pozisyonu varsa reddeder.
+    Bot calisirken de guvenli: bakiye her islemde veritabanindan okunur."""
+    from .execution import reset_paper_equity
+    from .storage import Storage
+
+    cfg = cfg or load_settings()
+    amount = cfg.paper_start_equity
+    if args:
+        try:
+            amount = float(args[0])
+        except ValueError:
+            print("HATA: tutar sayi olmali (or. 3000).")
+            return 2
+    if not (1 <= amount <= 10_000_000):
+        print("HATA: tutar 1 ile 10.000.000 arasinda olmali.")
+        return 2
+    st = Storage(cfg.data_dir / "bot.sqlite3")
+    try:
+        if any(t.mode == "paper" for t in st.open_trades()):
+            print("Acik simulasyon pozisyonu var. Once kapatin (Telegram /kapat veya panel), sonra tekrar deneyin.")
+            return 3
+        print(reset_paper_equity(st, amount))
+    finally:
+        st.close()
+    if amount != cfg.paper_start_equity:
+        print(f"Not: .env'de PAPER_START_EQUITY={cfg.paper_start_equity:g}. Kalici olmasi icin: "
+              f"python main.py ayar PAPER_START_EQUITY={amount:g}")
+    return 0
+
+
 def _ask_keys(ex: str, ask):
     from .config import ExchangeKeys
     print(f"\n{ex.upper()} API anahtari (yazdiklariniz ekranda GORUNMEZ; yapistirabilirsiniz).")
@@ -431,6 +463,8 @@ def main(argv=None) -> int:
             return cmd_env_update()
         if sub in ("ayar", "set"):
             return cmd_set(rest)
+        if sub in ("sim-sifirla", "paper-reset"):
+            return cmd_paper_reset(rest)
         if sub in ("kasa", "vault"):
             return cmd_vault(rest)
         print(__doc__)

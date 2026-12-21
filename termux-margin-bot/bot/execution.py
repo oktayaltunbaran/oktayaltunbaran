@@ -90,6 +90,16 @@ def _exit_reason(t: Trade, exit_price: float) -> str:
 
 
 # ============================================================== PAPER
+def reset_paper_equity(st, new: float) -> str:
+    """Simulasyon bakiyesini yeni degerden baslat (acik pozisyon kontrolu cagirana aittir)."""
+    prev = float(st.get("paper_equity", new))
+    st.set("paper_equity", float(new))
+    st.set("paper_start", float(new))
+    st.set("paper_reset_at", int(time.time() * 1000))
+    st.log_signal("-", None, "paper_reset", {"from": prev, "to": float(new)})
+    return f"Simulasyon bakiyesi {prev:.2f} -> {float(new):g} USDT olarak yeniden baslatildi."
+
+
 class PaperBroker:
     """Gercek piyasa verisiyle simulasyon. 1 dakikalik mumlarla SL/TP fitil
     kontrolu yapar; ayni dakikada ikisi de degdiyse KOTUMSER varsayim (SL)."""
@@ -121,8 +131,12 @@ class PaperBroker:
             st.set("paper_equity", new)
             st.set("paper_start", new)
             return
-        old = st.get("paper_start")
-        if old is not None and float(old) == new:
+        raw = st.get("paper_start")
+        # Eski surumler baslangici kaydetmezdi; o zamanlar tek deger varsayilandi (30)
+        old = float(raw) if raw is not None else float(Settings.paper_start_equity)
+        if old == new:
+            if raw is None:
+                st.set("paper_start", new)
             return
         if any(t.mode == "paper" for t in st.open_trades()):
             self.reset_pending = True
@@ -130,15 +144,7 @@ class PaperBroker:
                                "bakiye bu pozisyon kapaninca otomatik olarak yeniden baslatilacak.")
             return
         self.reset_pending = False
-        if old is None and st.closed_trades(mode="paper"):
-            st.set("paper_start", new)  # eski kurulum, gecmisli: baslangic bilinmiyor, bakiyeye dokunma
-            return
-        prev = float(st.get("paper_equity"))
-        st.set("paper_equity", new)
-        st.set("paper_start", new)
-        st.set("paper_reset_at", int(time.time() * 1000))
-        st.log_signal("-", None, "paper_reset", {"from": prev, "to": new})
-        self.reset_note = f"Simulasyon bakiyesi {prev:.2f} -> {new:g} USDT olarak yeniden baslatildi."
+        self.reset_note = reset_paper_equity(st, new)
 
     @property
     def name(self) -> str:

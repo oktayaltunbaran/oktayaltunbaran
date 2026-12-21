@@ -83,7 +83,7 @@ def trade(st, status="closed"):
 class TestPaperEquityReset(unittest.TestCase):
     def setUp(self):
         self.cfg = settings(paper_start_equity=30)
-        self.st = Storage(self.cfg.data_dir / "p.sqlite3")
+        self.st = Storage(self.cfg.data_dir / "bot.sqlite3")
         self.addCleanup(self.st.close)
         self.md = FakeMD({}, {}, {})
 
@@ -121,11 +121,34 @@ class TestPaperEquityReset(unittest.TestCase):
         self.st.set("paper_equity", 30)  # eski surum: paper_start kaydi yok
         self.assertEqual(self.broker(3000).equity(), 3000)
 
-    def test_legacy_install_with_history_kept(self):
-        self.st.set("paper_equity", 41.2)
+    def test_legacy_install_with_history_unchanged_setting_kept(self):
+        self.st.set("paper_equity", 41.2)  # eski surum, ayar hep 30
         trade(self.st)
-        self.assertEqual(self.broker(3000).equity(), 41.2)
-        self.assertEqual(self.st.get("paper_start"), 3000)
+        self.assertEqual(self.broker(30).equity(), 41.2)
+        self.assertEqual(self.st.get("paper_start"), 30)
+
+    def test_legacy_install_with_history_then_changed_resets(self):
+        # Kullanici senaryosu: eski surum, 30$ ile kapanmis islem var, ayar 3000 yapildi
+        self.st.set("paper_equity", 29.7)
+        trade(self.st)
+        self.assertEqual(self.broker(3000).equity(), 3000)
+
+    def test_cli_paper_reset(self):
+        from bot.__main__ import cmd_paper_reset
+        self.broker(30)
+        self.cfg.paper_start_equity = 3000
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            trade(self.st, status="open")
+            self.assertEqual(cmd_paper_reset([], cfg=self.cfg), 3)
+            t = self.st.open_trades()[0]
+            t.status, t.closed_at = "closed", 5
+            self.st.update_trade(t)
+            self.assertEqual(cmd_paper_reset([], cfg=self.cfg), 0)
+            self.assertEqual(cmd_paper_reset(["abc"], cfg=self.cfg), 2)
+            self.assertEqual(cmd_paper_reset(["0"], cfg=self.cfg), 2)
+        self.assertEqual(float(self.st.get("paper_equity")), 3000)
+        self.assertIn("3000", buf.getvalue())
 
 
 if __name__ == "__main__":
