@@ -1065,22 +1065,36 @@ class Engine:
 
     def cmd_ayarlar(self, args):
         c = self.cfg
-        self.notify("\n".join([
-            "<b>Ayarlar</b> (degistirmek icin .env + yeniden baslatma)",
-            f"Borsa {c.exec_exchange} · Mod {c.mode} · Testnet {c.use_testnet}",
-            f"Marjin {c.margin_usdt:g} USDT · Kaldirac {c.leverage}x · Max nominal {c.max_notional_usdt:g}",
-            f"Islem basi risk {c.risk_per_trade_usdt:g} · Gunluk max kayip {c.max_daily_loss_usdt:g}",
-            f"Ust uste kayip limiti {c.max_consecutive_losses} · Min bakiye {c.min_equity_usdt:g}",
-            f"Strateji: <b>{c.strategy}</b> · risk modu: <b>{c.risk_mode}</b>",
-            (f"Sabit sema: {c.fixed_margin_usdt:g}$ x {c.leverage} = {c.fixed_margin_usdt * c.leverage:g}$ nominal · "
-             f"hedef +%{c.tp_roi_pct:g} ROI (~{c.fixed_margin_usdt * c.tp_roi_pct / 100:g}$ net) · "
-             f"stop -{c.sl_loss_usdt:g}$ net" if c.fixed else ""),
-            (f"Supertrend({c.st_len},{c.st_mult:g}) + EMA{c.ema_slow} · stop ST∓{c.st_stop_atr:g}ATR "
-             f"(%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · cikis: ST donusu" if c.trailing else
-             f"SL {c.atr_sl_mult:g}×ATR (%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · TP {c.tp_r_mult:g}R · "
-             f"BE {c.breakeven_at_r:g}R · maks. {c.max_hold_candles} mum"),
-            f"Funding limit %{c.funding_limit * 100:g}",
-        ]))
+        if c.auto_symbols and c.volume_symbols:
+            uni = f"hacmi en yuksek {c.volume_count} vadeli cift (>= {c.volume_min_usd / 1e6:g}M$)"
+        elif c.auto_symbols:
+            uni = f"Top {c.universe_size} (CoinGecko hacmi)"
+        else:
+            uni = f"sabit liste ({len(c.symbols)})"
+        lines = [
+            "<b>Ayarlar</b> (degistirmek: Termux'ta <code>python main.py ayar ANAHTAR=DEGER</code> + yeniden baslatma)",
+            f"Borsa {c.exec_exchange} · Mod {c.mode} · Testnet {c.use_testnet} · oto islem {'acik' if self.auto else 'kapali'}",
+            f"Coinler: {esc(uni)} · {c.timeframe}",
+            f"Strateji: <b>{c.strategy}</b> · giris: Supertrend({c.st_len},{c.st_mult:g}) donusu + EMA{c.ema_slow} yonu",
+        ]
+        if c.fixed:
+            sl_txt = f"-%{c.sl_roi_pct:g} ROI (~{c.sl_loss_usdt:g}$ net)" if c.sl_roi_pct > 0 else f"-{c.sl_loss_usdt:g}$ net"
+            lines.append(f"Sabit sema: {c.fixed_margin_usdt:g}$ x {c.leverage} = {c.fixed_margin_usdt * c.leverage:g}$ nominal · "
+                         f"hedef +%{c.tp_roi_pct:g} ROI (~{c.fixed_margin_usdt * c.tp_roi_pct / 100:g}$ net) · stop {sl_txt} "
+                         "(borsada stop-market)")
+        elif c.trailing:
+            lines.append(f"Risk bazli: islem basi risk {c.risk_per_trade_usdt:g}$ · marjin {c.margin_usdt:g}$ x {c.leverage} · "
+                         f"stop ST∓{c.st_stop_atr:g}ATR (%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · cikis: ST donusu")
+        else:
+            lines.append(f"Risk bazli: islem basi risk {c.risk_per_trade_usdt:g}$ · SL {c.atr_sl_mult:g}×ATR "
+                         f"(%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · TP {c.tp_r_mult:g}R · BE {c.breakeven_at_r:g}R · "
+                         f"maks. {c.max_hold_candles} mum")
+        lines += [
+            f"Ayni anda en fazla {c.max_open_positions} pozisyon · gunluk max kayip {c.max_daily_loss_usdt:g}$ · "
+            f"ust uste kayip limiti {c.max_consecutive_losses} · min bakiye {c.min_equity_usdt:g}$",
+            f"Funding limit %{c.funding_limit * 100:g} · komisyon %{c.fee_rate * 100:g} · kayma %{c.slippage_pct:g}",
+        ]
+        self.notify("\n".join(lines))
 
     # ------------------------------------------------------------ lifecycle
     def reconcile(self) -> bool:
