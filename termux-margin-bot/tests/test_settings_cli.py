@@ -109,6 +109,13 @@ class TestPaperEquityReset(unittest.TestCase):
         b = self.broker(3000)
         self.assertEqual(b.equity(), 30)
         self.assertIn("acik simulasyon", b.reset_note)
+        self.assertIsNone(b.apply_pending_reset())  # hala acik
+        t = self.st.open_trades()[0]
+        t.status, t.closed_at = "closed", 5
+        self.st.update_trade(t)
+        self.assertIn("3000", b.apply_pending_reset())
+        self.assertEqual(b.equity(), 3000)
+        self.assertIsNone(b.apply_pending_reset())
 
     def test_legacy_install_without_trades_resets(self):
         self.st.set("paper_equity", 30)  # eski surum: paper_start kaydi yok

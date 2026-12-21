@@ -102,7 +102,16 @@ class PaperBroker:
         self.ex = md.swap[cfg.exec_exchange]
         self.storage = storage
         self.reset_note: Optional[str] = None
+        self.reset_pending = False
         self._sync_start_equity()
+
+    def apply_pending_reset(self) -> Optional[str]:
+        """Acik pozisyon yuzunden ertelenen bakiye degisikligini, pozisyonlar kapaninca uygula."""
+        if not self.reset_pending:
+            return None
+        self.reset_note = None
+        self._sync_start_equity()
+        return None if self.reset_pending else self.reset_note
 
     def _sync_start_equity(self) -> None:
         """PAPER_START_EQUITY degistiyse simulasyon bakiyesini yeni degerden baslat.
@@ -116,9 +125,11 @@ class PaperBroker:
         if old is not None and float(old) == new:
             return
         if any(t.mode == "paper" for t in st.open_trades()):
+            self.reset_pending = True
             self.reset_note = (f"PAPER_START_EQUITY {new:g} oldu ama acik simulasyon pozisyonu var; "
-                               "bakiye pozisyon kapaninca, bir sonraki acilista sifirlanacak.")
+                               "bakiye bu pozisyon kapaninca otomatik olarak yeniden baslatilacak.")
             return
+        self.reset_pending = False
         if old is None and st.closed_trades(mode="paper"):
             st.set("paper_start", new)  # eski kurulum, gecmisli: baslangic bilinmiyor, bakiyeye dokunma
             return

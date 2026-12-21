@@ -209,6 +209,10 @@ class Engine:
     # ------------------------------------------------------------ cycle
     def run_cycle(self) -> None:
         cfg = self.cfg
+        if getattr(self.broker, "reset_pending", False):
+            note = self.broker.apply_pending_reset()
+            if note:
+                self.notify("ℹ️ " + esc(note))
         cand: List[tuple] = []
         summary: List[str] = []
         bar_close_limit = cfg.timeframe_ms // 4  # mum kapanisindan sonra en fazla 30 dk (2s icin)
