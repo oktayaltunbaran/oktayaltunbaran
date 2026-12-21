@@ -329,6 +329,23 @@ Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorların�
 > stratejiden gelir. "Olası" etiketli dedektörler örüntü hipotezidir; bu dedektörlerin
 > getiri üzerindeki etkisi henüz geriye dönük test edilmedi.
 
+
+## ORION araştırma katmanı (deneysel, emir göndermez)
+
+Görev tanımı `docs/orion/PROMPT.md`, yol haritası `docs/orion/ROADMAP.md`. ORION botun yerine
+geçmez; ölçer ve önerir, risk motorunu ve kasayı aşamaz. Şu an **Faz 2 (veri + doğrulama)** tamam.
+
+```bash
+python -m orion veri-indir                     # 25 coin, 2s mum + funding, 2021'den beri (~60 MB, birkaç dk)
+python -m orion veri-indir --metrics 2026-10   # + OI / long-short oranları (günlük dosya; uzun tarih = çok indirme)
+python -m orion kalite                         # eksik mum, sıçrama, geçersiz satır, eski veri raporu
+python -m orion deneyler [E001]                # deney kaydı (silinmez)
+```
+
+Veri `data/orion.sqlite3`'e yazılır (botun veritabanından ayrı). Kaynak yalnızca
+`data.binance.vision`. Aylık arşivde eksik kalan günler aynı kaynağın günlük dosyalarından
+tamamlanır; orada da yoksa boşluk raporlanır, doldurulmaz.
+
 ## Mobil panel
 
 Bot çalışırken telefonun tarayıcısında açılan koyu temalı terminal. **Ek kurulum
@@ -677,7 +694,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-291 test (ağ gerektirmez):
+309 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -697,6 +714,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
 | `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
 | `test_shadow` | Şema deneyi: gölge giriş (aynı 21$ risk, 1500$ tavan, kayma), coin başına bir + 9 sınırı, iz süren stop yalnızca lehte, ST dönüşünde kapanış ve aynı mumda ters giriş yok, 1 dk mumlarla SL / iz-stop, ağ hatası yutulur, boş marjin yoksa giriş yok, yan yana rapor (düşüş, kayıp serisi, az örnek), gölge hatası gerçek işlemi durdurmaz, canlıda kapalı, `/karne` ve panel uç noktası |
+| `test_orion_data` | ORION Faz 2: mum/funding/metrics ayrıştırma (başlık, tekrar, sırasız, mikro saniye), metrics 2s kovaya indirgeme (kapanışta bilinen son OI), zip ve alan adı korumaları, dosya planı, kaldığı yerden devam + yakın tarihli eksik dosyayı yeniden deneme, günlük dosyayla boşluk onarımı, kalite raporu (boşluk, sıçrama, geçersiz OHLC, taker > hacim, eski veri), yalnızca eklenebilir deney kaydı (durum geçişleri, gerekçe zorunluluğu, dokunulmaz testi bir kez açma) |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |

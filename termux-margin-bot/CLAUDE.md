@@ -61,6 +61,15 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   - Rapor: `/karne` ikinci bölüm + panel Tarayıcı sekmesi ⚖️ kartı (`/api/experiment`).
   - Gölge hatası `_shadow_call` ile yalnızca loglanır; gerçek işlem asla durmaz.
 
+## 2b. ORION araştırma katmanı (`orion/`)
+
+- Önce `docs/orion/PROMPT.md` (görev + kararlar) ve `docs/orion/ROADMAP.md` (faz durumu) okunur.
+- ORION emir göndermez, risk motorunu/kasayı aşamaz; yalnızca ölçer ve önerir. Fazlar atlanmaz.
+- Veri `data/orion.sqlite3` (yalnız `data.binance.vision`); `python -m orion veri-indir | kalite | deneyler`.
+- Deney kaydı `orion/experiments/registry.jsonl` yalnızca eklenebilir: elle düzenlenmez, silinmez.
+  Dokunulmaz test (2026) deney başına bir kez açılır.
+- Durum: Faz 1–2 tamam; sıradaki Faz 3 (davranış özellikleri).
+
 ## 3. Değişmez kurallar
 
 - **Canlı modda demo hesap kapalı** (`cfg.is_live` → demo uçları devre dışı).
@@ -116,8 +125,8 @@ bash termux/update.sh                      # git pull + testler
   - Test yeri `tests/test_<modül>.py`; sahte borsa/Telegram için `tests/helpers.py`.
 - **İşin sonunda tüm testleri çalıştır.** Sonucu dürüstçe raporla; kırmızı testi gizleme veya atlama.
 - Statik kontroller:
-  - `pyflakes bot dashboard scanner tests` temiz kalmalı.
-  - Güvenlik değişikliğinde `bandit -r bot dashboard scanner`.
+  - `pyflakes bot dashboard scanner orion tests` temiz kalmalı.
+  - Güvenlik değişikliğinde `bandit -r bot dashboard scanner orion`.
 - `README.md` ve `SECURITY.md` içindeki test sayısını güncel tut.
 - **Kapsam dışı değişiklik yapma**: istenmeyen yeniden düzenleme, ayar varsayılanı değişikliği
   veya yeni bağımlılık ekleme.

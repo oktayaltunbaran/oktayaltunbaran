@@ -1,6 +1,7 @@
 # ORION — Araştırma yol haritası, mimari ve ilk hipotezler (Faz 1)
 
-Durum: **taslak, onay bekliyor.** Bu belge kod içermez; hiçbir modül yazılmadı.
+Durum: **Faz 1 tamam, Faz 2 tamam (21.12.2026).** Kararlar `PROMPT.md` sonunda. Deney kaydı:
+`orion/experiments/registry.jsonl` (`python -m orion deneyler`).
 Canlı işlem yok; Faz 13'e kadar yalnızca geçmiş veri + paper.
 
 ## 0. İlkeler
@@ -186,9 +187,33 @@ Faz 2 kaynak tahmini:
 - Telefonda klines + metrics + funding (25 coin × 6 yıl) sıkıştırılmış SQLite'ta kabaca birkaç yüz MB.
 - `aggTrades` ve `bookDepth` telefona indirilmez.
 
-## 8. Açık sorular (kullanıcı kararı)
+## 8. Kararlar (önceki açık sorular)
 
-1. ORION, `termux-margin-bot/orion/` alt paketi mi olsun (önerilen), yoksa ayrı bir klasör/depo mu?
-2. Ağır hesaplar (HMM, gradient boosting, aggTrades) bilgisayarda/bulutta yapılabilir mi, yoksa
-   her şey telefonda mı kalmalı? (İkincisi bazı yöntemleri dışarıda bırakır.)
-3. Coin evreni: araştırma için sabit 25 coin (karşılaştırılabilirlik) mi, yoksa telefondaki ALL mı?
+1. Yer: `termux-margin-bot/orion/` alt paketi; veri `data/orion.sqlite3`.
+2. Hesap: telefonda saf Python. Ağır yöntemler gerektiği fazda önce saf Python ile denenir;
+   dışarıda eğitim yalnızca kullanıcı onayıyla.
+3. Evren: sabit 25 coin (araştırma). Botun canlı evreni değişmez.
+
+## 9. Faz 2 sonucu (gerçek veriyle, 21.12.2026)
+
+- 25 coin, 2021-01 → 2026-12-20:
+  - 2s mum + funding, 4.050 dosya, 0 hata.
+  - 494 dosya "yok": coinin listelenmesinden önceki aylar, beklenen durum.
+  - Veritabanı ~62 MB.
+- **Bulgu 1:** Binance'in aylık mum dosyalarında 2022-02-26..28 ve 2022-04-01..02 eksik
+  (SOL, XRP, LTC, TRX, NEAR, FIL; coin başına 60 mum). Aynı günlerin günlük dosyaları tam.
+  `repair_gaps` bu boşlukları günlük dosyalarla kapattı (360 mum). Sonuç: 25 coinde eksik mum 0.
+- **Bulgu 2:** INJ 2023-09-20 12:00 mumunda taker alım hacmi > toplam hacim (kaynak tutarsızlığı).
+  - Rapor: SORUNLU.
+  - E001'de (taker payı) bu mum dışlanacak.
+- **Bulgu 3:** metrics dosyalarında satırlar zamana göre sırasız (BTC'de 81 günde 2.531 satır).
+  - Ayrıştırıcı sıralayıp tekilleştiriyor.
+  - 2s kovaya indirgeme sonrası kapsam %100, kova başına 24 ölçüm.
+- **Sıçrama işareti:**
+  - Ölçüt: 8 × robust σ.
+  - Hata değil, inceleme işareti. 2025-10-10 çöküşü gibi gerçek olaylar burada görünür.
+  - Düşük oynaklıklı coinlerde (TRX, BNB) sayı yüksek; yalnızca bilgi amaçlı.
+- **Dokunulmaz test uyarısı:** E000 taban çizgisi (2024-12..2026-12) 2026'yı da kapsadı.
+  - Kullanıcı şeması ile Supertrend'in 2026 sonucu artık "taze" sayılmaz.
+  - E001+ filtreleri için 2026 hâlâ dokunulmaz.
+- Sıradaki: **Faz 3**, davranış özellikleri (E001–E004, E006 değişkenleri) + bakış-ileri testi.
