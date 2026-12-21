@@ -243,8 +243,19 @@ class Engine:
         bar_close_limit = cfg.timeframe_ms // 4  # mum kapanisindan sonra en fazla 30 dk (2s icin)
         t_start = time.time()
         analyses: Dict[str, Any] = {}
-        for sym in self.symbols():
+        syms = self.symbols()
+        net_fail = 0
+        for i, sym in enumerate(syms):
+            self.live = {**self.live, "cycle_progress": (i, len(syms))}
             self.poll_quick()
+            if net_fail >= 8:
+                # Ag/borsa erisimi yok: yuzlerce coinde 15 sn'lik zaman asimlarini beklemek yerine
+                # turu yarida birak, 2 dk sonra kaldigi yerden dene (islenen mumlar tekrar islenmez).
+                self.live = {**self.live, "cycle_progress": None}
+                self.next_cycle_ms = now_ms() + 120_000
+                self.notify(f"📡 Borsaya ulasilamiyor (ust uste {net_fail} ag hatasi). Tarama {i}/{len(syms)}'de "
+                            "durdu; 2 dk sonra kaldigi yerden devam edecek.", silent=True)
+                return
             try:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
                 if an.signal is not None:  # 3 borsa verisi yalnizca sinyal varsa (istek tasarrufu)
@@ -255,9 +266,14 @@ class Engine:
                     continue
                 self.notify_error(f"analiz {sym}", e)
                 continue
+            except ccxt.NetworkError as e:
+                net_fail += 1
+                log.warning("analiz %s: %s", sym, e)
+                continue
             except Exception as e:  # noqa: BLE001
                 self.notify_error(f"analiz {sym}", e)
                 continue
+            net_fail = 0
             analyses[sym] = analysis_to_dict(an)
             self.live = {**self.live, "analyses": {**self.live.get("analyses", {}), **analyses}}
             for t in self.storage.open_trades():
@@ -285,7 +301,7 @@ class Engine:
                 log.info("%s sinyali bayat (mum %ss once kapandi), atlandi", sym, age // 1000)
 
         self.live = {**self.live, "analyses": analyses or self.live.get("analyses", {}),
-                     "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start}
+                     "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start, "cycle_progress": None}
         if cfg.cycle_report and summary:
             self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
         if not cand:
@@ -574,7 +590,11 @@ class Engine:
         try:
             handler(args)
         except Exception as e:  # noqa: BLE001
+            # Kullanici komutu sessizce kaybolmasin: hata bildirimi kisitlamasindan bagimsiz yanit ver.
+            before = self._last_err_notice
             self.notify_error(f"/{cmd}", e)
+            if self._last_err_notice == before:  # genel hata bildirimi kisitlandi: yine de yanit ver
+                self.notify(f"⚠️ /{esc(cmd)} calistirilamadi: <code>{esc(type(e).__name__)}: {esc(str(e)[:200])}</code>")
 
     def on_callback(self, cq: Dict[str, Any]) -> None:
         data = cq.get("data") or ""
@@ -650,11 +670,20 @@ class Engine:
             f"Acik pozisyon: {len(ot)}",
             f"Risk: {'✅ islem acilabilir' if guard.allowed else '⛔ ' + esc(guard.reason)}",
             f"Sonraki analiz: {fmt.ts_str(self.next_cycle_ms)}",
-            f"Semboller ({len(self.symbols())}): {esc(', '.join(x.split('/')[0] for x in self.symbols()))} · {self.cfg.timeframe}",
+            self._symbols_line(),
         ]
+        prog = self.live.get("cycle_progress")
+        if prog:
+            lines.append(f"Tarama suruyor: {prog[0]}/{prog[1]} coin")
         day = self.storage.closed_trades(utc_day_start_ms(), mode=self.broker.mode)
         lines.append(f"Bugun: {len(day)} islem, {sum(t.pnl_usdt or 0 for t in day):+.2f} USDT")
         self.notify("\n".join(lines))
+
+    def _symbols_line(self) -> str:
+        syms = self.symbols()
+        names = [x.split("/")[0] for x in syms]
+        shown = ", ".join(names[:25]) + (f" … (+{len(names) - 25})" if len(names) > 25 else "")
+        return f"Semboller ({len(syms)}): {esc(shown)} · {self.cfg.timeframe}"
 
     def cmd_analiz(self, args):
         if not args and len(self.symbols()) > 2:
@@ -1176,8 +1205,13 @@ class Engine:
             startup.append(f"Paper bakiye: {self.broker.equity():.2f} USDT")
             if getattr(self.broker, "reset_note", None):
                 startup.append("ℹ️ " + esc(self.broker.reset_note))
-        mode_txt = (f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
-                    if self.cfg.auto_symbols and self.universe else esc(", ".join(self.cfg.symbols)))
+        if self.cfg.auto_symbols and self.cfg.volume_symbols:
+            mode_txt = ("tum vadeli ciftler" if self.cfg.volume_count >= 1000 else f"VOL{self.cfg.volume_count}") \
+                + esc(f" ({'/'.join(e.upper() for e in self.venues.exchanges())}, >= {self.cfg.volume_min_usd / 1e6:g}M$)")
+        elif self.cfg.auto_symbols and self.universe:
+            mode_txt = f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
+        else:
+            mode_txt = esc(", ".join(self.cfg.symbols))
         startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto islem {'acik' if self.auto else 'kapali'}")
         if self.cfg.is_live and self.cfg.vault_file.exists() and self._env_has_keys():
             startup.append("⚠️ .env dosyasinda hala duz metin borsa anahtari var. Kasa kullanilirken bunlar "

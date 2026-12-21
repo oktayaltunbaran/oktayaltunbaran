@@ -121,3 +121,84 @@ class TestRouting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBigUniverseRobustness(unittest.TestCase):
+    """Yuzlerce coinlik evrende: ag kesintisi turu kilitlemez, /durum mesaji kisa kalir,
+    komut hatasi sessiz kalmaz."""
+
+    def harness(self, n=40):
+        import ccxt
+
+        from tests.test_engine import Harness
+        h = Harness()
+        syms = [f"C{i}/USDT" for i in range(n)]
+        h.eng.symbols = lambda: syms
+
+        def boom(*a, **k):
+            raise ccxt.NetworkError("binanceusdm GET https://fapi.binance.com/fapi/v1/klines")
+        h.md.ohlcv = boom
+        return h, syms
+
+    def test_network_breaker(self):
+        h, syms = self.harness()
+        before = h.eng.next_cycle_ms = 0
+        h.eng.run_cycle()
+        self.assertIn("Borsaya ulasilamiyor", h.tg.texts())
+        self.assertIn("8/40", h.tg.texts())
+        self.assertGreater(h.eng.next_cycle_ms, before)   # 2 dk sonra yeniden dene
+        self.assertNotIn("Hata", h.tg.texts())             # coin basina hata yagmuru yok
+        self.assertIsNone(h.eng.live.get("cycle_progress"))
+
+    def test_durum_short_with_many_symbols(self):
+        h, syms = self.harness(n=600)
+        h.cmd("/durum")
+        txt = h.tg.sent[-1]["text"]
+        self.assertIn("Semboller (600)", txt)
+        self.assertIn("(+575)", txt)
+        self.assertLess(len(txt), 4096)
+
+    def test_command_error_always_answered(self):
+        import time as _t
+
+        h, _ = self.harness()
+        h.eng._last_err_notice = _t.time()  # baska bir hata az once bildirilmis olsun
+
+        def bad(args):
+            raise RuntimeError("bozuk")
+        h.eng.cmd_ayarlar = bad
+        h.cmd("/ayarlar")
+        self.assertIn("/ayarlar calistirilamadi", h.tg.texts())
+
+
+class TestPageSize(unittest.TestCase):
+    def test_binance_one_request(self):
+        from bot.exchanges import MarketData
+        calls = []
+
+        class Ex:
+            id = "binanceusdm"
+            markets = {"x": 1}
+            options = {}
+
+            def parse_timeframe(self, tf):
+                return 7200
+
+            def milliseconds(self):
+                return 1000 * 7200_000 + 5000  # mum ortasi (guncel mum dahil)
+
+            def fetch_ohlcv(self, sym, tf, since=None, limit=None):
+                calls.append(limit)
+                start = -(-since // 7200_000) * 7200_000
+                return [[start + i * 7200_000, 1, 1, 1, 1, 1] for i in range(min(limit, 1000))
+                        if start + i * 7200_000 <= self.milliseconds()]
+        md = MarketData.__new__(MarketData)
+        md.swap = {"binance": Ex(), "okx": Ex()}
+        md._candles = {}
+        md._ensure = lambda ex: None
+        out = md.ohlcv("binance", "X/USDT", "2h", limit=1000)
+        self.assertEqual(len(out), 1000)
+        self.assertEqual(calls, [1000])                 # tek istek (eskiden 4)
+        calls.clear()
+        md.ohlcv("okx", "X/USDT", "2h", limit=1000)
+        self.assertTrue(all(c == 300 for c in calls))   # OKX siniri 300

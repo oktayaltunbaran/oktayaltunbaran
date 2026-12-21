@@ -210,7 +210,9 @@ class MarketData:
         tf_ms = int(ex.parse_timeframe(timeframe) * 1000)
         now = ex.milliseconds()
         since = now - limit * tf_ms
-        page = 300
+        # Tek istekte verilen en fazla mum: Binance 1500, Bybit 1000, OKX 300. Buyuk sayfa =
+        # ilk turda coin basina 1 istek (300'luk sayfada 4 istek; yuzlerce coinde dakikalar fark eder).
+        page = {"binance": 1000, "bybit": 1000}.get(exchange, 300)
         key = (exchange, symbol, timeframe)
         cached = self._candles.get(key)
         out: List[List[float]] = []
