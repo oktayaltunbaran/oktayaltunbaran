@@ -73,6 +73,12 @@ ACTION_RULES = {  # izinli islemler ve arguman dogrulamalari
     # parola: yalnizca bellekte; loglanmaz, denetim kaydinda *** olarak gecer
     "unlock": {"passphrase": re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")},
     "lock": {},
+    # demo hesap (yalnizca MODE=paper; borsaya emir gitmez)
+    "demo_open": {"symbol": re.compile(r"^[A-Z0-9]{1,20}(/USDT)?$"), "side": re.compile(r"^(long|short)$"),
+                  "margin": re.compile(r"^[0-9]{1,7}(\.[0-9]{1,2})?$"), "leverage": re.compile(r"^([1-9]|1[0-9]|20)$"),
+                  "sl": re.compile(r"^([0-9]{1,9}(\.[0-9]{1,12})?)?$"), "tp": re.compile(r"^([0-9]{1,9}(\.[0-9]{1,12})?)?$")},
+    "demo_close": {"pos_id": re.compile(r"^[0-9]{1,9}$")},
+    "demo_deposit": {"amount": re.compile(r"^[0-9]{1,7}(\.[0-9]{1,2})?$")},
 }
 
 
@@ -259,6 +265,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 "portfolio": lambda: api.portfolio(),
                 "scanner": lambda: api.scanner(),
                 "scorecard": lambda: api.scorecard(),
+                "demo": lambda: api.demo_state(),
                 "pending": lambda: api.pending(),
                 "candles": lambda: api.candles(q.get("symbol", "BTC/USDT"), q.get("tf", "2h"),
                                                int(q.get("limit", 300))),
@@ -307,10 +314,23 @@ class Dashboard:
             self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="dashboard", daemon=True)
         self.thread.start()
+        if not self.cfg.is_live:  # demo hesap izleyicisi: stop/hedef/likidasyon
+            self._demo_stop = threading.Event()
+            threading.Thread(target=self._demo_loop, name="demo", daemon=True).start()
         log.info("Panel 127.0.0.1:%s adresinde calisiyor", self.port)
         return self
 
+    def _demo_loop(self) -> None:
+        while not self._demo_stop.wait(10):
+            try:
+                if self.api.demo.open_positions():
+                    self.api.demo.tick()
+            except Exception as e:  # noqa: BLE001
+                log.info("demo izleme: %s", e)
+
     def stop(self) -> None:
+        if getattr(self, "_demo_stop", None):
+            self._demo_stop.set()
         if self.httpd:
             self.httpd.shutdown()
             self.httpd.server_close()

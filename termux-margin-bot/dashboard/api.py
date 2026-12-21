@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from bot import indicators as ta
-from bot.exchanges import closed_candles
+from bot.demo import DemoAccount, DemoError
+from bot.exchanges import closed_candles, perp_symbol, resolve_perp
 from bot.risk import utc_day_start_ms
 from bot.storage import Storage, Trade
 from bot.strategy import Strategy
@@ -77,6 +78,9 @@ class DashboardAPI:
         self._cache: Dict[str, tuple] = {}
         self.strategy = Strategy(cfg)
         self.started = time.time()
+        self._demo: Optional[DemoAccount] = None
+        self._demo_lock = threading.Lock()
+        self._px_cache: Dict[str, tuple] = {}
 
     # ---------------------------------------------------------------- yardimcilar
     @property
@@ -360,8 +364,72 @@ class DashboardAPI:
         return wrap(data, "real", "coklu kaynak")
 
     # ---------------------------------------------------------------- islemler
+    # ---------------------------------------------------------------- demo hesap
+    def _demo_price(self, sym: str) -> float:
+        hit = self._px_cache.get(sym)
+        if hit and time.time() - hit[0] < 3:
+            return hit[1]
+        with self._lock:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            px = float((ex.fetch_ticker(perp_symbol(sym)) or {}).get("last") or 0)
+        self._px_cache[sym] = (time.time(), px)
+        return px
+
+    def _demo_candles(self, sym: str, n: int) -> list:
+        with self._lock:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            return ex.fetch_ohlcv(perp_symbol(sym), "1m", limit=n)
+
+    def _demo_resolve(self, raw: str) -> Optional[str]:
+        with self._lock:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            found = resolve_perp(ex, raw.upper().split("/")[0])
+        return found[0] if found else None
+
+    @property
+    def demo(self) -> DemoAccount:
+        with self._demo_lock:
+            if self._demo is None:
+                notify = getattr(self.engine, "notify", None)
+                self._demo = DemoAccount(
+                    self.cfg, self.db_path, price=self._demo_price, candles_1m=self._demo_candles,
+                    resolve=self._demo_resolve,
+                    notify=(lambda m: notify(m, silent=False)) if callable(notify) else None)
+            return self._demo
+
+    def demo_state(self) -> Dict[str, Any]:
+        if self.cfg.is_live:
+            return wrap({"enabled": False}, "computed", "canli modda kapali")
+        return wrap(self.demo.snapshot(), "simulated", f"demo hesap · {self.cfg.exec_exchange} fiyatlari")
+
+    def demo_action(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Demo islemleri motor kuyruguna GITMEZ (borsaya emir yok); aninda calisir."""
+        try:
+            d = self.demo
+            if action == "demo_open":
+                res = d.open(args["symbol"], args["side"], float(args["margin"]), int(args["leverage"]),
+                             sl=float(args["sl"]) if args.get("sl") else None,
+                             tp=float(args["tp"]) if args.get("tp") else None)
+            elif action == "demo_close":
+                res = d.close(int(args["pos_id"]))
+            elif action == "demo_deposit":
+                res = d.deposit(float(args["amount"]))
+            else:
+                res = {"ok": False, "message": "bilinmeyen demo islemi"}
+        except DemoError as e:
+            res = {"ok": False, "message": str(e)}
+        except Exception as e:  # noqa: BLE001 - ag/borsa hatasi
+            log.warning("demo %s: %s", action, e)
+            res = {"ok": False, "message": f"Borsa verisi alinamadi: {type(e).__name__}"}
+        return wrap(res, "simulated", "demo hesap")
+
     def action(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
         """Dogrulanmis islemi motorun komut kuyruguna verir (Telegram ile ayni kod yolu)."""
+        if action.startswith("demo_"):
+            return self.demo_action(action, args)
         e = self.engine
         if e is None or not hasattr(e, "submit"):
             return wrap({"ok": False, "message": "Bot motoru bagli degil"}, "computed", "panel")

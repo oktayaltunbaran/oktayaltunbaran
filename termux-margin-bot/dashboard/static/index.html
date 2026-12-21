@@ -101,6 +101,19 @@
       <div id="chart" class="chart"></div>
       <div id="chart-meta" class="meta"></div>
     </div>
+    <div class="card demo-only hidden" id="demo-ticket-card">
+      <div class="card-h"><h2>🎮 Demo işlem</h2><span id="dt-bal" class="meta"></span></div>
+      <div id="dt-side" class="seg"><button data-side="long" class="on long">LONG</button><button data-side="short" class="short">SHORT</button></div>
+      <div class="ticket mt8">
+        <label>Marjin (USDT)<input id="dt-margin" type="number" inputmode="decimal" min="1" step="1" value="300"></label>
+        <label>Kaldıraç<select id="dt-lev"></select></label>
+        <label>Stop (ops.)<input id="dt-sl" type="number" inputmode="decimal" step="any" placeholder="fiyat"></label>
+        <label>Hedef (ops.)<input id="dt-tp" type="number" inputmode="decimal" step="any" placeholder="fiyat"></label>
+      </div>
+      <div id="dt-preview" class="sub wrap mt8"></div>
+      <button id="dt-open" class="btn primary wide mt8">LONG aç</button>
+      <p class="hint">Sanal para; borsaya emir gitmez. Gerçek piyasa fiyatı, komisyon ve kayma dahil. Pozisyonlar: Portföy → Demo hesap.</p>
+    </div>
     <div class="card">
       <div class="card-h"><h2>Analiz</h2><span id="an-meta" class="meta"></span></div>
       <div id="analysis"></div>
@@ -142,6 +155,19 @@
 
   <!-- ======================================================== PORTFOY -->
   <section id="tab-portfolio" class="tab">
+    <div class="card demo-only hidden">
+      <div class="card-h"><h2>🎮 Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
+      <div id="demo-sum"></div>
+      <div class="controls mt8">
+        <button id="demo-deposit" class="btn">➕ Bakiye ekle</button>
+        <button id="demo-new" class="btn primary">📈 Yeni işlem</button>
+      </div>
+      <h3 class="mt8">Açık demo pozisyonlar</h3>
+      <div id="demo-pos" class="list"></div>
+      <h3 class="mt8">Demo işlem geçmişi</h3>
+      <div id="demo-hist" class="list"></div>
+      <p class="hint">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
+    </div>
     <div class="card">
       <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
       <div id="pf" class="grid"></div>

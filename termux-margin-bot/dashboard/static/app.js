@@ -88,6 +88,7 @@ async function loadStatus() {
     const d = s.data;
     state.csrf = s.csrf;
     state.mode = d.mode;
+    document.querySelectorAll(".demo-only").forEach((n) => n.classList.toggle("hidden", d.mode !== "paper"));
     const m = $("mode");
     m.textContent = d.mode === "live" ? "CANLI" + (d.testnet ? " · DEMO" : "") : "SİMÜLASYON";
     m.className = "badge " + (d.mode === "live" ? "live" : "paper");
@@ -507,7 +508,7 @@ function toast(text, err) {
   clearTimeout(state.timers.toast);
   state.timers.toast = setTimeout(() => t.classList.add("hidden"), err ? 9000 : 6000);
 }
-function confirmSheet({ title, body, okText, danger, requireText }) {
+function confirmSheet({ title, body, okText, danger, requireText, requireAmount }) {
   return new Promise((resolve) => {
     $("modal-title").textContent = title;
     const b = clear($("modal-body"));
@@ -515,13 +516,20 @@ function confirmSheet({ title, body, okText, danger, requireText }) {
     if (state.mode === "live") b.append(el("div", { class: "warnbox" }, "CANLI MOD: bu işlem gerçek parayla borsada emir gönderir."));
     const inp = $("modal-input");
     inp.value = "";
-    inp.classList.toggle("hidden", !requireText);
-    inp.placeholder = requireText ? "Onay için " + requireText + " yazın" : "";
+    inp.classList.toggle("hidden", !requireText && !requireAmount);
+    inp.type = requireAmount ? "number" : "text";
+    inp.inputMode = requireAmount ? "decimal" : "text";
+    inp.placeholder = requireText ? "Onay için " + requireText + " yazın" : requireAmount ? "Tutar (USDT), örn. 3000" : "";
     const ok = $("modal-ok");
     ok.textContent = okText || "Onayla";
     ok.className = "btn " + (danger ? "danger" : "primary");
     const close = (v) => { $("modal").classList.add("hidden"); ok.onclick = null; $("modal-cancel").onclick = null; resolve(v); };
     ok.onclick = () => {
+      if (requireAmount) {
+        const v = Number(String(inp.value).replace(",", "."));
+        if (!(v >= 1 && v <= 1000000)) { inp.focus(); toast("Tutar 1 ile 1.000.000 arasında olmalı", true); return; }
+        close(Math.round(v * 100) / 100); return;
+      }
       if (requireText && inp.value.trim().toUpperCase() !== requireText) { inp.focus(); toast("Onay metni hatalı: " + requireText + " yazın", true); return; }
       close(true);
     };
@@ -877,9 +885,115 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
 /* ------------------------------------------------------------ sekmeler ve yonlendirme */
 function loadScannerTab() { loadScanner(); loadScorecard(); loadSignals(); }
-function loadPortfolioTab() { loadPortfolio(); loadRisk(); }
+/* ------------------------------------------------------------ demo hesap (yalnizca simulasyon) */
+const DEMO_REASON = { manual: "elle", sl: "stop", tp: "hedef", liq: "LİKİDASYON" };
+const LEVS = [1, 2, 3, 5, 10, 15, 20];
+state.dt = { side: "long" };
+function usd(v, d = 2) { return v === null || v === undefined ? "—" : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d }) + " $"; }
+async function loadDemo() {
+  if (state.mode !== "paper") return;
+  try {
+    const r = await api("demo");
+    const d = r.data;
+    if (!d.enabled) return;
+    state.demo = d;
+    meta($("demo-meta"), r, d.price_ok ? "" : "bazı fiyatlar alınamadı");
+    const sum = clear($("demo-sum"));
+    sum.append(el("div", { class: "equity" },
+      el("div", { class: "sub" }, "Varlık (bakiye + anlık K/Z)"),
+      el("div", { class: "big" }, usd(d.equity)),
+      el("div", { class: "sub" }, "Kullanılabilir " + usd(d.free) + " · marjinde " + usd(d.used_margin))));
+    const g = el("div", { class: "grid" });
+    [["Anlık K/Z", fmtUsd(d.unrealized), cls(d.unrealized)], ["Gerçekleşen K/Z", fmtUsd(d.realized), cls(d.realized)],
+     ["Toplam K/Z (yatırılana göre)", fmtUsd(d.net_pnl), cls(d.net_pnl)], ["Yatırılan", usd(d.deposits), ""],
+     ["İşlem / kazanan", d.stats.trades + " / " + d.stats.wins + (d.stats.win_rate === null ? "" : " (%" + d.stats.win_rate.toFixed(0) + ")"), ""],
+     ["Likidasyon", String(d.stats.liquidations), d.stats.liquidations ? "down" : ""]]
+      .forEach(([l, v, c]) => g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v small " + c }, v))));
+    sum.append(g);
+    const box = clear($("demo-pos"));
+    if (!d.positions.length) box.append(empty("Açık demo pozisyon yok. 📈 Yeni işlem ile bir coin seçip açın."));
+    d.positions.forEach((p) => {
+      const warn = p.liq_dist_pct !== null && p.liq_dist_pct < 2;
+      box.append(el("div", { class: "row" },
+        el("div", { class: "grow click", onclick: () => openChart(p.symbol) },
+          el("div", { class: "sym" }, base(p.symbol) + " ", el("span", { class: "pill " + p.side }, p.side.toUpperCase() + " " + p.leverage + "x")),
+          el("div", { class: "sub wrap" }, "giriş " + fmtPx(p.entry) + " · şimdi " + (p.price ? fmtPx(p.price) : "—") + " · marjin " + usd(p.margin, 0) + " · nominal " + usd(p.notional, 0)),
+          el("div", { class: "sub wrap" + (warn ? " down" : "") }, (warn ? "⚠️ " : "") + "liq ~" + fmtPx(p.liq) + (p.liq_dist_pct === null ? "" : " (%" + p.liq_dist_pct.toFixed(1) + " uzakta)") +
+            (p.sl ? " · stop " + fmtPx(p.sl) : "") + (p.tp ? " · hedef " + fmtPx(p.tp) : ""))),
+        el("div", { class: "right" },
+          el("div", { class: "num " + cls(p.pnl) }, fmtUsd(p.pnl)),
+          el("div", { class: "num small " + cls(p.roi_pct) }, fmtPct(p.roi_pct, 1)),
+          el("button", { class: "btn small danger mt8", onclick: (ev) => demoClose(p, ev.currentTarget) }, "Kapat"))));
+    });
+    const h = clear($("demo-hist"));
+    if (!d.history.length) h.append(empty("Henüz kapanmış demo işlem yok."));
+    d.history.slice(0, 20).forEach((x) => h.append(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("div", { class: "sym" }, base(x.symbol) + " " + x.side.toUpperCase() + " " + x.leverage + "x",
+        el("span", { class: "small " + (x.reason === "liq" ? "down" : "muted") }, "  " + (DEMO_REASON[x.reason] || x.reason))),
+        el("div", { class: "sub" }, fmtPx(x.entry) + " → " + fmtPx(x.exit) + " · " + fmtTime(x.closed_at))),
+      el("div", { class: "right" }, el("div", { class: "num " + cls(x.pnl) }, fmtUsd(x.pnl)), el("div", { class: "num small " + cls(x.roi_pct) }, fmtPct(x.roi_pct, 1))))));
+    updateTicket();
+  } catch (e) { clear($("demo-pos")).append(empty("Hata: " + e.message)); }
+}
+async function demoClose(p, btn) {
+  const ok = await confirmSheet({ title: "Demo " + base(p.symbol) + " " + p.side.toUpperCase() + " kapatılsın mı?",
+    body: ["Giriş " + fmtPx(p.entry) + " · şimdi " + (p.price ? fmtPx(p.price) : "—"), "Anlık net K/Z ≈ " + fmtUsd(p.pnl) + " (sanal para)"],
+    okText: "Kapat", danger: true });
+  if (ok) { await act("demo_close", { pos_id: String(p.id) }, btn); loadDemo(); }
+}
+async function demoDeposit() {
+  const ok = await confirmSheet({ title: "Demo hesaba bakiye ekle", body: ["Sanal USDT eklenir (1 – 1.000.000). Toplam K/Z yatırılan tutara göre hesaplanmaya devam eder."],
+    okText: "Ekle", requireAmount: true });
+  if (ok === false || ok === null) return;
+  await act("demo_deposit", { amount: String(ok) }, $("demo-deposit"));
+  loadDemo();
+}
+function updateTicket() {
+  const lev = Number($("dt-lev").value || 5), m = Number($("dt-margin").value || 0), d = state.demo;
+  const fee = m * lev * (d ? d.limits.fee_rate : 0.0006);
+  const liqPct = (1 / lev - (d ? d.limits.mmr : 0.005)) * 100;
+  $("dt-preview").textContent = m > 0 ? "Nominal " + usd(m * lev, 0) + " · giriş komisyonu ≈ " + usd(fee) +
+    " · likidasyon girişten ≈ %" + liqPct.toFixed(1) + " " + (state.dt.side === "long" ? "aşağıda" : "yukarıda") + " · en fazla kayıp ≈ marjin (" + usd(m, 0) + ")" : "Marjin girin.";
+  $("dt-bal").textContent = d ? "Kullanılabilir " + usd(d.free) : "";
+  const b = $("dt-open");
+  b.textContent = (state.dt.side === "long" ? "LONG" : "SHORT") + " aç";
+  b.className = "btn wide mt8 " + (state.dt.side === "long" ? "primary" : "danger");
+}
+function buildTicket() {
+  const sel = $("dt-lev");
+  LEVS.forEach((l) => sel.append(el("option", { value: l }, l + "x")));
+  sel.value = "5";
+  document.querySelectorAll("#dt-side button").forEach((b) => b.addEventListener("click", () => {
+    state.dt.side = b.dataset.side;
+    document.querySelectorAll("#dt-side button").forEach((x) => x.classList.toggle("on", x === b));
+    updateTicket();
+  }));
+  ["dt-margin", "dt-lev"].forEach((id) => $(id).addEventListener("input", updateTicket));
+  $("dt-open").addEventListener("click", demoOpen);
+  $("demo-deposit").addEventListener("click", demoDeposit);
+  $("demo-new").addEventListener("click", () => { openChart(state.sym || "BTC/USDT"); setTimeout(() => $("demo-ticket-card").scrollIntoView({ behavior: "smooth" }), 300); });
+  updateTicket();
+}
+function cleanNum(v) { v = String(v || "").trim().replace(",", "."); return v === "" ? "" : v; }
+async function demoOpen() {
+  if (!state.sym) { toast("Önce bir coin seçin", true); return; }
+  const side = state.dt.side, lev = $("dt-lev").value, margin = cleanNum($("dt-margin").value);
+  const sl = cleanNum($("dt-sl").value), tp = cleanNum($("dt-tp").value);
+  if (!(Number(margin) >= 1)) { toast("Marjin en az 1 USDT olmalı", true); return; }
+  const ok = await confirmSheet({ title: "Demo " + side.toUpperCase() + " " + base(state.sym) + " açılsın mı?",
+    body: ["Marjin " + usd(Number(margin), 2) + " × " + lev + "x = " + usd(Number(margin) * lev, 0) + " nominal (piyasa fiyatından)",
+      (sl ? "Stop " + sl : "Stop yok") + " · " + (tp ? "Hedef " + tp : "Hedef yok"), "Sanal para; borsaya emir gitmez."],
+    okText: side === "long" ? "LONG aç" : "SHORT aç", danger: side === "short" });
+  if (!ok) return;
+  const r = await act("demo_open", { symbol: base(state.sym).toUpperCase(), side, margin: String(Number(margin).toFixed(2)), leverage: lev, sl, tp }, $("dt-open"));
+  if (r && r.ok) { $("dt-sl").value = ""; $("dt-tp").value = ""; loadDemo(); }
+}
+buildTicket();
+setInterval(() => { if (!document.hidden && state.mode === "paper" && (state.tab === "portfolio" || state.tab === "coin")) loadDemo(); }, 5000);
+
+function loadPortfolioTab() { loadDemo(); loadPortfolio(); loadRisk(); }
 function loadSettings() { loadStatus(); loadControl(); renderInstall(); }
-function loadCoin() { updateFavBtn(); loadChart(); }
+function loadCoin() { updateFavBtn(); loadChart(); loadDemo(); }
 const LOADERS = { home: loadHome, markets: loadMarket, coin: loadCoin, scanner: loadScannerTab, portfolio: loadPortfolioTab, settings: loadSettings };
 const TITLES = { home: "⚡ Terminal", markets: "Piyasalar", scanner: "Tarayıcı", portfolio: "Portföy", settings: "Ayarlar" };
 function switchTab(tab) {

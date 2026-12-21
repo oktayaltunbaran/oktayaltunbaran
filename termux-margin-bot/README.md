@@ -347,6 +347,25 @@ anahtarı (oturum anahtarından HMAC ile türetilir), yalnızca JSON, ≤ 2 KB g
 sabit işlem/argüman izin listesi (biçim doğrulaması), tek kullanımlık nonce (çift
 basma/tekrar oynatma engeli), dakikada en fazla 20 işlem.
 
+### 🎮 Demo hesap (yalnızca simülasyon modu)
+
+Botun simülasyonundan **ayrı**, sizin elle işlem açıp kapattığınız sanal hesap
+(başlangıç 3000 USDT). Canlı modda (`MODE=live`) tamamen kapanır.
+
+- **İşlem açma:** bir coine dokunun → coin ekranında **🎮 Demo işlem**: LONG/SHORT, marjin,
+  kaldıraç (1–20x), isteğe bağlı stop/hedef → onay. Piyasa fiyatından, aleyhte kayma ve
+  taker komisyonuyla açılır; borsaya emir gitmez.
+- **Portföy → 🎮 Demo hesap:** varlık, kullanılabilir bakiye, anlık K/Z (5 sn'de bir
+  güncellenir; şimdi kapatılsa alınacak net tutar), gerçekleşen ve yatırılana göre toplam
+  K/Z, açık pozisyonlar (ROI %, likidasyon fiyatı ve uzaklığı), **Kapat**, işlem geçmişi.
+- **➕ Bakiye ekle:** likidasyondan sonra (veya istediğinizde) sanal USDT ekler. Toplam K/Z
+  yatırılan tutara göre hesaplanır, yani bakiye eklemek zararı gizlemez.
+- **İzleme (10 sn):** 1 dakikalık mumların en yüksek/en düşük değerleriyle; aynı mumda hem
+  zarar hem hedef varsa kötümser (zarar). Öncelik: likidasyon > stop > hedef. Likidasyonda
+  kayıp marjinle sınırlıdır (izole). Stop/hedef/likidasyon Telegram'a bildirilir.
+- Likidasyon fiyatı bakım marjı oranıyla (MMR) tahmin edilir; borsanın kademeli MMR ve
+  likidasyon ücreti nedeniyle gerçek değer biraz farklı olabilir.
+
 ## Güvenlik tasarımı
 
 **Emir yürütme (`LiveBroker`):**
@@ -610,7 +629,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-227 test (ağ gerektirmez):
+243 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -630,6 +649,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
 | `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
+| `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 
