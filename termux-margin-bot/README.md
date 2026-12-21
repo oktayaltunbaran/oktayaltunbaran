@@ -231,14 +231,15 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
 
 | Sekme | İçerik |
 |---|---|
-| 📊 Piyasa | Canlı fiyatlar (borsa vadeli), hacme göre Top 30, meme coinler (ağ + güvenlik etiketi) |
+| 📊 Piyasa | **Piyasa özeti**: toplam piyasa değeri ve 24s değişim, BTC/ETH dominansı, 24s hacim, korku/açgözlülük endeksi, trend coinler (CoinGecko); borsadaki **tüm** USDT vadeli çiftlerinden en çok yükselen/düşenler (>5M$ hacim), funding uç değerleri (8s eşdeğeri), açık pozisyon (OI). Her blokta tazelik rozeti: güncel / **BAYAT** / **VERİ YOK**. Ayrıca canlı fiyatlar, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi) |
 | 📈 Grafik | Etkileşimli mum grafiği (15dk–1g): EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri; altında analiz (kontroller, sinyal veya sonraki tetik, stop/hedef çizgileri) |
 | 🎯 Sinyal | Son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü (açıldı/geçildi/reddedildi) |
-| 💼 Portföy | Açık pozisyonlar ve anlık K/Z, günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
+| 💼 Portföy | Bakiye, kullanılabilir bakiye, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar ve anlık K/Z, günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
 | 🛡 Risk | Bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
 | ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, son hatalar |
 
-Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
+Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
+şimdilik açıkça "VERİ YOK" gösterilir (uydurulmaz). Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
 **HESAPLANAN** (indikatör/istatistik), **TAHMİN** (plan seviyeleri),
 **SİMÜLASYON** (paper işlemler). Veri alınamazsa alan boş kalır, uydurulmaz.
 
@@ -470,7 +471,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-147 test (ağ gerektirmez):
+150 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

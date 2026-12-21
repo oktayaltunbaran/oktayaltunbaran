@@ -83,8 +83,68 @@ async function loadStatus() {
   }
 }
 
+/* ------------------------------------------------------------ piyasa ozeti */
+function ageTxt(s) { return s === null || s === undefined ? "" : s < 10 ? "güncel" : s < 90 ? s + " sn önce" : Math.round(s / 60) + " dk önce"; }
+function fresh(b) {  // tazelik rozeti: GUNCEL / BAYAT / VERI YOK
+  if (!b || !b.ok) return el("span", { class: "fresh none" }, "VERİ YOK");
+  return el("span", { class: "fresh " + (b.stale ? "stale" : "ok") }, (b.stale ? "BAYAT " : "") + ageTxt(b.age_s));
+}
+function blockHead(node, b) {
+  clear(node);
+  if (!b.ok) { node.append(el("div", { class: "unavail" }, fresh(b), " " + (b.error || "") + " · kaynak: " + b.source)); return false; }
+  return true;
+}
+const FG = { extreme_fear: "Aşırı korku", fear: "Korku", neutral: "Nötr", greed: "Açgözlülük", extreme_greed: "Aşırı açgözlülük" };
+function fmtBig(v) { if (v === null || v === undefined) return "—"; if (v >= 1e12) return "$" + (v / 1e12).toFixed(2) + "T"; if (v >= 1e9) return "$" + (v / 1e9).toFixed(1) + "B"; return fmtVol(v); }
+function moverRows(node, rows) {
+  clear(node);
+  if (!rows.length) node.append(empty("—"));
+  rows.forEach((r) => node.append(el("div", { class: "row" }, el("div", { class: "grow sym small" }, r.symbol), el("div", { class: "num small " + cls(r.change_pct) }, fmtPct(r.change_pct, 1)))));
+}
+async function loadOverview() {
+  let r;
+  try { r = await api("overview"); } catch (e) { clear($("ov-global")).append(empty("Hata: " + e.message)); return; }
+  meta($("ov-meta"), r);
+  const d = r.data;
+  const g = $("ov-global");
+  if (blockHead(g, d.global)) {
+    const x = d.global.data;
+    [["Toplam piyasa değeri", fmtBig(x.mcap), ""], ["24s değişim", fmtPct(x.mcap_change_24h), cls(x.mcap_change_24h)],
+     ["BTC dominansı", x.btc_dom === null ? "—" : x.btc_dom.toFixed(1) + "%", ""], ["ETH dominansı", x.eth_dom === null ? "—" : x.eth_dom.toFixed(1) + "%", ""],
+     ["24s hacim", fmtBig(x.volume), ""],
+     ["Korku/Açgözlülük", x.fear_greed ? x.fear_greed.value + " · " + (FG[x.fear_greed.sentiment] || x.fear_greed.sentiment) : "—",
+       x.fear_greed && x.fear_greed.value < 45 ? "down" : x.fear_greed && x.fear_greed.value > 55 ? "up" : ""]]
+      .forEach(([l, v, c]) => g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v " + c }, v))));
+    g.append(el("div", { class: "stat" }, el("div", { class: "l" }, "Kaynak"), el("div", { class: "small" }, d.global.source, fresh(d.global))));
+  }
+  const t = $("ov-trending");
+  if (blockHead(t, d.trending)) {
+    d.trending.data.forEach((c) => t.append(el("span", { class: "chip" }, c.symbol + " ", el("span", { class: cls(c.change_24h) }, fmtPct(c.change_24h, 1)))));
+    t.append(fresh(d.trending));
+  }
+  if (blockHead($("ov-gainers"), d.movers)) {
+    moverRows($("ov-gainers"), d.movers.data.gainers);
+    moverRows($("ov-losers"), d.movers.data.losers);
+    $("ov-gainers").append(el("div", { class: "hint" }, d.movers.data.scanned + " çift tarandı, " + d.movers.data.liquid + " likit (>5M$)", fresh(d.movers)));
+  } else clear($("ov-losers"));
+  const f = $("ov-funding");
+  if (blockHead(f, d.funding)) {
+    const col = (rows) => { const n = el("div", { class: "list" }); rows.forEach((x) => n.append(el("div", { class: "row" }, el("div", { class: "grow sym small" }, x.symbol), el("div", { class: "num small " + cls(x.rate_8h) }, (x.rate_8h * 100).toFixed(4) + "%")))); return n; };
+    f.append(col(d.funding.data.highest), col(d.funding.data.lowest));
+    f.append(el("div", { class: "hint" }, "Ortalama " + (d.funding.data.avg_8h === null ? "—" : (d.funding.data.avg_8h * 100).toFixed(4) + "%") + " · " + d.funding.data.count + " çift", fresh(d.funding)));
+  }
+  const o = $("ov-oi");
+  if (blockHead(o, d.open_interest)) {
+    if (!d.open_interest.data.length) o.append(empty("OI alınamadı."));
+    d.open_interest.data.forEach((x) => o.append(el("div", { class: "row" }, el("div", { class: "grow sym small" }, x.symbol), el("div", { class: "num small" }, fmtBig(x.value_usd)))));
+    o.append(el("div", { class: "hint" }, "", fresh(d.open_interest)));
+  }
+  blockHead($("ov-liq"), d.liquidations);
+}
+
 /* ------------------------------------------------------------ piyasa */
 async function loadMarket() {
+  loadOverview();
   try {
     const p = await api("prices");
     meta($("prices-meta"), p);
@@ -275,6 +335,19 @@ async function loadSignals() {
 
 /* ------------------------------------------------------------ portfoy */
 async function loadPortfolio() {
+  try {
+    const r = await api("portfolio");
+    meta($("pf-meta"), r);
+    const d = r.data;
+    const g = clear($("pf"));
+    [["Bakiye", d.equity === null ? "—" : d.equity.toFixed(2) + " $", ""],
+     ["Kullanılabilir" + (d.available_is_estimate ? " (≈)" : ""), d.available === null ? "—" : d.available.toFixed(2) + " $", ""],
+     ["Kullanılan marjin", d.used_margin.toFixed(2) + " $", ""],
+     ["Gerçekleşen K/Z", fmtUsd(d.realized), cls(d.realized)], ["Gerçekleşmemiş K/Z", fmtUsd(d.unrealized), cls(d.unrealized)],
+     ["Açık pozisyon", String(d.open_positions), ""],
+     ["Bugün", fmtUsd(d.day), cls(d.day)], ["7 gün", fmtUsd(d.week), cls(d.week)], ["30 gün", fmtUsd(d.month), cls(d.month)]]
+      .forEach(([l, v, c]) => g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v small " + c }, v))));
+  } catch (e) { clear($("pf")).append(empty("Hata: " + e.message)); }
   try {
     const p = await api("positions");
     meta($("pos-meta"), p);

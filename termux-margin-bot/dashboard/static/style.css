@@ -63,3 +63,13 @@ select { background: var(--panel2); color: var(--text); border: 1px solid var(--
 .tabs button span { display: block; font-size: 10px; margin-top: 2px; }
 .tabs button.active { color: #fff; }
 @media (min-width: 700px) { .chart { height: 460px; } }
+h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two .row { padding: 6px 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 3px 9px; font-size: 12px; }
+.fresh { display: inline-block; white-space: nowrap; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 8px; margin-left: 4px; }
+.fresh.ok { color: var(--up); border: 1px solid var(--up); }
+.fresh.stale { color: #111; background: var(--warn); }
+.fresh.none { color: #fff; background: var(--down); }
+.unavail { font-size: 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 8px; }

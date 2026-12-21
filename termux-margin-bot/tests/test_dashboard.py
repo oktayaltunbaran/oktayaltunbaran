@@ -6,6 +6,7 @@ import os
 import stat
 import time
 import unittest
+from pathlib import Path
 
 from dashboard.api import DashboardAPI, vwap_daily
 from dashboard.server import Dashboard
@@ -30,8 +31,28 @@ class FakeEx:
         rows = [c for c in self.candles if since is None or c[0] >= since]
         return rows[: limit or 300]
 
-    def fetch_tickers(self, syms):
+    def fetch_tickers(self, syms=None):
+        if syms is None:  # tum vadeli ciftler (piyasa ozeti)
+            return {"AAA/USDT:USDT": {"last": 1, "percentage": 25.0, "quoteVolume": 2e7},
+                    "BBB/USDT:USDT": {"last": 2, "percentage": -18.0, "quoteVolume": 9e6},
+                    "CCC/USDT:USDT": {"last": 3, "percentage": 90.0, "quoteVolume": 1e5},  # likit degil
+                    "BTC/USDT:USDT": {"last": 60000, "percentage": 1.0, "quoteVolume": 9e9},
+                    "XYZ/BUSD:BUSD": {"last": 1, "percentage": 5.0, "quoteVolume": 1e9}}
         return {s: {"last": 100.0, "percentage": 1.5, "quoteVolume": 1e9, "timestamp": 1} for s in syms}
+
+    def fetch_funding_rates(self):
+        return {"AAA/USDT:USDT": {"fundingRate": 0.001, "interval": "4h"},
+                "BBB/USDT:USDT": {"fundingRate": -0.0005, "interval": "8h"},
+                "BTC/USDT:USDT": {"fundingRate": 0.0001}}
+
+    def fetch_open_interest(self, sym):
+        return {"openInterestValue": 5e9} if sym.startswith("BTC") else {"openInterestAmount": 1000}
+
+    def fetch_ticker(self, sym):
+        return {"last": 3000.0}
+
+    def market(self, sym):
+        return {"contractSize": 1}
 
 
 class FakeMD:
@@ -143,6 +164,78 @@ class TestApi(unittest.TestCase):
         self.assertAlmostEqual(v[2], 10.0)  # yeni gun -> sifirlandi
 
 
+FX = Path(__file__).parent / "fixtures"
+
+
+class TestOverview(unittest.TestCase):
+    def setUp(self):
+        self.cfg, self.eng, self.api = setup_env()
+        self.calls = []
+
+        def get_json(url):
+            self.calls.append(url)
+            if self.fail:
+                raise ConnectionError("ag yok")
+            name = "cg_global.json" if url.endswith("/global") else "cg_trending.json"
+            return json.loads((FX / name).read_text())
+
+        self.fail = False
+        self.api._get_json = get_json
+
+    def test_overview_real_shapes(self):
+        d = self.api.overview()["data"]
+        g = d["global"]
+        self.assertTrue(g["ok"])
+        self.assertGreater(g["data"]["mcap"], 1e12)
+        self.assertTrue(0 < g["data"]["btc_dom"] < 100)
+        self.assertIn("value", g["data"]["fear_greed"])
+        self.assertEqual(g["source"], "CoinGecko")
+        self.assertTrue(d["trending"]["ok"])
+        self.assertTrue(d["trending"]["data"][0]["symbol"])
+        mv = d["movers"]["data"]
+        self.assertEqual(mv["scanned"], 4)  # BUSD cifti haric
+        self.assertEqual(mv["gainers"][0]["symbol"], "AAA")  # CCC likit degil, elendi
+        self.assertEqual(mv["losers"][0]["symbol"], "BBB")
+        self.assertTrue(all(x["change_pct"] > 0 for x in mv["gainers"]))
+        self.assertTrue(all(x["change_pct"] < 0 for x in mv["losers"]))  # BTC +%1 dusenlerde degil
+        self.assertNotIn("BTC", [x["symbol"] for x in mv["losers"]])
+        fu = d["funding"]["data"]
+        self.assertAlmostEqual(fu["highest"][0]["rate_8h"], 0.002)  # 4s -> 8s esdegeri
+        self.assertEqual(fu["lowest"][0]["symbol"], "BBB")
+        self.assertEqual([x["symbol"] for x in fu["lowest"]], ["BBB"])  # yalnizca negatifler
+        oi = {x["symbol"]: x["value_usd"] for x in d["open_interest"]["data"]}
+        self.assertEqual(oi["BTC"], 5e9)
+        self.assertEqual(oi["ETH"], 1000 * 3000.0)
+        self.assertFalse(d["liquidations"]["ok"])  # uydurma yok: acikca 'veri yok'
+
+    def test_stale_and_unavailable(self):
+        self.fail = True
+        b = self.api._block("global", 300, self.api._cg_global, "CoinGecko")
+        self.assertFalse(b["ok"])
+        self.assertIn("ag yok", b["error"])
+        n = len(self.calls)
+        self.api._block("global", 300, self.api._cg_global, "CoinGecko")
+        self.assertEqual(len(self.calls), n)  # hatadan sonra 1 dk tekrar deneme yok
+        # veri alindiktan sonra hata -> eski veri BAYAT olarak doner
+        self.fail = False
+        self.api._blocks.clear()
+        ok = self.api._block("global", 300, self.api._cg_global, "CoinGecko")
+        self.assertTrue(ok["ok"] and not ok["stale"])
+        self.api._blocks["global"]["fetched"] -= 400
+        self.fail = True
+        st = self.api._block("global", 300, self.api._cg_global, "CoinGecko")
+        self.assertTrue(st["ok"] and st["stale"])
+        self.assertGreaterEqual(st["age_s"], 400)
+
+    def test_portfolio(self):
+        d = self.api.portfolio()["data"]
+        self.assertEqual(d["equity"], 34.0)
+        self.assertAlmostEqual(d["realized"], 4.0)
+        self.assertAlmostEqual(d["unrealized"], 1.0)
+        self.assertAlmostEqual(d["used_margin"], 49.0 / self.cfg.leverage)
+        self.assertAlmostEqual(d["available"], 34.0 - 49.0 / self.cfg.leverage)
+
+
 class TestServer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -216,7 +309,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("javascript", r.getheader("Content-Type"))
 
     def test_all_api_endpoints(self):
-        for name in ("status", "prices", "universe", "signals", "positions", "history", "risk",
+        for name in ("status", "prices", "universe", "signals", "positions", "history", "risk", "portfolio",
                      "candles?symbol=BTC&tf=1h&limit=100", "analysis?symbol=BTC"):
             r, body = self.req("/api/" + name, cookie=self.cookie())
             self.assertEqual(r.status, 200, name)

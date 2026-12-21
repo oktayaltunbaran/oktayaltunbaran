@@ -220,6 +220,163 @@ class DashboardAPI:
                      "top_ts": int(getattr(u, "_t_top", 0) * 1000), "memes_ts": int(getattr(u, "_t_meme", 0) * 1000)},
                     "real", u.source_name)
 
+    # ---------------------------------------------------------------- piyasa ozeti
+    CG = "https://api.coingecko.com/api/v3"
+
+    def _get_json(self, url: str) -> Any:
+        if getattr(self, "_http", None) is None:
+            import requests
+            self._http = requests.Session()
+            self._http.headers.update({"User-Agent": "termux-margin-bot/1.0", "Accept": "application/json"})
+        r = self._http.get(url, timeout=15)
+        r.raise_for_status()
+        return r.json()
+
+    def _block(self, key: str, ttl: float, fn: Callable[[], Any], source: str) -> Dict[str, Any]:
+        """Alt blok: kendi zaman damgasi + yasi. Hata olursa ESKI veri 'stale' isaretiyle doner;
+        hic veri yoksa ok=False ve hata nedeni (asla uydurma veri yok)."""
+        blocks = self.__dict__.setdefault("_blocks", {})
+        now = time.time()
+        hit = blocks.get(key)
+        retry_wait = hit is not None and now - hit.get("fetched_try", 0) < 60  # hatadan sonra 1 dk bekle
+        if (hit is None and now - blocks.get("_fail:" + key, 0) >= 60) or (
+                hit is not None and now - hit["fetched"] >= ttl and not retry_wait):
+            try:
+                blocks[key] = hit = {"data": fn(), "fetched": now, "error": None}
+            except Exception as e:  # noqa: BLE001
+                log.info("panel %s: %s", key, e)
+                if hit is None:
+                    blocks["_fail:" + key] = now
+                    blocks["_err:" + key] = f"{type(e).__name__}: {str(e)[:120]}"
+                    return {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False,
+                            "source": source, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+                hit = {**hit, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+                blocks[key] = {**hit, "fetched_try": now}
+        if hit is None:  # basarisiz denemeden sonra bekleme suresi
+            return {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": source,
+                    "error": blocks.get("_err:" + key, "veri yok")}
+        age = now - hit["fetched"]
+        return {"ok": True, "data": hit["data"], "ts": int(hit["fetched"] * 1000), "age_s": int(age),
+                "stale": age > ttl * 3 or hit.get("error") is not None, "source": source, "error": hit.get("error")}
+
+    def _cg_global(self) -> Dict[str, Any]:
+        d = self._get_json(f"{self.CG}/global")["data"]
+        fg = d.get("fear_and_greed_index") or {}
+        return {
+            "mcap": d["total_market_cap"]["usd"], "volume": d["total_volume"]["usd"],
+            "mcap_change_24h": d.get("market_cap_change_percentage_24h_usd"),
+            "btc_dom": d["market_cap_percentage"].get("btc"), "eth_dom": d["market_cap_percentage"].get("eth"),
+            "fear_greed": {"value": fg.get("value"), "sentiment": fg.get("sentiment")} if fg else None,
+            "updated_ms": int(d.get("updated_at", 0)) * 1000 or None,
+        }
+
+    def _cg_trending(self) -> List[Dict[str, Any]]:
+        out = []
+        for x in self._get_json(f"{self.CG}/search/trending").get("coins", [])[:10]:
+            it = x.get("item") or {}
+            chg = ((it.get("data") or {}).get("price_change_percentage_24h") or {}).get("usd")
+            out.append({"symbol": str(it.get("symbol", "")).upper(), "name": it.get("name"),
+                        "rank": it.get("market_cap_rank"), "change_24h": chg})
+        return out
+
+    def _movers(self) -> Dict[str, Any]:
+        """Borsadaki TUM USDT vadeli ciftler (tek istek); 5M$ alti hacimli olanlar elenir."""
+        with self._lock:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            tick = ex.fetch_tickers()
+        rows = []
+        for sym, t in tick.items():
+            if not sym.endswith("/USDT:USDT") or t.get("percentage") is None:
+                continue
+            qv = t.get("quoteVolume") or 0
+            rows.append({"symbol": sym.split("/")[0], "last": t.get("last"), "change_pct": t["percentage"],
+                         "quote_volume": qv})
+        liquid = [r for r in rows if r["quote_volume"] >= 5e6]
+        liquid.sort(key=lambda r: r["change_pct"])
+        vol = sorted(rows, key=lambda r: r["quote_volume"], reverse=True)
+        return {"scanned": len(rows), "liquid": len(liquid),
+                "gainers": [r for r in liquid[::-1] if r["change_pct"] > 0][:6],
+                "losers": [r for r in liquid if r["change_pct"] < 0][:6],
+                "volume_leaders": vol[:6]}
+
+    def _funding(self) -> Dict[str, Any]:
+        with self._lock:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            fr = ex.fetch_funding_rates()
+        rows = []
+        for sym, f in fr.items():
+            rate = f.get("fundingRate")
+            if not sym.endswith("/USDT:USDT") or rate is None:
+                continue
+            iv = f.get("interval") or "8h"
+            try:
+                hours = float(str(iv).rstrip("h"))
+            except ValueError:
+                hours = 8.0
+            rows.append({"symbol": sym.split("/")[0], "rate": float(rate), "rate_8h": float(rate) * 8.0 / hours,
+                         "interval": iv})
+        rows.sort(key=lambda r: r["rate_8h"])
+        avg = sum(r["rate_8h"] for r in rows) / len(rows) if rows else None
+        return {"count": len(rows), "avg_8h": avg,
+                "highest": [r for r in rows[::-1] if r["rate_8h"] > 0][:6],
+                "lowest": [r for r in rows if r["rate_8h"] < 0][:6]}
+
+    def _open_interest(self) -> List[Dict[str, Any]]:
+        out = []
+        for s in self._symbols()[:8]:
+            psym = f"{s}:USDT"
+            with self._lock:
+                ex = self.md.swap[self.cfg.exec_exchange]
+                self.md._ensure(ex)
+                try:
+                    oi = ex.fetch_open_interest(psym)
+                except Exception as e:  # noqa: BLE001
+                    log.info("panel OI %s: %s", psym, e)
+                    continue
+                val = oi.get("openInterestValue")
+                if val is None and oi.get("openInterestAmount") is not None:
+                    px = (ex.fetch_ticker(psym) or {}).get("last")
+                    csize = float((ex.market(psym) or {}).get("contractSize") or 1.0)
+                    val = float(oi["openInterestAmount"]) * csize * px if px else None
+            out.append({"symbol": s.split("/")[0], "value_usd": val})
+        return out
+
+    def overview(self) -> Dict[str, Any]:
+        ex = self.cfg.exec_exchange
+        data = {
+            "global": self._block("global", 300, self._cg_global, "CoinGecko"),
+            "trending": self._block("trending", 600, self._cg_trending, "CoinGecko"),
+            "movers": self._block("movers", 60, self._movers, f"{ex} vadeli (tum USDT ciftleri)"),
+            "funding": self._block("funding", 300, self._funding, f"{ex} vadeli"),
+            "open_interest": self._block("oi", 300, self._open_interest, f"{ex} vadeli"),
+            "liquidations": {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": ex,
+                             "error": "Borsalar likidasyon verisini yalnizca WebSocket akisiyla yayinliyor; "
+                                      "panelde bu akis henuz yok (sonraki modul)."},
+        }
+        return wrap(data, "real", "coklu kaynak")
+
+    def portfolio(self) -> Dict[str, Any]:
+        mode = self._mode()
+        pos = self.positions()["data"]
+        hist = self.history()["data"]["stats"]
+        if mode == "paper":
+            equity = float(self._kv("paper_equity", self.cfg.paper_start_equity))
+        else:
+            equity = self._live().get("equity")
+        used = sum((p["notional"] or 0) / self.cfg.leverage for p in pos)
+        upnl_known = [p["upnl"] for p in pos if p["upnl"] is not None]
+        data = {
+            "equity": equity,
+            "available": (equity - used) if equity is not None else None,
+            "used_margin": used,
+            "realized": hist["net"], "unrealized": sum(upnl_known) if upnl_known else (0.0 if not pos else None),
+            "day": hist["day"], "week": hist["week"], "month": hist["month"],
+            "open_positions": len(pos), "available_is_estimate": mode != "paper",
+        }
+        return wrap(data, "simulated" if mode == "paper" else "real", mode)
+
     def candles(self, symbol: str, tf: str = "2h", limit: int = 300) -> Dict[str, Any]:
         if tf not in TF_ALLOWED:
             raise ValueError("gecersiz zaman dilimi")

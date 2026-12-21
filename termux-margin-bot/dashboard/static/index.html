@@ -18,6 +18,18 @@
 <main>
   <section id="tab-market" class="tab active">
     <div class="card">
+      <div class="card-h"><h2>Piyasa özeti</h2><span id="ov-meta" class="meta"></span></div>
+      <div id="ov-global" class="grid"></div>
+      <h3>Trend coinler</h3><div id="ov-trending" class="chips"></div>
+      <div class="two">
+        <div><h3>En çok yükselen</h3><div id="ov-gainers" class="list"></div></div>
+        <div><h3>En çok düşen</h3><div id="ov-losers" class="list"></div></div>
+      </div>
+      <h3>Funding uç değerleri <span class="muted small">(8s eşdeğeri)</span></h3><div id="ov-funding" class="two"></div>
+      <h3>Açık pozisyon (OI)</h3><div id="ov-oi" class="list"></div>
+      <h3>Likidasyonlar</h3><div id="ov-liq"></div>
+    </div>
+    <div class="card">
       <div class="card-h"><h2>Canlı fiyatlar</h2><span id="prices-meta" class="meta"></span></div>
       <div id="prices" class="list"></div>
     </div>
@@ -63,6 +75,10 @@
   </section>
 
   <section id="tab-portfolio" class="tab">
+    <div class="card">
+      <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
+      <div id="pf" class="grid"></div>
+    </div>
     <div class="card">
       <div class="card-h"><h2>Açık pozisyonlar</h2><span id="pos-meta" class="meta"></span></div>
       <div id="positions" class="list"></div>
