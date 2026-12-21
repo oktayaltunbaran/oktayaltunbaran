@@ -95,8 +95,9 @@ python main.py sim-sifirla [3000]          # paper bakiyeyi sıfırla
 python main.py kasa olustur                # şifreli anahtar kasası
 bash termux/update.sh                      # git pull + testler
 
-# Testler (ağ gerektirmez)
+# Testler (ağ gerektirmez); hızlı duman testi: tests.test_smoke
 .venv/bin/python -m unittest discover -s tests -t . -q
+.venv/bin/python -m unittest tests.test_smoke tests.test_stability -v
 ```
 
 ## 5. Çalışma kuralları

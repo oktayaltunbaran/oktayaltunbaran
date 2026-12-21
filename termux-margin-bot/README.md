@@ -669,7 +669,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-265 test (ağ gerektirmez):
+277 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -693,6 +693,8 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |
 | `test_venues` | Binance+OKX+Bybit birleşimi (çarpanlı ad tek coin, toplam hacim, borsa seçimi, canlıda yalnızca işlem borsası), bir borsa düşünce devam, önbellek, mum/simülasyon doğru borsadan, `SYMBOLS=ALL`, `MIN_PRICE_SOURCES` |
 | `test_defaults` | Kod varsayılanı = kullanıcı şeması (VOL100, 300$ × 5x, +%20/−%7 ROI, 9 pozisyon, 3000$), `.env.example` ile aynı, dolar stop tek başına çalışır, TOP/sabit liste hacim modunu kapatır |
+| `test_smoke` | Duman testi: tüm Telegram komutları gerçek cevap veriyor; PWA'nın 5 sekmesinin kullandığı tüm `/api/` uçları gerçek HTTP sunucusundan veri dönüyor; kullanıcı şemasıyla paper döngüsü (sinyal → 1500$ pozisyon → TP +60$) hatasız |
+| `test_stability` | Ayarlar sekmesi borsa yenilemesini beklemez (<1 sn), aynı veri için tek istek, panel 15 sn'de isteği iptal edip hatayı yazar; bozuk/uzun HTML mesajlar Telegram'da kaybolmaz (düz metne düşer, satırdan bölünür) |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

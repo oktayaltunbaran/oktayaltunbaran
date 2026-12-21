@@ -76,6 +76,8 @@ class DashboardAPI:
         self._md = None
         self._lock = threading.Lock()  # panelin ccxt istemcisi icin (ThreadingHTTPServer)
         self._cache: Dict[str, tuple] = {}
+        self._key_locks: Dict[str, threading.Lock] = {}
+        self._key_locks_guard = threading.Lock()
         self.strategy = Strategy(cfg)
         self.started = time.time()
         self._demo: Optional[DemoAccount] = None
@@ -143,12 +145,22 @@ class DashboardAPI:
         return getattr(b, "mode", self.cfg.mode)
 
     def _cached(self, key: str, ttl: float, fn: Callable[[], Any]) -> Any:
+        """Tek ucus (single-flight): ayni anahtar icin ayni anda yalnizca BIR ag istegi yapilir;
+        digerleri onu bekleyip sonucunu kullanir. Aksi halde yavas bir uc noktaya gelen her yenileme
+        yeni bir istek baslatir, istekler kuyrukta birikir ve tarayicinin sunucu basina 6 baglanti
+        siniri dolunca panelin hicbir sekmesi (Ayarlar dahil) veri alamaz."""
         hit = self._cache.get(key)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
-        val = fn()
-        self._cache[key] = (time.time(), val)
-        return val
+        with self._key_locks_guard:
+            klock = self._key_locks.setdefault(key, threading.Lock())
+        with klock:
+            hit = self._cache.get(key)
+            if hit and time.time() - hit[0] < ttl:
+                return hit[1]
+            val = fn()
+            self._cache[key] = (time.time(), val)
+            return val
 
     def _symbols(self) -> List[str]:
         e = self.engine

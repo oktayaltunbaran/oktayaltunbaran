@@ -52,12 +52,20 @@ function meta(node, resp, extra) {
 }
 const empty = (txt) => el("div", { class: "empty" }, txt);
 
+/* Her istek en fazla API_TIMEOUT_MS bekler: yanit vermeyen bir uc nokta tarayicinin sunucu
+   basina 6 baglantisini tutup tum sekmeleri bos birakmasin; bekleyen istek iptal edilir. */
+const API_TIMEOUT_MS = 15000;
 async function api(name, params) {
   const q = params ? "?" + new URLSearchParams(params) : "";
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), API_TIMEOUT_MS);
   let r;
   try {
-    r = await fetch("/api/" + name + q, { cache: "no-store", credentials: "same-origin" });
-  } catch (e) { setOnline(false); throw new Error("bota bağlanılamıyor"); }
+    r = await fetch("/api/" + name + q, { cache: "no-store", credentials: "same-origin", signal: ctl.signal });
+  } catch (e) {
+    if (e && e.name === "AbortError") throw new Error("yanıt gecikti (bot meşgul, birazdan tekrar denenecek)");
+    setOnline(false); throw new Error("bota bağlanılamıyor");
+  } finally { clearTimeout(timer); }
   if (r.status === 401) { setOnline(false, "locked"); throw new Error("yetkisiz"); }
   setOnline(true);
   const j = await r.json();
@@ -102,7 +110,10 @@ async function loadStatus() {
     }
     $("lockbar").classList.toggle("hidden", d.vault !== "locked");
     if (state.tab === "settings") renderSystem(s);
-  } catch (e) { /* setOnline durumu gosterir */ }
+  } catch (e) {
+    // Ayarlar sekmesi bos kalmasin: neden alinamadigini yaz
+    if (state.tab === "settings") clear($("system")).append(empty("Durum alınamadı: " + e.message));
+  }
 }
 
 /* ------------------------------------------------------------ piyasa ozeti */

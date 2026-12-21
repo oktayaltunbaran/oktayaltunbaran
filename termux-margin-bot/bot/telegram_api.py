@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -24,6 +25,33 @@ MAX_LEN = 4000  # Telegram limiti 4096; HTML etiketleri icin pay
 
 def esc(s: Any) -> str:
     return html.escape(str(s), quote=False)
+
+
+def plain(text: str) -> str:
+    """HTML etiketlerini kaldirip duz metne cevirir (bicimlendirme hatasinda yedek gonderim)."""
+    return html.unescape(re.sub(r"</?[a-zA-Z][^<>]*>", "", text))
+
+
+def split_text(text: str, limit: int = MAX_LEN) -> List[str]:
+    """Uzun mesaji satir sonlarindan boler (etiketin ortasindan kesilip mesaj kaybolmasin)."""
+    if len(text) <= limit:
+        return [text]
+    out, cur = [], ""
+    for line in text.split("\n"):
+        while len(line) > limit:  # tek satir sinirdan uzunsa zorunlu kesim
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(line[:limit])
+            line = line[limit:]
+        if cur and len(cur) + 1 + len(line) > limit:
+            out.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    if cur:
+        out.append(cur)
+    return out
 
 
 class TelegramError(Exception):
@@ -64,7 +92,7 @@ class Telegram:
 
     # ---------- gonderim ----------
     def send(self, text: str, buttons: Optional[List[List[Dict[str, str]]]] = None, silent: bool = False) -> Optional[int]:
-        chunks = [text[i : i + MAX_LEN] for i in range(0, len(text), MAX_LEN)] or [""]
+        chunks = split_text(text) or [""]
         msg_id = None
         for n, chunk in enumerate(chunks):
             payload: Dict[str, Any] = {
@@ -80,7 +108,18 @@ class Telegram:
                 res = self._call("sendMessage", payload)
                 msg_id = res.get("message_id") if res else None
             except TelegramError as e:
-                log.error("Mesaj gonderilemedi: %s", e)
+                if "parse" not in str(e).lower():
+                    log.error("Mesaj gonderilemedi: %s", e)
+                    continue
+                # Bicimlendirme hatasi (bozuk/kesik HTML): mesaj kaybolmasin, duz metin gonder
+                log.warning("HTML bicimi reddedildi, duz metin gonderiliyor: %s", e)
+                payload.pop("parse_mode", None)
+                payload["text"] = plain(chunk)
+                try:
+                    res = self._call("sendMessage", payload)
+                    msg_id = res.get("message_id") if res else None
+                except TelegramError as e2:
+                    log.error("Mesaj gonderilemedi: %s", e2)
         return msg_id
 
     def edit(self, message_id: int, text: str) -> None:
