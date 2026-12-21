@@ -103,16 +103,17 @@ class TestPlanFetch(unittest.TestCase):
             raise OSError("baglanti koptu")
 
         today = dt.date(2026, 12, 2)
-        st = archive.fetch(conn, ["BTC"], since="2026-11", today=today, getter=getter, workers=2)
+        st = archive.fetch(conn, ["BTC"], since="2026-11", today=today, getter=getter, workers=2,
+                           sleep=lambda s: None)
         self.assertEqual((st["ok"], st["missing"], st["error"]), (1, 1, 1))
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM klines").fetchone()[0], 2)
         calls.clear()
-        archive.fetch(conn, ["BTC"], since="2026-11", today=today, getter=getter)
+        archive.fetch(conn, ["BTC"], since="2026-11", today=today, getter=getter, retries=0)
         # ok atlanir; hata ve YAKIN tarihli "yok" yeniden denenir
         self.assertEqual(sorted(c.rsplit("/", 1)[1] for c in calls),
                          ["BTCUSDT-2h-2026-12-01.zip", "BTCUSDT-fundingRate-2026-11.zip"])
         calls.clear()
-        archive.fetch(conn, ["BTC"], since="2026-11", today=dt.date(2027, 3, 2), getter=getter)
+        archive.fetch(conn, ["BTC"], since="2026-11", today=dt.date(2027, 3, 2), getter=getter, retries=0)
         self.assertNotIn("BTCUSDT-fundingRate-2026-11.zip", [c.rsplit("/", 1)[1] for c in calls])
 
 
@@ -144,6 +145,28 @@ class TestRepair(unittest.TestCase):
 
         self.assertEqual(archive.repair_gaps(conn, ["BTC"], nf), 0)
         self.assertEqual(quality.report(conn, now_ms=T0)["symbols"][0]["klines"]["missing"], 2)
+
+
+class TestRetry(unittest.TestCase):
+    def test_transient_error_retried_bad_zip_not(self):
+        conn = archive.connect(Path(tempfile.mkdtemp()) / "o.sqlite3")
+        n = {"k": 0, "z": 0}
+        waits = []
+
+        def getter(url):
+            if "klines" in url:
+                n["k"] += 1
+                if n["k"] < 3:
+                    raise OSError("Connection reset by peer")
+                return zbytes("\n".join([HDR, kline(T0)]))
+            n["z"] += 1
+            return b"bu zip degil"
+
+        st = archive.fetch(conn, ["BTC"], since="2026-11", today=dt.date(2026, 12, 1), getter=getter,
+                           sleep=waits.append)
+        self.assertEqual((st["ok"], st["error"]), (1, 1))
+        self.assertEqual(waits, [1, 2])   # iki gecici hata, artan bekleme
+        self.assertEqual(n["z"], 1)       # bozuk dosya yeniden indirilmez
 
 
 class TestQuality(unittest.TestCase):

@@ -68,7 +68,7 @@ ORION fazlarına bağlıdır; her aşama ayrı onayla başlar.
 | Aşama | İçerik | Yapay zekâ? | Bitti sayılır |
 |---|---|---|---|
 | **A0** ✅ | Tüm coin evreni (listeden çıkmışlar dahil) + Faz 3 ölçüleri + bakış-ileri testi | Hayır | Testler + gerçek veride temiz bakış-ileri testi |
-| **A1** | Sinyal hafızası + etiketleme (Supertrend sinyali → TP/SL/ST çıkış sonucu) + walk-forward koşucusu + istatistik testleri | Hayır | Sızıntı testleri; E000 taban çizgisi bu koşucuyla yeniden üretilir |
+| **A1** ✅ | Sinyal hafızası + etiketleme (Supertrend sinyali → TP/SL/ST çıkış sonucu) + walk-forward koşucusu + istatistik testleri | Hayır | Sızıntı testleri; E000 taban çizgisi bu koşucuyla yeniden üretilir |
 | **A2** | Öz değerlendirme kapısı + 12 başlıklı rapor üreticisi + yeni durum modeli | Hayır | Kontrol listesi eksik sonuç kayda giremez (test) |
 | **A3** | İlk gerçek araştırma: E001, E002, E004, E006 | Hayır | Her deney için rapor (FAILED da kayıt) |
 | **A4** | Analistler + şüpheci + kayma/drift denetçisi (Faz 7 ve öğrenme denetçisi) | Hayır | Analist başına geçmiş isabet tablosu |

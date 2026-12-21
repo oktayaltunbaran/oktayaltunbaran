@@ -71,7 +71,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `lookahead_check` testinden geçmeli.
 - Deney kaydı `orion/experiments/registry.jsonl` yalnızca eklenebilir: elle düzenlenmez, silinmez.
   Dokunulmaz test (2026) deney başına bir kez açılır.
-- Durum: Faz 1–3 tamam. Ajan planı `docs/orion/AGENT_PLAN.md` (A1–A6, her aşama onayla).
+- Sinyal hafızası (`orion/lab/labels.py`) çıkışları `bot/backtest.py` ile birebir aynı olmalı
+  (`tests/test_orion_labels.py`); backtest değişirse etiket sürümü (`LABEL_VERSION`) artırılır.
+- Bölümler `orion/lab/walkforward.py`'de sabit; 2026 (dokunulmaz) raporlara kilitli.
+- Durum: Faz 1–3 + A1 tamam. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 

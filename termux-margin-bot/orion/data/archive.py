@@ -253,7 +253,8 @@ def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-0
           kinds: Iterable[str] = ("klines", "funding"), metrics_since: Optional[str] = None,
           today: Optional[dt.date] = None, getter: Callable[[str], bytes] = http_get, workers: int = 4,
           retry_missing: bool = False, progress: Callable[[str], None] = lambda s: None,
-          listed: Optional[Dict[str, Dict[str, set]]] = None) -> Dict[str, int]:
+          listed: Optional[Dict[str, Dict[str, set]]] = None, retries: int = 3,
+          sleep: Callable[[float], None] = time.sleep) -> Dict[str, int]:
     today = today or dt.datetime.now(dt.timezone.utc).date()
     # Yakin tarihli dosyalar gec yayinlanabilir: son 7 gun / son ay "yok" ise yeniden denenir
     recent = {f"{today - dt.timedelta(days=i):%Y-%m-%d}" for i in range(1, 8)}
@@ -267,13 +268,20 @@ def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-0
 
     def work(job):
         kind, sym, url = job
-        try:
-            rows, q = PARSERS[kind](unzip_lines(getter(url)))
-            return job, "ok", rows, q, ""
-        except NotFound:
-            return job, "missing", [], {}, ""
-        except Exception as e:  # noqa: BLE001 - dosya hatasi kayda gecer, diger dosyalar devam eder
-            return job, "error", [], {}, f"{type(e).__name__}: {str(e)[:120]}"
+        err = ""
+        for attempt in range(retries + 1):  # gecici ag hatasi: bekleyip yeniden dene
+            try:
+                rows, q = PARSERS[kind](unzip_lines(getter(url)))
+                return job, "ok", rows, q, ""
+            except NotFound:
+                return job, "missing", [], {}, ""
+            except (ValueError, zipfile.BadZipFile) as e:  # bozuk icerik: yeniden denemek anlamsiz
+                return job, "error", [], {}, f"{type(e).__name__}: {str(e)[:120]}"
+            except Exception as e:  # noqa: BLE001 - dosya hatasi kayda gecer, digerleri devam eder
+                err = f"{type(e).__name__}: {str(e)[:120]}"
+                if attempt < retries:
+                    sleep(2 ** attempt)
+        return job, "error", [], {}, err
 
     with cf.ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         for i, (job, status, rows, q, note) in enumerate(ex.map(work, jobs), 1):

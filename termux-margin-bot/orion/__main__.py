@@ -3,6 +3,8 @@
     python -m orion veri-indir [--coin ALL|CEKIRDEK|BTC,ETH] [--since 2021-01] [--metrics 2026-10] [--workers 4]
     python -m orion kalite [--coin BTC] [--json]
     python -m orion ozellik [--coin ALL|CEKIRDEK|BTC] [--dogrula 5]
+    python -m orion etiketle [--coin ALL]        # A1: sinyal hafizasi (her sinyal + olculer + iki semanin sonucu)
+    python -m orion taban [--likidite 20] [--coin ALL]   # E000: iki sema, bolum + guven araligi
     python -m orion deneyler [E001]
 
 Veri: data/orion.sqlite3 (ORION_DB ile degistirilebilir). Botun veritabanina dokunmaz.
@@ -65,6 +67,11 @@ def main(argv=None) -> int:
     o = sub.add_parser("ozellik", help="Faz 3 davranis olculeri: dagilim + bakis-ileri dogrulamasi")
     o.add_argument("--coin", default="ALL")
     o.add_argument("--dogrula", type=int, default=5, help="bakis-ileri testi yapilacak coin sayisi (BTC dahil)")
+    lb = sub.add_parser("etiketle", help="A1 sinyal hafizasi")
+    lb.add_argument("--coin", default="ALL")
+    tb = sub.add_parser("taban", help="E000 taban cizgisi: sizin sema vs Supertrend (ayni sinyaller)")
+    tb.add_argument("--coin", default="ALL")
+    tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
     a = ap.parse_args(argv)
@@ -97,6 +104,22 @@ def main(argv=None) -> int:
                            progress=lambda s: print(s, flush=True))
         print(f"bitti {time.time() - t0:.0f} sn: {st}  ->  {db_path()}")
         return 1 if st["error"] else 0
+    if a.cmd == "etiketle":
+        from .lab import labels
+        t0 = time.time()
+        st = labels.build(conn, _coins(a.coin, conn), progress=lambda m: print(m, flush=True))
+        print(f"bitti {time.time() - t0:.0f} sn: {st}")
+        return 0
+    if a.cmd == "taban":
+        from .lab import baseline
+        coins = None if (a.coin or "ALL").upper() == "ALL" else _coins(a.coin, conn)
+        recs = baseline.load(conn, min_qv=a.likidite * 1e6, symbols=coins)
+        if not recs:
+            print("Sinyal yok: once `python -m orion etiketle` calistirin")
+            return 1
+        print(baseline.text(baseline.report(recs), f"E000 taban cizgisi · likidite >= {a.likidite:g}M$ · "
+                                                     f"dokunulmaz test (2026) KILITLI"))
+        return 0
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
