@@ -256,6 +256,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             routes = {
                 "status": lambda: {**api.status(), "csrf": csrf},
                 "prices": lambda: api.prices(),
+                "perps": lambda: api.perps(),
                 "universe": lambda: api.universe(),
                 "signals": lambda: api.signals(),
                 "positions": lambda: api.positions(),

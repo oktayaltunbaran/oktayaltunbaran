@@ -213,7 +213,8 @@ function star(b) {
   const on = favs().has(b);
   return el("button", { class: "star" + (on ? " on" : ""), "aria-label": "favori", onclick: (ev) => { ev.stopPropagation(); toggleFav(b); } }, on ? "★" : "☆");
 }
-const MK_FILTERS = [["all", "Tümü"], ["fav", "★"], ["perp", "Vadeli"], ["top", "Top 30"], ["meme", "Meme"]];
+const MK_FILTERS = [["all", "Tümü"], ["fav", "★"], ["perp", "Vadeli"], ["scan", "🔍 Tarayıcı"], ["top", "Top 30"], ["meme", "Meme"]];
+const PERPS_SHOWN = 60;
 function buildMkFilter() {
   const box = clear($("mk-filter"));
   MK_FILTERS.forEach(([k, l]) => box.append(el("button", { class: state.mk.filter === k ? "on" : "", onclick: () => { state.mk.filter = k; buildMkFilter(); renderMarkets(); } }, l)));
@@ -233,6 +234,15 @@ async function loadMarket() {
     meta($("prices-meta"), p);
   } catch (e) { state.mk.prices = null; clear($("prices")).append(empty("Hata: " + e.message)); }
   try {
+    const a = await api("perps");
+    state.mk.perps = a;
+    meta($("perps-meta"), a, a.data.length + " çift");
+  } catch (e) { state.mk.perps = null; clear($("perps")).append(empty("Hata: " + e.message)); }
+  try {
+    const sc = await api("scanner");
+    state.mk.scan = new Set((sc.data.results || []).map((r) => base(r.symbol)));
+  } catch (e) { state.mk.scan = new Set(); }
+  try {
     const u = await api("universe");
     state.mk.universe = u;
     meta($("top-meta"), u, "liste " + fmtTime(u.data.top_ts));
@@ -247,6 +257,7 @@ function renderMarkets() {
   const show = (id, on) => $(id).classList.toggle("hidden", !on);
   show("mk-fav-card", flt === "all" || flt === "fav");
   show("mk-prices-card", flt === "all" || flt === "perp");
+  show("mk-perps-card", flt === "all" || flt === "perp" || flt === "scan");
   show("mk-top-card", flt === "all" || flt === "top");
   show("mk-meme-card", flt === "all" || flt === "meme");
   show("mk-deriv-card", flt === "all" && !q);
@@ -254,8 +265,9 @@ function renderMarkets() {
   const U = state.mk.universe ? state.mk.universe.data : { top: [], memes: [] };
   const T = U.top.map((c) => ({ ...c, _b: c.symbol }));
   const M = U.memes.map((c) => ({ ...c, _b: c.symbol }));
+  const SC = state.mk.scan || new Set();
   const priceRow = (r) => el("div", { class: "row click", onclick: () => openChart(r.symbol) }, star(r._b),
-    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume))),
+    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b, SC.has(r._b) ? el("span", { class: "small warn" }, "  🔍 tarayıcı") : ""), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume))),
     el("div", { class: "num" }, el("div", null, fmtPx(r.last)), el("div", { class: "small " + cls(r.change_pct) }, fmtPct(r.change_pct))));
   const topRow = (c) => el("div", { class: "row click", onclick: () => openChart(c._b + "/USDT") }, star(c._b),
     el("div", { class: "grow" }, el("div", { class: "sym" }, c._b, el("span", { class: "muted small" }, c.rank ? "  #" + c.rank : "")), el("div", { class: "sub" }, c.name)),
@@ -285,6 +297,13 @@ function renderMarkets() {
   const fb = clear($("mk-fav"));
   if (!favRows.length) fb.append(empty(f.size ? "Aramayla eşleşen favori yok." : "Henüz favori yok. Bir coinin yanındaki ☆ işaretine dokunun."));
   favRows.forEach((r) => fb.append(r));
+  if (state.mk.perps) {
+    const A = state.mk.perps.data.map((r) => ({ ...r, _b: base(r.symbol) }));
+    const rows = sortRows(A.filter((r) => match(r._b) && (flt !== "scan" || SC.has(r._b))), (r) => r.quote_volume, (r) => r.change_pct);
+    const lim = q || flt === "scan" ? rows : rows.slice(0, PERPS_SHOWN);
+    fill("perps", lim, priceRow, flt === "scan" ? "Tarayıcı şu an bulgu göstermiyor." : "Fiyat alınamadı (borsa erişimi?)");
+    $("perps-more").textContent = rows.length > lim.length ? "İlk " + lim.length + " / " + rows.length + " gösteriliyor. Diğerleri için yukarıda arayın (ör. HOME, JCT)." : "";
+  }
   if (state.mk.prices) fill("prices", sortRows(P.filter((r) => match(r._b)), (r) => r.quote_volume, (r) => r.change_pct), priceRow, "Fiyat alınamadı (borsa erişimi?)");
   if (state.mk.universe) {
     fill("top", sortRows(T.filter((c) => match(c._b, c.name)), (c) => c.volume_24h, (c) => c.change_24h), topRow, "Liste arka planda yükleniyor…");

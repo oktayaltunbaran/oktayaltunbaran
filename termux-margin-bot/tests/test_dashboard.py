@@ -182,6 +182,14 @@ class TestOverview(unittest.TestCase):
         self.fail = False
         self.api._get_json = get_json
 
+    def test_perps_lists_all_usdt_perpetuals(self):
+        d = self.api.perps()
+        self.assertEqual(d["kind"], "real")
+        syms = [r["symbol"] for r in d["data"]]
+        self.assertEqual(set(syms), {"AAA/USDT", "BBB/USDT", "CCC/USDT", "BTC/USDT"})  # BUSD yok; likit olmayan dahil
+        self.assertEqual(syms[0], "BTC/USDT")  # hacme gore
+        self.assertEqual(syms[-1], "CCC/USDT")
+
     def test_overview_real_shapes(self):
         d = self.api.overview()["data"]
         g = d["global"]
@@ -320,7 +328,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("javascript", r.getheader("Content-Type"))
 
     def test_all_api_endpoints(self):
-        for name in ("status", "prices", "universe", "signals", "positions", "history", "risk", "portfolio",
+        for name in ("status", "prices", "perps", "universe", "signals", "positions", "history", "risk", "portfolio",
                      "candles?symbol=BTC&tf=1h&limit=100", "analysis?symbol=BTC"):
             r, body = self.req("/api/" + name, cookie=self.cookie())
             self.assertEqual(r.status, 200, name)

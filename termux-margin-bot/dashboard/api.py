@@ -210,6 +210,28 @@ class DashboardAPI:
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")
 
+    def perps(self) -> Dict[str, Any]:
+        """Borsadaki TUM USDT vadeli ciftler (tek istek, 15 sn onbellek). Tarayicinin buldugu
+        kucuk coinler de dahil; hacme gore sirali."""
+        def fetch():
+            with self._lock:
+                ex = self.md.swap[self.cfg.exec_exchange]
+                self.md._ensure(ex)
+                tick = ex.fetch_tickers()
+            rows = []
+            for sym, t in tick.items():
+                if not sym.endswith("/USDT:USDT") or t.get("last") is None:
+                    continue
+                rows.append({"symbol": sym.split(":")[0], "last": t.get("last"), "change_pct": t.get("percentage"),
+                             "quote_volume": t.get("quoteVolume") or 0, "ts": t.get("timestamp")})
+            rows.sort(key=lambda r: r["quote_volume"], reverse=True)
+            return rows
+
+        try:
+            return wrap(self._cached("perps", 15, fetch), "real", f"{self.cfg.exec_exchange} vadeli · tum ciftler")
+        except Exception as e:  # noqa: BLE001
+            return wrap([], "real", f"HATA: {type(e).__name__}")
+
     def universe(self) -> Dict[str, Any]:
         u = getattr(self.engine, "universe", None)
         if u is None:
