@@ -79,6 +79,7 @@ class Engine:
         self.scanner = None
         self.commands: "queue.Queue[Dict[str, Any]]" = queue.Queue()  # panel -> ana dongu
         self._capture: Optional[List[str]] = None
+        self._deferred: List[Dict[str, Any]] = []  # dongu sirasinda gelen, sonra islenecek komutlar
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
         self._last_auth_notice = 0.0
@@ -206,6 +207,7 @@ class Engine:
         t_start = time.time()
         analyses: Dict[str, Any] = {}
         for sym in self.symbols():
+            self.poll_quick()
             try:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
                 if an.signal is not None:  # 3 borsa verisi yalnizca sinyal varsa (istek tasarrufu)
@@ -476,6 +478,31 @@ class Engine:
             self.notify(f"⏸ <b>Koruma devrede</b>: {esc(guard.reason)}")
 
     # ------------------------------------------------------------ commands
+    # Uzun analiz dongusu (or. acilista 30 coin) sirasinda bilgi komutlari beklemesin.
+    # Yalnizca durum degistirmeyen komutlar hemen islenir; digerleri (onay tuslari,
+    # /kapat, /dur …) dongu bitince sirayla islenir — dongu ortasinda islem acilmaz.
+    QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum"}
+
+    def poll_quick(self) -> None:
+        if not self.running:
+            return
+        try:
+            updates = self.tg.get_updates(timeout=0)
+        except Exception as e:  # noqa: BLE001
+            log.warning("hizli komut yoklamasi: %s", e)
+            return
+        for u in updates:
+            text = ((u.get("message") or {}).get("text") or "").strip()
+            cmd = text[1:].split()[0].split("@")[0].lower() if text.startswith("/") and len(text) > 1 else ""
+            if cmd in self.QUICK_COMMANDS:
+                self.on_update(u)
+            else:
+                self._deferred.append(u)
+
+    def handle_deferred(self) -> None:
+        while self._deferred:
+            self.on_update(self._deferred.pop(0))
+
     def on_update(self, u: Dict[str, Any]) -> None:
         if "callback_query" in u:
             cq = u["callback_query"]
@@ -991,6 +1018,7 @@ class Engine:
         while self.running:
             try:
                 self.process_commands()
+                self.handle_deferred()
                 for u in self.tg.get_updates(timeout=3):
                     self.on_update(u)
                 self.process_commands()

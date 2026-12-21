@@ -246,3 +246,18 @@ class TestEngineActions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestQuickCommandsDuringCycle(unittest.TestCase):
+    def test_info_commands_answered_mid_cycle_others_deferred(self):
+        h = Harness()
+        msg = lambda i, t: {"update_id": i, "message": {"chat": {"id": h.cfg.telegram_chat_id}, "text": t}}  # noqa: E731
+        batches = [[msg(1, "/panel"), msg(2, "/dur")]]
+        h.tg.get_updates = lambda timeout=5: batches.pop(0) if batches else []
+        h.eng.run_cycle()
+        self.assertIn("Mobil panel", h.tg.texts())  # dongu icinde cevaplandi
+        self.assertFalse(h.eng.paused)               # /dur dongu ortasinda uygulanmadi
+        self.assertEqual(len(h.eng._deferred), 1)
+        h.eng.handle_deferred()
+        self.assertTrue(h.eng.paused)
+        self.assertEqual(h.eng._deferred, [])
