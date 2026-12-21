@@ -1051,7 +1051,11 @@ class Engine:
     def cmd_ayarlar(self, args):
         c = self.cfg
         if c.auto_symbols and c.volume_symbols:
-            uni = f"hacmi en yuksek {c.volume_count} vadeli cift (>= {c.volume_min_usd / 1e6:g}M$)"
+            ex = "/".join(e.upper() for e in self.venues.exchanges()) or c.exec_exchange
+            n = sum(1 for r in self.venues.rows if r.total_volume >= c.volume_min_usd)
+            head = "tum vadeli ciftler" if c.volume_count >= 1000 else f"hacmi en yuksek {c.volume_count} vadeli cift"
+            uni = (f"{head} · {ex} (toplam hacim >= {c.volume_min_usd / 1e6:g}M$"
+                   + (f", su an {n} coin" if n else "") + f") · fiyat dogrulama {c.min_price_sources} borsa")
         elif c.auto_symbols:
             uni = f"Top {c.universe_size} (CoinGecko hacmi)"
         else:
