@@ -1,0 +1,194 @@
+# ORION — Araştırma yol haritası, mimari ve ilk hipotezler (Faz 1)
+
+Durum: **taslak, onay bekliyor.** Bu belge kod içermez; hiçbir modül yazılmadı.
+Canlı işlem yok; Faz 13'e kadar yalnızca geçmiş veri + paper.
+
+## 0. İlkeler
+
+1. **Önce kanıt, sonra kod:** her fikir bir deney kaydıyla başlar (hipotez, sıfır hipotezi,
+   ölçüt, taban çizgisi, veri bölümü, başarısızlık kriteri) ve sonuç ne olursa olsun kayıtta kalır.
+2. **Yenilik iddiası yok:** "yeni" denmeden önce aşağıdaki literatür taraması yapılır.
+   Bu belgedeki kaynaklar bilinen temel çalışmalardır; tarama henüz tamamlanmadı.
+3. **Telefon gerçeği:** Termux'ta numpy/pandas yok (CLAUDE.md).
+   - Telefonda çalışan her şey saf Python olur.
+   - Ağır model eğitimi (gradient boosting, HMM taraması) isteğe bağlı olarak bilgisayarda
+     veya bulut oturumunda yapılır. Telefona yalnızca küçük, sürümlü parametre dosyası gider
+     (ör. lojistik regresyon katsayıları, eşikler).
+4. **Mevcut bot korunur:** `bot/` (risk motoru, kasa, emir, paper, panel) çalışan ve test edilmiş
+   yürütme katmanıdır. ORION onun yerine geçmez; **araştırma ve karar destek** katmanı olarak
+   yanına eklenir. ORION'un çıktısı yalnızca "filtre/olasılık/NO TRADE" önerisidir. Risk motorunu
+   aşamaz, emir gönderemez.
+
+## 1. Mevcut varlıklar (sıfırdan başlamıyoruz)
+
+| ORION ihtiyacı | Bugün var olan | Durum |
+|---|---|---|
+| Piyasa verisi + çapraz borsa kontrolü | `bot/exchanges.py`, `bot/venues.py` (Binance/OKX/Bybit) | ✅ |
+| Geçmiş veri | `data.binance.vision` arşivi (aşağıda doğrulandı) | ✅ |
+| Backtest (ücret+kayma, kötümser) | `bot/backtest.py` | ✅ walk-forward ❌ |
+| İleriye dönük ölçüm | `scanner/scorecard.py` (bulgu karnesi, 4s/24s) | ✅ |
+| Gölge değerlendirme | `bot/shadow.py` (şema deneyi) | ✅ |
+| Risk motoru, acil durdurma, kasa | `bot/risk.py`, `bot/vault.py`, panel | ✅ |
+| Deney kaydı | — | ❌ (Faz 1 sonunda) |
+| Rejim, davranış özellikleri, hafıza, olasılık kalibrasyonu | — | ❌ |
+
+**Taban çizgisi sonuçları (deney kaydına E0 olarak girecek):** 25 coin, 2h, 21.12.2024–20.12.2026,
+ücret + kayma dahil, funding hariç.
+
+| Şema | İşlem | Kazanma | Net | Kâr faktörü | Düşüş |
+|---|---|---|---|---|---|
+| Kullanıcı şeması +%20 / −%7 ROI | 2.472 | %24,8 | −1.884$ | 0,95 | 4.638$ |
+| Supertrend iz süren stop | 640 | %33,6 | +1.719$ | 1,35 | 546$ |
+
+## 2. Veri envanteri (21.12.2026'da elle doğrulandı)
+
+| Veri | Kaynak | Geçmiş | Not |
+|---|---|---|---|
+| OHLCV + **taker alım hacmi** | `futures/um/.../klines` | 2020+ | Agresif alım/satım için temel kaynak; kline'ın 10. sütunu |
+| OI, top trader L/S, **taker L/S oranı** (5 dk) | `futures/um/daily/metrics` | ≥ 2021-06 | Satırlar **zamana göre sırasız** gelir; sıralama + tekrar kontrolü şart |
+| Emir defteri derinliği (±%1..5 seviyeleri) | `futures/um/daily/bookDepth` | ≥ 2023-06 | ~35 bin satır/gün/coin; yalnız seçili coinler |
+| Funding | `futures/um/monthly/fundingRate` | 2020+ | |
+| Premium index (baz) | `premiumIndexKlines` | 2020+ | |
+| Tekil işlemler | `aggTrades` | 2020+ | BTC için **~680 MB/ay**; telefonda yok, yalnız örneklem/bilgisayarda |
+| Likidasyonlar | `liquidationSnapshot` | **yok (404)** | Güvenilir ücretsiz geçmiş yok; uydurulmaz, özellik olarak kullanılmaz |
+| En iyi alış/satış (bookTicker) | — | **yok (404)** | Spread geçmişi yok |
+| OKX/Bybit geçmişi | API (sayfalı) | kısıtlı | Çapraz borsa hipotezleri canlı kayıtla ileriye dönük toplanır |
+
+Veri kalitesi kuralları:
+- Her seri için eksik mum, tekrar, sırasız zaman, sıfır hacim, aşırı sıçrama (> 8σ) ve borsalar
+  arası fiyat sapması raporlanır.
+- Eksik veri doldurulmaz; o pencere "veri yok" olarak işaretlenir ve dışlanır.
+
+## 3. Bilimsel yöntem (her deney için zorunlu)
+
+- **Bölümleme (kronolojik, sabit):**
+  - Eğitim: 2021-01 → 2024-06.
+  - Doğrulama: 2024-07 → 2025-12, walk-forward, 3 aylık kayan pencereler.
+  - **Dokunulmaz test:** 2026-01 → 2026-12. Bir kez, yalnızca son aday için açılır; açıldığı
+    tarih kayda yazılır.
+- **Etiketleme:** işlemler gerçek çıkış kurallarıyla (TP/SL/ST-dönüş) simüle edilir; "üçlü
+  bariyer" tarzı etiket (López de Prado, 2018). Özellik yalnızca sinyal mumunun **kapanışına
+  kadar** bilinen veriden. Bunu otomatik bakış-ileri (look-ahead) testi doğrular.
+- **Sızıntı önleme:** örtüşen işlemler için arındırma + ambargo (purged / embargoed CV).
+- **İstatistik:**
+  - Ortalama R için blok bootstrap %95 güven aralığı.
+  - Filtre etkisi için permütasyon testi (rastgele aynı oranda eleme ile kıyas).
+  - Çoklu test düzeltmesi Holm; deflated Sharpe (Bailey & López de Prado, 2014).
+  - Veri gözetleme için White Reality Check / Hansen SPA.
+- **Zorunlu taban çizgileri:**
+  - B0: BTC al-tut.
+  - B1: Supertrend iz süren stop.
+  - B2: kullanıcı şeması.
+  - **B3: aynı çıkış kurallarıyla rastgele giriş** (filtrelerin şanstan iyi olup olmadığını ölçer).
+- **Başarı tanımı (önceden):**
+  - Doğrulamada ortalama R artışı, bootstrap alt sınırı > 0.
+  - Kâr faktörü artışı ≥ 0,10.
+  - İşlem sayısı ≥ 100.
+  - En az 2 farklı rejimde aynı yönde etki.
+  - Biri tutmazsa "kanıt yetersiz" yazılır; ret de sonuçtur.
+- **Olasılık ölçütleri:** Brier skoru, log loss, beklenen kalibrasyon hatası (ECE), güvenilirlik
+  diyagramı. Kıyas: "klimatoloji" yani sabit taban oranı. Bunu geçemeyen model kullanılmaz.
+
+## 4. İlk hipotezler (öncelik sırasıyla)
+
+Her biri **mevcut Supertrend sinyallerine filtre** olarak test edilir; yeni giriş üretmez.
+Bu, en düşük riskli ve ölçülebilir yoldur. "Başarısız fırsat tespiti" (Hedef 3) tam olarak budur.
+
+| # | Hipotez (H1) | Sıfır hipotezi (H0) | Ölçülebilir değişken | Veri |
+|---|---|---|---|---|
+| **H1** | Kırılım mumunda **taker alım payı düşük** olan (zayıf katılım) sinyaller daha sık başarısız olur | Taker payı tercilleri arasında ortalama R farkı yok | Sinyal mumundaki taker alım hacmi / toplam hacim; yön ile hizalı | klines (2020+) |
+| **H2** | **Düşük göreli hacimli** kırılımlar başarısız kırılımdır | Hacim z-skoru ile R ilişkisizdir | Hacim / son 50 mum medyanı | klines |
+| **H3** | **Aşırı funding + artan OI** aynı yöndeki sinyalleri zayıflatır (kalabalık işlem) | Funding/OI dilimleri arasında fark yok | Funding yüzdelik dilimi (coin bazında, yalnız geçmişten), 24s OI değişimi | fundingRate, metrics (2021-06+) |
+| **H4** | **BTC rejimine ters** alt coin sinyalleri daha kötüdür | BTC ST yönüyle uyumlu/uyumsuz sinyallerde R aynı | Sinyal anında BTC 2h Supertrend yönü + EMA200 eğimi | klines |
+| **H5** | **Rejim kapısı** (trend/yatay ayrımı) Supertrend'in yatay piyasadaki kayıplarını azaltır | Kapılı ve kapısız örneklem dışı R aynı | Kaufman verimlilik oranı, ADX, gerçekleşen oynaklık yüzdeliği; önce kural, sonra 2–3 durumlu HMM | klines |
+| **H6** | **Oynaklık sıkışması** sonrası hareket büyüklüğü artar (yönsüz) | Sıkışma sonrası mutlak getiri dağılımı farksız | Bollinger genişliği / ATR yüzdeliği; sonraki 12 mumun mutlak getirisi | klines |
+| **H7** | Kalibre edilmiş **"önce TP mi, önce SL mi"** olasılığı (lojistik regresyon, H1–H6 özellikleri) Brier'de taban oranı yener; p < başa baş olanları reddetmek beklenen R'yi artırır | Model Brier ≥ klimatoloji | Brier, ECE, eşik altı reddedilenlerin gerçek R'si | yukarıdakilerin hepsi |
+| **H8** | **Piyasa hafızası:** özellik uzayında en yakın k geçmiş durumun sonucu taban orandan daha iyi tahmin eder | kNN olasılığı Brier'de klimatolojiyi geçemez | Standartlaştırılmış özellik vektörü, k = 50; DTW ancak bu geçerse | yukarıdakiler |
+| **H9** | **Emir defteri dengesizliği** (±%1 bid/ask derinlik oranı) kısa vadeli devamı öngörür | Dengesizlik dilimleri arasında fark yok | bookDepth −1/+1 notional oranı | bookDepth (2023-06+, seçili coinler) |
+
+Not: Kullanıcının +%20 / −%7 ROI şemasında başa baş kazanma oranı kabaca **%26–27**. H7, bu eşiğin
+altındaki sinyalleri NO TRADE ile elemenin işe yarayıp yaramadığını doğrudan ölçer.
+
+## 5. Literatür (taranacak / doğrulanacak başlangıç listesi)
+
+| Konu | Başlangıç kaynakları |
+|---|---|
+| Rejim modelleri | Hamilton (1989) Markov rejim değişimi; Adams & MacKay (2007) Bayesçi çevrimiçi değişim noktası; Killick vd. (2012) PELT; Page (1954) CUSUM |
+| Mikro yapı / akış | Kyle (1985); Easley, López de Prado & O'Hara (2012) VPIN; Cont, Kukanov & Stoikov (2014) emir akışı dengesizliği |
+| Momentum / trend | Moskowitz, Ooi & Pedersen (2012) zaman serisi momentumu; Liu & Tsyvinski (2021) kripto getiri faktörleri |
+| Geçerlilik / aşırı uyum | López de Prado (2018) *Advances in Financial ML* (üçlü bariyer, purged CV); Bailey & López de Prado (2014) deflated Sharpe; White (2000) Reality Check; Hansen (2005) SPA; Harvey, Liu & Zhu (2016) çoklu test |
+| Kalibrasyon | Brier (1950); Zadrozny & Elkan (2002) izotonik; Guo vd. (2017) modern kalibrasyon |
+| Benzerlik / drift | Sakoe & Chiba (1978) DTW; Gama vd. (2014) kavram kayması taraması |
+
+Faz 1 çıktısı:
+- Her hipotez için "bilinen mi, kriptoda test edilmiş mi, sonuç ne" notu.
+- Yenilik iddiası yalnızca bu tarama sonrasında ve gerekçeli.
+
+## 6. Teknik mimari
+
+ORION, mevcut deponun içinde ayrı bir paket olarak yer alır (öneri; onay bekliyor).
+
+```
+termux-margin-bot/
+  bot/            (mevcut) yürütme, risk, kasa, paper, Telegram  ← ORION buna yalnızca öneri verir
+  scanner/        (mevcut) tarayıcı + bulgu karnesi
+  dashboard/      (mevcut) PWA; ORION ekranları buraya sekme/kart olarak eklenir
+  orion/
+    data/         arşiv indirici, kalite raporu, sütunlu yerel önbellek (sqlite)
+    features/     davranış özellikleri (H1–H6, H9); her özellik: tanım + birim + bakış-ileri testi
+    regime/       kural tabanlı rejim → (onaylanırsa) saf Python HMM / CUSUM
+    memory/       olay veritabanı + kNN benzerlik (H8)
+    prob/         lojistik regresyon (saf Python), kalibrasyon, Brier/ECE
+    agents/       deterministik analistler (çekimser kalabilir) + şüpheci denetçi
+    lab/          deney kaydı, walk-forward koşucusu, istatistik testleri, rapor
+    experiments/  her deney: hypothesis.md + config.json + results.json (silinmez)
+  tests/
+```
+
+- **Ajanlar:** her "ajan" aynı veriyle bağımsız çalışan, puan + kanıt listesi + çekimser kalma
+  hakkı olan **deterministik** bir modüldür.
+  - Karar motoru çoğunluk oyu kullanmaz. Ajan çıktılarını özellik olarak alan kalibre bir model
+    (H7) kullanır.
+  - Şüpheci denetçi çelişen kanıtı (ör. kırılım + düşük taker payı + aşırı funding) listeler.
+  - LLM (Claude API) yalnızca açıklama yazar. Karar vermez, risk motorunu aşamaz
+    (mevcut V3 kuralı).
+- **Sürekli öğrenme:** yeni model önce `bot/shadow.py` benzeri gölge modda çalışır, sonra
+  eskisiyle örneklem dışında kıyaslanır. Sürümlü parametre dosyası tutulur, geri alma tek
+  komuttur. Canlıya otomatik dağıtım **yok**.
+- **Arayüz:** mevcut PWA'ya eklenir.
+  - Yeni ekranlar: Deney Geçmişi, Rejim, Piyasa Hafızası, "neden?" açıklama paneli.
+  - Mevcut sunucu (stdlib, 127.0.0.1) korunur. FastAPI'ye geçiş yalnızca Termux'ta
+    `pydantic-core` hazır paket olarak varsa değerlendirilir.
+- **Güvenlik:** mevcut önlemler aynen (kasa, çekim izni yok, CSRF, 127.0.0.1).
+  - Ek: veri indiricide yalnız izin listesindeki alan adı.
+  - İndirilen arşivler ayrı dizine açılır.
+  - Gitleaks / pip-audit her fazda.
+
+## 7. Faz planı (atlanmadan, sırayla)
+
+| Faz | Çıktı | Bitti sayılır |
+|---|---|---|
+| **1** Literatür + mimari | Bu belge + hipotez başına literatür notu + deney kaydı şeması + E0/E1 kayıtları | Kullanıcı onayı |
+| **2** Veri + doğrulama | `orion/data`: klines (taker), metrics, funding indirici + kalite raporu; 25 coin, 2021–2026 | Her seri için eksik/tekrar/sırasız raporu; testler |
+| **3** Özellikler | H1–H4, H6 özellikleri + bakış-ileri testi | Her özellik için birim testi + dağılım raporu |
+| **4** Rejim | Kural tabanlı rejim (H5); stabilite ölçüsü (rejim başına ort. süre, geçiş sıklığı) | Walk-forward sonucu kayıtta |
+| **5** Başarısız fırsat | H1–H4 filtre deneyleri (B0–B3'e karşı) | Her deney için kabul/ret + güven aralığı |
+| 6 Piyasa hafızası | H8 | Brier vs klimatoloji |
+| 7 Ajanlar | Deterministik analistler + şüpheci | Ajan başına geçmiş isabet tablosu |
+| 8 Uyarlanabilir strateji | Rejime göre strateji seçimi (yalnız doğrulanmış stratejiler arasından) | Örneklem dışı kıyas |
+| 9 Olasılık | H7 kalibrasyon | Brier/ECE + güvenilirlik diyagramı |
+| 10 Panel | ORION ekranları | Duman testleri |
+| 11 Backtest + paper | Kabul edilen filtreler gölge modda 4+ hafta | Gölge vs mevcut kıyas |
+| 12 Güvenlik denetimi | Bandit, Semgrep, pip-audit, Gitleaks, panel sızma testi | Raporda 0 açık bulgu |
+| 13 Kontrollü canlı | Yalnız kullanıcı onayıyla, küçük tutar | Ayrı karar |
+
+Faz 2 kaynak tahmini:
+- Telefonda klines + metrics + funding (25 coin × 6 yıl) sıkıştırılmış SQLite'ta kabaca birkaç yüz MB.
+- `aggTrades` ve `bookDepth` telefona indirilmez.
+
+## 8. Açık sorular (kullanıcı kararı)
+
+1. ORION, `termux-margin-bot/orion/` alt paketi mi olsun (önerilen), yoksa ayrı bir klasör/depo mu?
+2. Ağır hesaplar (HMM, gradient boosting, aggTrades) bilgisayarda/bulutta yapılabilir mi, yoksa
+   her şey telefonda mı kalmalı? (İkincisi bazı yöntemleri dışarıda bırakır.)
+3. Coin evreni: araştırma için sabit 25 coin (karşılaştırılabilirlik) mi, yoksa telefondaki ALL mı?
