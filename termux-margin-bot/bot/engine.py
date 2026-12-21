@@ -40,6 +40,7 @@ COMMANDS = [
     ("oto", "Otomatik islem: /oto ac | /oto kapat"),
     ("backtest", "Gecmis veride test: /backtest [ETH] [gun]"),
     ("panel", "Mobil panel baglantisi (telefonun tarayicisinda acin)"),
+    ("tara", "Akilli tarayicinin en guclu bulgulari (/tara yenile)"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("ayarlar", "Gecerli ayarlar"),
@@ -72,6 +73,7 @@ class Engine:
         self.live: Dict[str, Any] = {"analyses": {}, "errors": [], "last_cycle_ms": None, "cycle_seconds": None,
                                      "equity": None}
         self.dashboard = None
+        self.scanner = None
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
         self._last_auth_notice = 0.0
@@ -641,6 +643,25 @@ class Engine:
             silent=True,
         )
 
+    def cmd_tara(self, args):
+        sc = self.scanner
+        if sc is None:
+            self.notify("Tarayici kapali (SCANNER_ENABLED=false).")
+            return
+        if args and args[0].lower() in ("yenile", "simdi"):
+            sc.trigger()
+            self.notify("🔄 Yeni tarama baslatildi; ~1 dk icinde /tara ile bakin.", silent=True)
+            return
+        lt = sc.latest
+        if not lt.get("results"):
+            msg = "Henuz bulgu yok." if lt.get("ok") else f"Tarama sonucu yok: {esc(lt.get('error') or '')}"
+            self.notify(msg + (" (tarama suruyor)" if sc.running_scan else ""))
+            return
+        from scanner.service import alert_text
+        head = (f"{lt['scanned']} cift tarandi ({lt['liquid_pairs']}/{lt['total_pairs']} likit) · "
+                f"{fmt.ts_str(lt['ts'])} · {lt['duration_s']} sn")
+        self.notify(alert_text(lt["results"][:10], lt["timeframe"], len(lt["results"])) + "\n" + esc(head))
+
     def cmd_panel(self, args):
         if self.dashboard is None:
             self.notify("Mobil panel kapali veya baslatilamadi (DASHBOARD_ENABLED / port). Sistem loguna bakin.")
@@ -749,6 +770,20 @@ class Engine:
             self.monitor()  # DB'de acik ama borsada kapanmis olanlari isler, stop bekcisi calisir
         return True
 
+    def drain_scanner_alerts(self) -> None:
+        """Tarayici is parcaciginin kuyruga koydugu uyarilari ANA dongude gonder
+        (Telegram istemcisi is parcaciklari arasinda paylasilmaz)."""
+        sc = self.scanner
+        if sc is None:
+            return
+        import queue as _q
+        for _ in range(3):
+            try:
+                text = sc.alerts.get_nowait()
+            except _q.Empty:
+                return
+            self.notify(text, silent=True)
+
     def heartbeat(self) -> None:
         """Her UTC gunu bir kez 'bot calisiyor' ozeti. Gelmezse bot durmus demektir."""
         day = utc_day_start_ms()
@@ -799,6 +834,13 @@ class Engine:
                 startup.append("🖥 Mobil panel hazir: /panel")
             except OSError as e:
                 startup.append(f"⚠️ Panel baslatilamadi (port {self.cfg.dashboard_port}: {esc(e)})")
+        if self.cfg.scanner_enabled:
+            try:
+                from scanner.service import Scanner
+                self.scanner = Scanner(self.cfg).start()
+                startup.append(f"🔍 Tarayici: {self.cfg.scan_interval_min} dk'da bir, {self.cfg.scan_timeframe} (/tara)")
+            except Exception as e:  # noqa: BLE001
+                startup.append(f"⚠️ Tarayici baslatilamadi: {esc(e)}")
         self.notify("\n".join(startup))
         try:
             self.reconcile()
@@ -824,9 +866,12 @@ class Engine:
                 self.heartbeat()
                 if self.universe is not None:
                     self.universe.tick()  # arka planda tek adim (liste/ag/guvenlik taramasi)
+                self.drain_scanner_alerts()
             except Exception as e:  # noqa: BLE001
                 self.notify_error("ana dongu", e)
                 time.sleep(5)
+        if self.scanner is not None:
+            self.scanner.stop()
         if self.dashboard is not None:
             self.dashboard.stop()
         self.notify("🛑 Bot durduruldu. Acik pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")

@@ -63,6 +63,21 @@
     </div>
   </section>
 
+  <section id="tab-scanner" class="tab">
+    <div class="card">
+      <div class="card-h"><h2>Akıllı tarayıcı</h2><span id="scan-meta" class="meta"></span></div>
+      <div id="scan-info" class="hint"></div>
+      <div id="scan-types" class="chips"></div>
+      <div class="controls mt8">
+        <div id="scan-dir" class="seg"></div>
+        <select id="scan-score"><option value="0">Skor ≥ 0</option><option value="2">Skor ≥ 2</option><option value="4">Skor ≥ 4</option><option value="6">Skor ≥ 6</option></select>
+        <select id="scan-vol"><option value="0">Hacim: tümü</option><option value="50000000">≥ 50M$</option><option value="200000000">≥ 200M$</option><option value="1000000000">≥ 1B$</option></select>
+      </div>
+      <div id="scan-list" class="list"></div>
+      <p class="hint">Tarayıcı bulguları dikkat çekmek içindir, işlem sinyali değildir. "Olası" etiketliler örüntü tahminidir. Hemen yeni tarama: Telegram'da <b>/tara yenile</b>.</p>
+    </div>
+  </section>
+
   <section id="tab-signals" class="tab">
     <div class="card">
       <div class="card-h"><h2>Son analizler</h2><span id="sig-meta" class="meta"></span></div>
@@ -117,6 +132,7 @@
 <nav class="tabs">
   <button data-tab="market" class="active">📊<span>Piyasa</span></button>
   <button data-tab="chart">📈<span>Grafik</span></button>
+  <button data-tab="scanner">🔍<span>Tarayıcı</span></button>
   <button data-tab="signals">🎯<span>Sinyal</span></button>
   <button data-tab="portfolio">💼<span>Portföy</span></button>
   <button data-tab="risk">🛡<span>Risk</span></button>

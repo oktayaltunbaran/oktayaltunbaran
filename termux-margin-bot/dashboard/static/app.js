@@ -186,7 +186,13 @@ function buildTfButtons() {
   const box = clear($("tfs"));
   TFS.forEach((tf) => box.append(el("button", { class: tf === state.tf ? "on" : "", onclick: () => { state.tf = tf; buildTfButtons(); loadChart(); } }, tf)));
 }
-function openChart(sym) { state.sym = sym; $("sym").value = sym; switchTab("chart"); }
+function openChart(sym) {
+  state.sym = sym;
+  const sel = $("sym");
+  if (![...sel.options].some((o) => o.value === sym)) sel.append(el("option", { value: sym }, base(sym)));  // tarayicidan gelen sembol
+  sel.value = sym;
+  switchTab("chart");
+}
 
 function ensureChart() {
   if (state.chart) return state.chart;
@@ -304,6 +310,75 @@ function addLines(C, lines) {
     C.priceLines.push(C.s.candle.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title }));
   });
 }
+
+/* ------------------------------------------------------------ tarayici */
+const SCAN_TYPES = { volume_spike: "Hacim", momentum: "Momentum", breakout: "Kırılım", reversal: "Dönüş", overbought: "Aşırı alım",
+  oversold: "Aşırı satım", sweep: "Likidite süpürmesi", vol_expansion: "Volatilite", accumulation: "Birikim", funding: "Funding", oi_change: "OI" };
+const scanF = { types: new Set(), dir: "all", score: 0, vol: 0, open: null };
+function buildScanControls() {
+  const t = clear($("scan-types"));
+  Object.entries(SCAN_TYPES).forEach(([k, v]) => t.append(el("span", { class: "chip btn" + (scanF.types.has(k) ? " on" : ""),
+    onclick: () => { scanF.types.has(k) ? scanF.types.delete(k) : scanF.types.add(k); buildScanControls(); renderScan(); } }, v)));
+  const d = clear($("scan-dir"));
+  [["all", "Tümü"], ["bull", "▲ Yükseliş"], ["bear", "▼ Düşüş"]].forEach(([k, v]) => d.append(el("button", { class: scanF.dir === k ? "on" : "",
+    onclick: () => { scanF.dir = k; buildScanControls(); renderScan(); } }, v)));
+}
+function evVal(v) {
+  if (typeof v === "boolean") return v ? "evet" : "hayır";
+  if (typeof v === "number") return Math.abs(v) >= 1 ? Number(v.toPrecision(6)).toString() : Number(v.toPrecision(4)).toString();
+  return v === null || v === undefined ? "—" : String(v);
+}
+let scanData = null;
+async function loadScanner() {
+  try {
+    const r = await api("scanner");
+    scanData = r;
+    const d = r.data;
+    const info = clear($("scan-info"));
+    if (!d.enabled) { info.append("Tarayıcı kapalı (SCANNER_ENABLED=false)."); clear($("scan-list")); return; }
+    meta($("scan-meta"), r);
+    const fb = { ok: d.ok && !!d.ts, stale: d.stale, age_s: d.age_s === null ? null : Math.round(d.age_s) };
+    info.append(fresh(fb), " ",
+      d.ts ? (d.scanned + " çift tarandı (" + d.liquid_pairs + "/" + d.total_pairs + " çift ≥ " + fmtVol(d.config.min_volume) + ") · " +
+        d.timeframe + " mumlar · " + d.duration_s + " sn · her " + d.config.interval_min + " dk") : "İlk tarama sürüyor…",
+      d.running ? " · ⏳ tarama sürüyor" : "", d.error ? " · ⚠️ " + d.error : "");
+    renderScan();
+  } catch (e) { clear($("scan-list")).append(empty("Hata: " + e.message)); }
+}
+function renderScan() {
+  const box = clear($("scan-list"));
+  if (!scanData || !scanData.data.results) return;
+  const rows = scanData.data.results.filter((r) =>
+    r.score >= scanF.score && (r.quote_volume || 0) >= scanF.vol &&
+    (scanF.dir === "all" || r.bias === scanF.dir) &&
+    (!scanF.types.size || r.hits.some((h) => scanF.types.has(h.type))));
+  if (!rows.length) { box.append(empty(scanData.data.results.length ? "Filtreye uyan bulgu yok." : "Bu taramada bulgu yok.")); return; }
+  rows.forEach((r) => {
+    const sym = base(r.symbol);
+    const arrow = r.bias === "bull" ? ["up", "▲"] : r.bias === "bear" ? ["down", "▼"] : ["muted", "◆"];
+    const row = el("div", { class: "row click", onclick: () => { scanF.open = scanF.open === r.symbol ? null : r.symbol; renderScan(); } },
+      el("div", { class: "grow" },
+        el("div", { class: "sym" }, el("span", { class: arrow[0] }, arrow[1] + " "), sym,
+          el("span", { class: "muted small" }, "  " + fmtPx(r.price) + " · " + fmtVol(r.quote_volume))),
+        el("div", { class: "tags" }, r.hits.map((h) => el("span", { class: "tag " + h.direction }, SCAN_TYPES[h.type] || h.label)))),
+      el("div", { class: "num" }, el("span", { class: "score" + (r.score >= 5 ? " hi" : "") }, r.score.toFixed(1)),
+        el("div", { class: "small " + cls(r.change_24h) }, fmtPct(r.change_24h, 1))));
+    box.append(row);
+    if (scanF.open === r.symbol) {
+      const ev = el("div", { class: "ev" });
+      r.hits.forEach((h) => ev.append(el("div", null, el("b", null, h.label + " "),
+        "(" + (h.direction === "bull" ? "yükseliş" : h.direction === "bear" ? "düşüş" : "nötr") + ", skor " + h.score.toFixed(1) + "): ",
+        Object.entries(h.evidence).map(([k, v]) => k.replace(/_/g, " ") + " " + evVal(v)).join(" · "))));
+      ev.append(el("div", { class: "muted" }, "Mum: " + fmtTime(r.bar_ts) + (r.funding_8h !== null && r.funding_8h !== undefined ? " · funding " + (r.funding_8h * 100).toFixed(4) + "%" : "") +
+        (r.oi_change_24h !== null && r.oi_change_24h !== undefined ? " · OI 24s " + fmtPct(r.oi_change_24h, 1) : "")));
+      ev.append(el("button", { onclick: (e) => { e.stopPropagation(); openChart(r.symbol); } }, "📈 Grafikte aç"));
+      box.append(ev);
+    }
+  });
+}
+$("scan-score").addEventListener("change", (e) => { scanF.score = +e.target.value; renderScan(); });
+$("scan-vol").addEventListener("change", (e) => { scanF.vol = +e.target.value; renderScan(); });
+buildScanControls();
 
 /* ------------------------------------------------------------ sinyaller */
 const ACTION = { opened: "pozisyon açıldı", awaiting_confirm: "onay bekliyor", user_skip: "geçildi", expired: "süresi doldu",
@@ -443,7 +518,7 @@ function renderSystem(s) {
 }
 
 /* ------------------------------------------------------------ sekmeler */
-const LOADERS = { market: loadMarket, chart: loadChart, signals: loadSignals, portfolio: loadPortfolio, risk: loadRisk, system: loadStatus };
+const LOADERS = { market: loadMarket, chart: loadChart, scanner: loadScanner, signals: loadSignals, portfolio: loadPortfolio, risk: loadRisk, system: loadStatus };
 function switchTab(tab) {
   state.tab = tab;
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + tab));

@@ -154,6 +154,17 @@ class Settings:
     # Izleme
     monitor_interval_sec: int = 30
 
+    # Akilli tarayici (arka plan)
+    scanner_enabled: bool = True
+    scan_interval_min: int = 15
+    scan_timeframe: str = "1h"
+    scan_min_volume_usd: float = 10_000_000.0
+    scan_max_pairs: int = 150
+    scan_oi_top: int = 15
+    scan_watchlist: List[str] = field(default_factory=list)
+    scan_alerts: bool = True
+    scan_alert_min_score: float = 5.0
+
     # Mobil panel (yalnizca 127.0.0.1)
     dashboard_enabled: bool = True
     dashboard_port: int = 8000
@@ -245,6 +256,12 @@ class Settings:
                 errs.append("FIXED_MARGIN_USDT > 0 olmali")
         if not (5 <= self.universe_size <= 60) or not (5 <= self.meme_count <= 60):
             errs.append("TOP liste ve MEME_COUNT 5..60 araliginda olmali")
+        if self.scan_timeframe not in TIMEFRAME_MS:
+            errs.append(f"SCAN_TIMEFRAME {list(TIMEFRAME_MS)} icinden olmali")
+        if self.scan_interval_min < 5:
+            errs.append("SCAN_INTERVAL_MIN en az 5 olmali (pil ve istek limiti)")
+        if not (10 <= self.scan_max_pairs <= 400):
+            errs.append("SCAN_MAX_PAIRS 10..400 olmali")
         if not (1024 <= self.dashboard_port <= 65535):
             errs.append("DASHBOARD_PORT 1024..65535 olmali")
         if not (1 <= self.max_open_positions <= 5):
@@ -305,6 +322,8 @@ _FLOAT_FIELDS = {
     "TP_ROI_PCT": "tp_roi_pct",
     "SL_LOSS_USDT": "sl_loss_usdt",
     "ST_STOP_ATR": "st_stop_atr",
+    "SCAN_MIN_VOLUME_USD": "scan_min_volume_usd",
+    "SCAN_ALERT_MIN_SCORE": "scan_alert_min_score",
 }
 _INT_FIELDS = {
     "LEVERAGE": "leverage",
@@ -326,6 +345,9 @@ _INT_FIELDS = {
     "SECURITY_TTL_MIN": "security_ttl_min",
     "ST_LEN": "st_len",
     "DASHBOARD_PORT": "dashboard_port",
+    "SCAN_INTERVAL_MIN": "scan_interval_min",
+    "SCAN_MAX_PAIRS": "scan_max_pairs",
+    "SCAN_OI_TOP": "scan_oi_top",
 }
 _BOOL_FIELDS = {
     "AUTO_TRADE": "auto_trade",
@@ -334,6 +356,8 @@ _BOOL_FIELDS = {
     "CYCLE_REPORT": "cycle_report",
     "COINS_ENABLED": "coins_enabled",
     "DASHBOARD_ENABLED": "dashboard_enabled",
+    "SCANNER_ENABLED": "scanner_enabled",
+    "SCAN_ALERTS": "scan_alerts",
 }
 
 
@@ -365,6 +389,9 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
                 s.auto_symbols = False
                 s.symbols = [x.strip().upper() for x in val.split(",") if x.strip()]
         s.cmc_api_key = raw.get("CMC_API_KEY", "").strip()
+        s.scan_timeframe = raw.get("SCAN_TIMEFRAME", s.scan_timeframe).strip() or s.scan_timeframe
+        if raw.get("SCAN_WATCHLIST"):
+            s.scan_watchlist = [x.strip().upper() for x in raw["SCAN_WATCHLIST"].split(",") if x.strip()]
         s.coingecko_api_key = raw.get("COINGECKO_API_KEY", "").strip()
         for env, attr in _FLOAT_FIELDS.items():
             if env in raw and raw[env] != "":
@@ -394,7 +421,7 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
 
 def _known_keys() -> set:
     keys = set(_FLOAT_FIELDS) | set(_INT_FIELDS) | set(_BOOL_FIELDS)
-    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "CMC_API_KEY", "COINGECKO_API_KEY"}
+    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "CMC_API_KEY", "COINGECKO_API_KEY", "SCAN_TIMEFRAME", "SCAN_WATCHLIST"}
     for ex in SUPPORTED_EXCHANGES:
         p = ex.upper()
         keys |= {f"{p}_API_KEY", f"{p}_API_SECRET", f"{p}_API_PASSWORD"}

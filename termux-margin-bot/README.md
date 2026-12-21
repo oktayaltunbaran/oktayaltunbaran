@@ -219,6 +219,45 @@ Kullanıcı tercihi olarak her işlem **30 USDT marjin × 5x = 150 USDT** pozisy
 **kontrat ve dağılım riskini** ölçer; fiyat riskini ölçmez — meme coinler aşırı oynaktır.
 Kendi ağındaki coinler (ör. DOGE) akıllı kontrat içermediği için kontrat riski taşımaz.
 
+## Akıllı tarayıcı
+
+Arka planda (ayrı iş parçacığı, kendi anahtarsız borsa bağlantısı) varsayılan olarak
+**15 dakikada bir**, 1 saatlik **kapanmış** mumlarla borsadaki tüm USDT vadeli
+çiftlerini tarar. Telefon dostu akış:
+
+1. **Tek istekle** tüm çiftlerin 24s özeti ve tek istekle tüm funding oranları.
+   24s hacmi 10M$ altındakiler elenir, en hacimli 150 çift + izleme listesi taranır.
+2. Çift başına mumlar önbellekten (taramada ~1 küçük istek). Dedektörler çift başına
+   ~0.6 ms sürer.
+3. Bulgu çıkan en güçlü 15 çift için 24 saatlik açık pozisyon (OI) geçmişi.
+
+| Dedektör | Kural (kanıt olarak ölçülen değerler gösterilir) |
+|---|---|
+| Olağandışı hacim | Son mum hacmi ≥ son 50 mumun medyanının 3 katı |
+| Güçlü momentum | 6 mumda ≥ 3 ATR hareket ve ADX ≥ 25 |
+| Kırılım | 48 mumun zirvesi/dibi kapanışla geçildi, hacim ≥ 1.5× |
+| Trend dönüşü | Supertrend(10,3) yön değiştirdi |
+| Aşırı alım / satım | RSI(14) ≥ 75 / ≤ 25 |
+| Olası likidite süpürmesi | Fitil 48 mumun zirvesini/dibini deldi, kapanış geri içeride, fitil ≥ mumun %50'si |
+| Volatilite genişlemesi | Bollinger sıkışmasından ≥ 1.8× genişleme veya ATR 20 mumda ≥ 2× |
+| Olası birikim | 20 mum sıkışma + yatay fiyat (≤ 4 ATR) + net pozitif OBV |
+| Anormal funding | 8s eşdeğeri ≥ ±%0.05 (pozitif uç = long kalabalık → düşüş yönlü risk) |
+| OI değişimi | 24 saatte ≥ ±%20 (fiyatla aynı yönde mi yorumu) |
+
+Eşikler 10 coinin 4 yıllık 2s verisinde kalibre edildi: her dedektör mumların
+yaklaşık %0.4–5.5'inde tetikleniyor (hiçbiri "her mumda" değil).
+Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorlarının dengesi.
+
+- **Telegram**: `/tara` en güçlü 10 bulgu, `/tara yenile` hemen yeni tarama. Skoru
+  `SCAN_ALERT_MIN_SCORE` (5) üstü yeni bulgular sessiz uyarı olarak gelir (aynı mum
+  için tekrar gönderilmez).
+- **Panel → 🔍 Tarayıcı**: bulgu türü, yön, skor ve hacim filtreleri; satıra dokununca
+  kanıtlar; "Grafikte aç".
+
+> Tarayıcı bulguları **işlem sinyali değildir**; botun işlem kararı yalnızca test edilmiş
+> stratejiden gelir. "Olası" etiketli dedektörler örüntü hipotezidir; bu dedektörlerin
+> getiri üzerindeki etkisi henüz geriye dönük test edilmedi.
+
 ## Mobil panel
 
 Bot çalışırken telefonun tarayıcısında açılan koyu temalı terminal. **Ek kurulum
@@ -403,6 +442,8 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/durum` | Mod, bakiye, açık pozisyon, risk korumaları, sonraki analiz zamanı |
 | `/analiz` | Tüm coinler tek mesajda: fiyat, trend yönü, **sonraki işlemin tetik seviyesi** (işlem açmaz) |
 | `/analiz ETH` | Tek coin ayrıntısı: kontroller ✅/▫️, 3 borsanın spot/perp/funding tablosu, **giriş / stop / çıkış şeması** |
+| `/tara` · `/tara yenile` | Akıllı tarayıcının en güçlü bulguları · hemen yeni tarama |
+| `/panel` | Mobil panel bağlantısı |
 | `/top30` | 24s hacme göre en büyük 30 coin (stabil coin/altın/wrapped hariç): hacim, değişim, borsadaki vadeli karşılığı ve işlemde olup olmadığı |
 | `/meme` | En hacimli 30 meme coin: **ağ** (Solana, Ethereum, Base…) ve **güvenlik etiketi** 🟢 Güvenli / 🟡 Orta derece / 🔴 Riskli |
 | `/meme PEPE` | Tek meme coin: kontrat adresi, holder sayısı, ilk 10 cüzdan payı, DEX likiditesi, yaş ve etiketin gerekçeleri |
@@ -471,7 +512,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-149 test (ağ gerektirmez):
+170 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -486,6 +527,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_phase0` | Stop bekçisi (silinen stop yeniden kurulur / kurulamazsa kapatılır / liste okunamazsa dokunulmaz), belirsiz giriş, uzlaştırma kilidi, tek kopya kilidi, ısınma (1000 mum = tam geçmiş) |
 | `test_fixed_mode` | 30$×5x şema: net zarar tam 2.5$, net kâr ≥ %25 ROI, bakiye tavanı |
 | `test_coins` | Gerçek GoPlus/RugCheck/DexScreener/CoinGecko yanıtlarıyla güvenlik sınıflandırması, stabil coin ayıklama, ağ bilgisi, 1000PEPE eşleştirme ve fiyat ölçekleme, arka plan döngüsü ve hız limiti |
+| `test_scanner` | Tarayıcı: her dedektör sentetik örüntüsüyle, sessiz seride yanlış alarm olmaması, hacim filtresi, izleme listesi, hatalı çiftte devam, kapanmamış mumun atılması, OI değişimi, uyarı tekrar engeli, iş parçacığı başlat/durdur, panel ve Telegram |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

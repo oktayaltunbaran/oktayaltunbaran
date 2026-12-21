@@ -357,6 +357,20 @@ class DashboardAPI:
         }
         return wrap(data, "real", "coklu kaynak")
 
+    def scanner(self) -> Dict[str, Any]:
+        sc = getattr(self.engine, "scanner", None)
+        if sc is None:
+            return wrap({"enabled": False}, "computed", "kapali")
+        lt = sc.latest
+        c = self.cfg
+        age = (now_ms() - lt["ts"]) / 1000 if lt.get("ts") else None
+        stale = age is not None and age > c.scan_interval_min * 60 * 2.5
+        data = {**lt, "enabled": True, "running": sc.running_scan, "age_s": age, "stale": stale,
+                "config": {"interval_min": c.scan_interval_min, "timeframe": c.scan_timeframe,
+                           "min_volume": c.scan_min_volume_usd, "max_pairs": c.scan_max_pairs,
+                           "watchlist": c.scan_watchlist, "alert_min_score": c.scan_alert_min_score}}
+        return wrap(data, "computed", lt.get("source") or c.exec_exchange)
+
     def portfolio(self) -> Dict[str, Any]:
         mode = self._mode()
         pos = self.positions()["data"]
