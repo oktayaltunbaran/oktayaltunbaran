@@ -1,0 +1,374 @@
+"""Mobil panelin veri katmani (HTTP'den bagimsiz; FastAPI'ye gecis yalnizca sunucuyu degistirir).
+
+Ilkeler
+-------
+* Her yanit ``ts`` (ms, UTC) ve ``kind`` tasir:
+    real      = borsadan/servisten gelen olgusal veri
+    computed  = bu veriden hesaplanan indikator/istatistik
+    estimate  = strateji tahmini (plan seviyeleri, tetik)
+    simulated = paper (simulasyon) islemleri
+* Veri alinamazsa alan bos/None doner; ASLA uydurulmaz.
+* Veritabani SALT OKUNUR acilir; islem yapan koda dokunulmaz.
+* Fiyat/mum icin panelin KENDI anahtarsiz ccxt istemcisi kullanilir (botun emir
+  istemcisiyle ayni nesneyi farkli is parcaciklarindan paylasmamak icin).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from bot import indicators as ta
+from bot.exchanges import closed_candles
+from bot.risk import utc_day_start_ms
+from bot.storage import Storage, Trade
+from bot.strategy import Strategy
+
+TF_ALLOWED = ("15m", "30m", "1h", "2h", "4h", "1d")
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def wrap(data: Any, kind: str, source: str = "") -> Dict[str, Any]:
+    return {"ts": now_ms(), "kind": kind, "source": source, "data": data}
+
+
+def _clean(seq):
+    return [None if v is None else round(float(v), 10) for v in seq]
+
+
+def analysis_to_dict(an) -> Dict[str, Any]:
+    d: Dict[str, Any] = {
+        "symbol": an.symbol, "bar_ts": an.bar_ts, "close": an.close, "bias": an.bias,
+        "rsi": an.rsi, "adx": an.adx, "atr": an.atr, "atr_pct": an.atr_pct,
+        "ema21": an.ema_fast, "ema50": an.ema_mid, "ema200": an.ema_slow,
+        "st_line": an.st_line, "st_dir": an.st_dir,
+        "checks": [[n, bool(ok)] for n, ok in an.checks], "blocks": list(an.blocks), "notes": list(an.notes),
+        "signal": None, "plan": None,
+    }
+    if an.signal:
+        s = an.signal
+        d["signal"] = {"side": s.side, "entry": s.entry_ref, "sl": s.sl, "tp": s.tp or None, "sl_pct": s.sl_pct}
+    if an.plan:
+        p = an.plan
+        d["plan"] = {"side": p.side, "trigger": p.trigger, "zone_low": p.zone_low, "zone_high": p.zone_high,
+                     "entry": p.entry, "sl": p.sl, "tp": p.tp or None, "distance_pct": p.distance_pct,
+                     "current_trend": p.current_trend, "waiting_for": list(p.waiting_for)}
+    return d
+
+
+class DashboardAPI:
+    def __init__(self, cfg, engine: Any = None, md_factory: Optional[Callable[[], Any]] = None,
+                 db_path: Optional[Path] = None):
+        self.cfg = cfg
+        self.engine = engine
+        self.db_path = Path(db_path or (cfg.data_dir / "bot.sqlite3"))
+        self._md_factory = md_factory
+        self._md = None
+        self._lock = threading.Lock()  # panelin ccxt istemcisi icin (ThreadingHTTPServer)
+        self._cache: Dict[str, tuple] = {}
+        self.strategy = Strategy(cfg)
+        self.started = time.time()
+
+    # ---------------------------------------------------------------- yardimcilar
+    @property
+    def md(self):
+        if self._md is None:
+            if self._md_factory is not None:
+                self._md = self._md_factory()
+            else:
+                from bot.exchanges import MarketData
+                self._md = MarketData([self.cfg.exec_exchange])
+        return self._md
+
+    def _db(self) -> Optional[sqlite3.Connection]:
+        if not self.db_path.exists():
+            return None
+        conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=5)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _trades(self, where: str, args: tuple = (), limit: int = 500) -> List[Trade]:
+        conn = self._db()
+        if conn is None:
+            return []
+        try:
+            rows = conn.execute(f"SELECT * FROM trades WHERE {where} ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
+            return [Storage._row_to_trade(r) for r in rows]
+        except sqlite3.OperationalError:
+            return []
+        finally:
+            conn.close()
+
+    def _kv(self, key: str, default: Any = None) -> Any:
+        conn = self._db()
+        if conn is None:
+            return default
+        try:
+            row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+            return default if row is None else json.loads(row["value"])
+        except sqlite3.OperationalError:
+            return default
+        finally:
+            conn.close()
+
+    def _live(self) -> Dict[str, Any]:
+        return getattr(self.engine, "live", None) or {}
+
+    def _mode(self) -> str:
+        b = getattr(self.engine, "broker", None)
+        return getattr(b, "mode", self.cfg.mode)
+
+    def _cached(self, key: str, ttl: float, fn: Callable[[], Any]) -> Any:
+        hit = self._cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        val = fn()
+        self._cache[key] = (time.time(), val)
+        return val
+
+    def _symbols(self) -> List[str]:
+        e = self.engine
+        try:
+            return e.symbols() if e is not None else list(self.cfg.symbols)
+        except Exception:  # noqa: BLE001
+            return list(self.cfg.symbols)
+
+    # ---------------------------------------------------------------- uc noktalar
+    def status(self) -> Dict[str, Any]:
+        c = self.cfg
+        live = self._live()
+        e = self.engine
+        u = getattr(e, "universe", None)
+        data = {
+            "mode": self._mode(), "exchange": c.exec_exchange, "testnet": c.use_testnet,
+            "strategy": c.strategy, "risk_mode": c.risk_mode, "timeframe": c.timeframe,
+            "auto_trade": bool(self._kv("auto_trade", c.auto_trade)), "paused": bool(self._kv("paused", False)),
+            "reconciled": getattr(e, "reconciled", None),
+            "last_cycle_ms": live.get("last_cycle_ms"), "next_cycle_ms": getattr(e, "next_cycle_ms", None),
+            "cycle_seconds": live.get("cycle_seconds"), "symbols": self._symbols(),
+            "universe_source": getattr(u, "source_name", None), "universe_error": getattr(u, "last_error", None),
+            "errors": list(live.get("errors", []))[-10:],
+            "dashboard_uptime_s": int(time.time() - self.started),
+            "fixed": {"margin": c.fixed_margin_usdt, "leverage": c.leverage, "tp_roi_pct": c.tp_roi_pct,
+                      "sl_loss_usdt": c.sl_loss_usdt} if c.fixed else None,
+        }
+        return wrap(data, "real", "bot")
+
+    def prices(self) -> Dict[str, Any]:
+        syms = self._symbols()
+
+        def fetch():
+            with self._lock:
+                ex = self.md.swap[self.cfg.exec_exchange]
+                self.md._ensure(ex)
+                psyms = [f"{s}:USDT" for s in syms]
+                try:
+                    tick = ex.fetch_tickers(psyms)
+                except Exception:  # noqa: BLE001
+                    tick = {}
+                    for p in psyms:
+                        try:
+                            tick[p] = ex.fetch_ticker(p)
+                        except Exception:  # noqa: BLE001
+                            pass
+            rows = []
+            for s in syms:
+                t = tick.get(f"{s}:USDT") or {}
+                rows.append({"symbol": s, "last": t.get("last"), "change_pct": t.get("percentage"),
+                             "high": t.get("high"), "low": t.get("low"), "quote_volume": t.get("quoteVolume"),
+                             "ts": t.get("timestamp")})
+            return rows
+
+        try:
+            rows = self._cached("prices", 10, fetch)
+            return wrap(rows, "real", f"{self.cfg.exec_exchange} vadeli")
+        except Exception as e:  # noqa: BLE001
+            return wrap([], "real", f"HATA: {type(e).__name__}")
+
+    def universe(self) -> Dict[str, Any]:
+        u = getattr(self.engine, "universe", None)
+        if u is None:
+            return wrap({"top": [], "memes": []}, "real", "kapali")
+        from dataclasses import asdict
+        memes = []
+        for m in u.memes:
+            rep = u.security.get(m.id)
+            d = asdict(m)
+            d["chain_name"] = m.chain_name
+            d["security"] = asdict(rep) if rep else None
+            memes.append(d)
+        return wrap({"top": [asdict(c) for c in u.top], "memes": memes,
+                     "top_ts": int(getattr(u, "_t_top", 0) * 1000), "memes_ts": int(getattr(u, "_t_meme", 0) * 1000)},
+                    "real", u.source_name)
+
+    def candles(self, symbol: str, tf: str = "2h", limit: int = 300) -> Dict[str, Any]:
+        if tf not in TF_ALLOWED:
+            raise ValueError("gecersiz zaman dilimi")
+        symbol = symbol.upper()
+        if "/" not in symbol:
+            symbol += "/USDT"
+        limit = max(50, min(int(limit), 1000))
+
+        def fetch():
+            with self._lock:
+                return self.md.ohlcv(self.cfg.exec_exchange, symbol, tf, limit=max(limit, 400))
+
+        raw = self._cached(f"c:{symbol}:{tf}", 20, fetch)
+        h = [c[2] for c in raw]
+        lo = [c[3] for c in raw]
+        cl = [c[4] for c in raw]
+        vol = [c[5] for c in raw]
+        stl, std = ta.supertrend(h, lo, cl, self.cfg.st_len, self.cfg.st_mult)
+        mid, up, dn = ta.bollinger(cl, 20, 2.0)
+        ind = {
+            "ema20": ta.ema(cl, 20), "ema50": ta.ema(cl, 50), "ema100": ta.ema(cl, 100), "ema200": ta.ema(cl, 200),
+            "bb_up": up, "bb_mid": mid, "bb_dn": dn, "st_line": stl, "st_dir": std, "rsi": ta.rsi(cl, 14),
+            "vwap": vwap_daily(raw),
+        }
+        cut = len(raw) - limit
+        out_c = [{"t": c[0], "o": c[1], "h": c[2], "l": c[3], "c": c[4], "v": c[5]} for c in raw[cut:]]
+        out_i = {k: (_clean(v[cut:]) if k != "st_dir" else v[cut:]) for k, v in ind.items()}
+        # Bu sembolde botun islemleri (grafik isaretleri)
+        trades = self._trades("symbol=?", (symbol,), 50)
+        marks = []
+        for t in trades:
+            marks.append({"t": t.opened_at, "type": "entry", "side": t.side, "price": t.entry_price, "id": t.id})
+            if t.closed_at:
+                marks.append({"t": t.closed_at, "type": "exit", "side": t.side, "price": t.exit_price,
+                              "pnl": t.pnl_usdt, "reason": t.exit_reason, "id": t.id})
+        closed_n = len(closed_candles(raw, int(self.md.swap[self.cfg.exec_exchange].parse_timeframe(tf) * 1000)))
+        return wrap({"symbol": symbol, "tf": tf, "candles": out_c, "ind": out_i, "marks": marks,
+                     "live_bar_open": closed_n < len(raw), "volumes": vol[cut:]},
+                    "real", f"{self.cfg.exec_exchange} vadeli")
+
+    def analysis(self, symbol: str) -> Dict[str, Any]:
+        symbol = symbol.upper()
+        if "/" not in symbol:
+            symbol += "/USDT"
+        with self._lock:
+            raw = self.md.ohlcv(self.cfg.exec_exchange, symbol, self.cfg.timeframe, limit=1000)
+        an = self.strategy.analyze(symbol, closed_candles(raw, self.cfg.timeframe_ms), None, None,
+                                   require_market=False)
+        d = analysis_to_dict(an)
+        d["note"] = ("Piyasa filtreleri (funding/baz/sapma) panel analizinde uygulanmaz; "
+                     "bot sinyal aninda 3 borsadan kontrol eder.")
+        return wrap(d, "computed", f"{self.cfg.exec_exchange} {self.cfg.timeframe} kapanmis mumlar")
+
+    def signals(self) -> Dict[str, Any]:
+        live = self._live()
+        current = [v for v in (live.get("analyses") or {}).values()]
+        conn = self._db()
+        log_rows = []
+        if conn is not None:
+            try:
+                for r in conn.execute("SELECT ts,symbol,side,action,detail FROM signals "
+                                      "WHERE action != 'analyzed' ORDER BY id DESC LIMIT 60"):
+                    log_rows.append({"ts": r["ts"], "symbol": r["symbol"], "side": r["side"], "action": r["action"]})
+            except sqlite3.OperationalError:
+                pass
+            finally:
+                conn.close()
+        current.sort(key=lambda a: (a.get("signal") is None, a.get("symbol")))
+        return wrap({"current": current, "log": log_rows, "cycle_ms": live.get("last_cycle_ms")},
+                    "computed", "bot analizleri")
+
+    def positions(self) -> Dict[str, Any]:
+        mode = self._mode()
+        trades = [t for t in self._trades("status='open'") if t.mode == mode]
+        prices = {p["symbol"]: p["last"] for p in (self.prices()["data"] or []) if p.get("last")}
+        rows = []
+        for t in trades:
+            mark = prices.get(t.symbol)
+            upnl = t.direction * (mark - t.entry_price) * t.base_qty if mark else None
+            rows.append({
+                "id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "mark": mark,
+                "sl": t.sl, "tp": t.tp or None, "liq": t.liq_price, "qty": t.base_qty, "notional": t.notional_usdt,
+                "upnl": upnl, "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
+            })
+        return wrap(rows, "simulated" if mode == "paper" else "real", mode)
+
+    def history(self) -> Dict[str, Any]:
+        mode = self._mode()
+        closed = [t for t in self._trades("status='closed'", (), 1000) if t.mode == mode]
+        closed.sort(key=lambda t: t.closed_at or 0)
+        now = now_ms()
+        day0 = utc_day_start_ms(now)
+
+        def pnl_since(ms):
+            return sum(t.pnl_usdt or 0 for t in closed if (t.closed_at or 0) >= ms)
+
+        pnls = [t.pnl_usdt or 0 for t in closed]
+        wins = [p for p in pnls if p > 0]
+        losses = [-p for p in pnls if p <= 0]
+        eq, peak, mdd, curve = 0.0, 0.0, 0.0, []
+        for t in closed:
+            eq += t.pnl_usdt or 0
+            peak = max(peak, eq)
+            mdd = max(mdd, peak - eq)
+            curve.append({"t": t.closed_at, "v": round(eq, 4)})
+        stats = {
+            "trades": len(closed), "wins": len(wins), "win_rate": (len(wins) / len(closed) * 100) if closed else None,
+            "profit_factor": (sum(wins) / sum(losses)) if losses and sum(losses) > 0 else None,
+            "net": sum(pnls), "max_dd": mdd, "avg_win": (sum(wins) / len(wins)) if wins else None,
+            "avg_loss": (-sum(losses) / len(losses)) if losses else None,
+            "day": pnl_since(day0), "week": pnl_since(now - 7 * 86_400_000), "month": pnl_since(now - 30 * 86_400_000),
+        }
+        rows = [{"id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "exit": t.exit_price,
+                 "pnl": t.pnl_usdt, "fees": t.fees_usdt, "reason": t.exit_reason, "opened_at": t.opened_at,
+                 "closed_at": t.closed_at} for t in reversed(closed[-100:])]
+        return wrap({"stats": stats, "trades": rows, "curve": curve},
+                    "simulated" if mode == "paper" else "real", mode)
+
+    def risk(self) -> Dict[str, Any]:
+        c = self.cfg
+        mode = self._mode()
+        day = [t for t in self._trades("status='closed' AND closed_at>=?", (utc_day_start_ms(),)) if t.mode == mode]
+        reset = int(self._kv("streak_reset_ms", 0) or 0)
+        recent = sorted([t for t in self._trades("status='closed' AND closed_at>=?", (reset,)) if t.mode == mode],
+                        key=lambda t: t.closed_at or 0)
+        streak = 0
+        for t in reversed(recent):
+            if (t.pnl_usdt or 0) < 0:
+                streak += 1
+            else:
+                break
+        open_t = [t for t in self._trades("status='open'") if t.mode == mode]
+        equity = None
+        if mode == "paper":
+            equity = self._kv("paper_equity", c.paper_start_equity)
+        else:
+            equity = self._live().get("equity")
+        data = {
+            "equity": equity, "min_equity": c.min_equity_usdt,
+            "day_pnl": sum(t.pnl_usdt or 0 for t in day), "max_daily_loss": c.max_daily_loss_usdt,
+            "loss_streak": streak, "max_streak": c.max_consecutive_losses,
+            "open_positions": len(open_t), "max_positions": c.max_open_positions,
+            "open_risk": sum(t.risk_usdt for t in open_t),
+            "paused": bool(self._kv("paused", False)), "blocked_symbols": self._kv("blocked_symbols", []),
+            "leverage": c.leverage,
+            "per_trade": c.sl_loss_usdt if c.fixed else c.risk_per_trade_usdt,
+        }
+        return wrap(data, "computed", mode)
+
+
+def vwap_daily(raw: List[List[float]]) -> List[Optional[float]]:
+    """Gunluk (UTC) sifirlanan VWAP: tipik fiyat (H+L+C)/3 x hacim."""
+    out: List[Optional[float]] = []
+    day = None
+    pv = vv = 0.0
+    for c in raw:
+        d = int(c[0]) // 86_400_000
+        if d != day:
+            day, pv, vv = d, 0.0, 0.0
+        tp = (c[2] + c[3] + c[4]) / 3
+        pv += tp * c[5]
+        vv += c[5]
+        out.append(pv / vv if vv > 0 else None)
+    return out

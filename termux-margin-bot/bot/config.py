@@ -154,6 +154,10 @@ class Settings:
     # Izleme
     monitor_interval_sec: int = 30
 
+    # Mobil panel (yalnizca 127.0.0.1)
+    dashboard_enabled: bool = True
+    dashboard_port: int = 8000
+
     # Anahtarlar
     keys: Dict[str, ExchangeKeys] = field(default_factory=dict)
 
@@ -241,6 +245,8 @@ class Settings:
                 errs.append("FIXED_MARGIN_USDT > 0 olmali")
         if not (5 <= self.universe_size <= 60) or not (5 <= self.meme_count <= 60):
             errs.append("TOP liste ve MEME_COUNT 5..60 araliginda olmali")
+        if not (1024 <= self.dashboard_port <= 65535):
+            errs.append("DASHBOARD_PORT 1024..65535 olmali")
         if not (1 <= self.max_open_positions <= 5):
             errs.append("MAX_OPEN_POSITIONS 1..5 olmali")
         if self.max_daily_loss_usdt < (self.sl_loss_usdt if self.risk_mode == "fixed" else self.risk_per_trade_usdt):
@@ -319,6 +325,7 @@ _INT_FIELDS = {
     "MEME_REFRESH_MIN": "meme_refresh_min",
     "SECURITY_TTL_MIN": "security_ttl_min",
     "ST_LEN": "st_len",
+    "DASHBOARD_PORT": "dashboard_port",
 }
 _BOOL_FIELDS = {
     "AUTO_TRADE": "auto_trade",
@@ -326,6 +333,7 @@ _BOOL_FIELDS = {
     "REQUIRE_ISOLATED": "require_isolated",
     "CYCLE_REPORT": "cycle_report",
     "COINS_ENABLED": "coins_enabled",
+    "DASHBOARD_ENABLED": "dashboard_enabled",
 }
 
 

@@ -15,9 +15,11 @@ from typing import Any, Dict, List, Optional
 
 import ccxt
 
+from dashboard.api import analysis_to_dict
+
 from . import fmt
-from .config import Settings
 from .coins import RISKY, UNKNOWN, CoinUniverse
+from .config import Settings
 from .exchanges import MarketData, MarketSnapshot, closed_candles, resolve_perp
 from .execution import ExecutionError, LiveBroker, PaperBroker
 from .risk import RiskReject, check_guards, size_fixed, size_position, utc_day_start_ms
@@ -37,6 +39,7 @@ COMMANDS = [
     ("devam", "Duraklatmayi kaldir"),
     ("oto", "Otomatik islem: /oto ac | /oto kapat"),
     ("backtest", "Gecmis veride test: /backtest [ETH] [gun]"),
+    ("panel", "Mobil panel baglantisi (telefonun tarayicisinda acin)"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("ayarlar", "Gecerli ayarlar"),
@@ -65,6 +68,10 @@ class Engine:
         self.universe = universe or (CoinUniverse(cfg, self.storage) if cfg.coins_enabled else None)
         self.pending: Dict[str, Dict[str, Any]] = {}
         self.pending_close: Dict[str, float] = {}  # tek kullanimlik kapatma onaylari
+        # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
+        self.live: Dict[str, Any] = {"analyses": {}, "errors": [], "last_cycle_ms": None, "cycle_seconds": None,
+                                     "equity": None}
+        self.dashboard = None
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
         self._last_auth_notice = 0.0
@@ -87,6 +94,9 @@ class Engine:
 
     def notify_error(self, where: str, e: Exception) -> None:
         log.exception("%s: %s", where, e)
+        errs = (self.live.get("errors") or [])[-19:] + [{"ts": now_ms(), "where": where,
+                                                          "msg": f"{type(e).__name__}: {str(e)[:200]}"}]
+        self.live = {**self.live, "errors": errs}
         if isinstance(e, (ccxt.AuthenticationError, ccxt.PermissionDenied, ccxt.AccountSuspended)):
             if time.time() - self._last_auth_notice > 3600:
                 self._last_auth_notice = time.time()
@@ -111,6 +121,7 @@ class Engine:
         recent = self.storage.closed_trades(reset, mode=self.broker.mode)
         try:
             eq = self.broker.equity()
+            self.live = {**self.live, "equity": eq}
         except Exception as e:  # noqa: BLE001
             log.warning("equity: %s", e)
             eq = None
@@ -183,6 +194,8 @@ class Engine:
         cand: List[tuple] = []
         summary: List[str] = []
         bar_close_limit = cfg.timeframe_ms // 4  # mum kapanisindan sonra en fazla 30 dk (2s icin)
+        t_start = time.time()
+        analyses: Dict[str, Any] = {}
         for sym in self.symbols():
             try:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
@@ -191,6 +204,8 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 self.notify_error(f"analiz {sym}", e)
                 continue
+            analyses[sym] = analysis_to_dict(an)
+            self.live = {**self.live, "analyses": {**self.live.get("analyses", {}), **analyses}}
             for t in self.storage.open_trades():
                 if t.symbol == sym and t.mode == self.broker.mode and t.tp <= 0:
                     self.manage_trailing(t, an)
@@ -215,6 +230,8 @@ class Engine:
             elif an.signal and not fresh:
                 log.info("%s sinyali bayat (mum %ss once kapandi), atlandi", sym, age // 1000)
 
+        self.live = {**self.live, "analyses": analyses or self.live.get("analyses", {}),
+                     "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start}
         if cfg.cycle_report and summary:
             self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
         if not cand:
@@ -622,6 +639,14 @@ class Engine:
             silent=True,
         )
 
+    def cmd_panel(self, args):
+        if self.dashboard is None:
+            self.notify("Mobil panel kapali veya baslatilamadi (DASHBOARD_ENABLED / port). Sistem loguna bakin.")
+            return
+        self.notify("🖥 <b>Mobil panel</b>\nTelefonun tarayicisinda acin (yalnizca bu telefondan calisir):\n"
+                    f"<code>{esc(self.dashboard.url)}</code>\n"
+                    "<i>Baglanti giris anahtari icerir; kimseyle paylasmayin.</i>")
+
     def cmd_top30(self, args):
         u = self.universe
         if u is None or not u.top:
@@ -762,6 +787,16 @@ class Engine:
         mode_txt = (f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
                     if self.cfg.auto_symbols and self.universe else esc(", ".join(self.cfg.symbols)))
         startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto islem {'acik' if self.auto else 'kapali'}")
+        if self.cfg.dashboard_enabled:
+            try:
+                from dashboard.server import Dashboard
+
+                from .logger import register_secrets
+                self.dashboard = Dashboard(self.cfg, engine=self).start()
+                register_secrets([self.dashboard.token])
+                startup.append("🖥 Mobil panel hazir: /panel")
+            except OSError as e:
+                startup.append(f"⚠️ Panel baslatilamadi (port {self.cfg.dashboard_port}: {esc(e)})")
         self.notify("\n".join(startup))
         try:
             self.reconcile()
@@ -790,5 +825,7 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 self.notify_error("ana dongu", e)
                 time.sleep(5)
+        if self.dashboard is not None:
+            self.dashboard.stop()
         self.notify("🛑 Bot durduruldu. Acik pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")
         self.storage.close()

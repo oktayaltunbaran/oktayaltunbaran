@@ -219,6 +219,35 @@ Kullanıcı tercihi olarak her işlem **30 USDT marjin × 5x = 150 USDT** pozisy
 **kontrat ve dağılım riskini** ölçer; fiyat riskini ölçmez — meme coinler aşırı oynaktır.
 Kendi ağındaki coinler (ör. DOGE) akıllı kontrat içermediği için kontrat riski taşımaz.
 
+## Mobil panel
+
+Bot çalışırken telefonun tarayıcısında açılan koyu temalı terminal. **Ek kurulum
+gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
+
+1. Bot çalışırken Telegram'da **`/panel`** yazın.
+2. Gelen `http://127.0.0.1:8000/?t=...` bağlantısını telefonun tarayıcısında açın
+   (anahtar çereze alınır, adres çubuğundan silinir; sonraki açılışlarda
+   `http://127.0.0.1:8000` yeterli). Ana ekrana kısayol ekleyebilirsiniz.
+
+| Sekme | İçerik |
+|---|---|
+| 📊 Piyasa | Canlı fiyatlar (borsa vadeli), hacme göre Top 30, meme coinler (ağ + güvenlik etiketi) |
+| 📈 Grafik | Etkileşimli mum grafiği (15dk–1g): EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri; altında analiz (kontroller, sinyal veya sonraki tetik, stop/hedef çizgileri) |
+| 🎯 Sinyal | Son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü (açıldı/geçildi/reddedildi) |
+| 💼 Portföy | Açık pozisyonlar ve anlık K/Z, günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
+| 🛡 Risk | Bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
+| ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, son hatalar |
+
+Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
+**HESAPLANAN** (indikatör/istatistik), **TAHMİN** (plan seviyeleri),
+**SİMÜLASYON** (paper işlemler). Veri alınamazsa alan boş kalır, uydurulmaz.
+
+**Güvenlik:** yalnızca `127.0.0.1`'e bağlanır (Wi-Fi'daki cihazlar erişemez);
+telefondaki diğer uygulamalara karşı erişim anahtarı (`data/dashboard_token`, 0600);
+DNS rebinding'e karşı Host kontrolü; katı CSP (yalnızca kendi betikleri); dış
+kaynaklı metinler (coin adları) asla HTML olarak işlenmez. Bu sürüm **salt okunur**:
+panelden emir verilmez (elle onay ve acil durdurma sonraki modülde).
+
 ## Güvenlik tasarımı
 
 **Emir yürütme (`LiveBroker`):**
@@ -441,7 +470,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-131 test (ağ gerektirmez):
+147 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -456,6 +485,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_phase0` | Stop bekçisi (silinen stop yeniden kurulur / kurulamazsa kapatılır / liste okunamazsa dokunulmaz), belirsiz giriş, uzlaştırma kilidi, tek kopya kilidi, ısınma (1000 mum = tam geçmiş) |
 | `test_fixed_mode` | 30$×5x şema: net zarar tam 2.5$, net kâr ≥ %25 ROI, bakiye tavanı |
 | `test_coins` | Gerçek GoPlus/RugCheck/DexScreener/CoinGecko yanıtlarıyla güvenlik sınıflandırması, stabil coin ayıklama, ağ bilgisi, 1000PEPE eşleştirme ve fiyat ölçekleme, arka plan döngüsü ve hız limiti |
+| `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 
 > ccxt sürümünü yükseltmeden önce `test_ccxt_wire` mutlaka çalıştırılmalıdır
