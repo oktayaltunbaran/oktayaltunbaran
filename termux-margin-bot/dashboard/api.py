@@ -357,6 +357,22 @@ class DashboardAPI:
         }
         return wrap(data, "real", "coklu kaynak")
 
+    # ---------------------------------------------------------------- islemler
+    def action(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Dogrulanmis islemi motorun komut kuyruguna verir (Telegram ile ayni kod yolu)."""
+        e = self.engine
+        if e is None or not hasattr(e, "submit"):
+            return wrap({"ok": False, "message": "Bot motoru bagli degil"}, "computed", "panel")
+        res = e.submit(action, args)
+        return wrap(res, "computed", "panel")
+
+    def pending(self) -> Dict[str, Any]:
+        rows = list(self._live().get("pending") or [])
+        return wrap({"pending": rows, "auto_trade": bool(self._kv("auto_trade", self.cfg.auto_trade)),
+                     "paused": bool(self._kv("paused", False)), "mode": self._mode(),
+                     "confirm_timeout_min": self.cfg.confirm_timeout_min},
+                    "estimate", "bot sinyalleri")
+
     def scanner(self) -> Dict[str, Any]:
         sc = getattr(self.engine, "scanner", None)
         if sc is None:

@@ -8,8 +8,11 @@ davranisi deterministiktir. Dongu ~5 sn'lik Telegram long-poll ile atar.
 from __future__ import annotations
 
 import logging
+import queue
+import re
 import secrets
 import signal as _signal
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -74,6 +77,8 @@ class Engine:
                                      "equity": None}
         self.dashboard = None
         self.scanner = None
+        self.commands: "queue.Queue[Dict[str, Any]]" = queue.Queue()  # panel -> ana dongu
+        self._capture: Optional[List[str]] = None
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
         self._last_auth_notice = 0.0
@@ -92,6 +97,8 @@ class Engine:
         return bool(self.storage.get("paused", False))
 
     def notify(self, text: str, **kw) -> Optional[int]:
+        if self._capture is not None:  # panel komutu suruyor: ayni mesaji panele de dondur
+            self._capture.append(text)
         return self.tg.send(text, **kw)
 
     def notify_error(self, where: str, e: Exception) -> None:
@@ -509,23 +516,42 @@ class Engine:
             self.tg.answer_callback(cq["id"], "Kapatiliyor…")
             self._close_open()
             return
-        p = self.pending.pop(pid, None)
-        if p is None:
-            self.tg.answer_callback(cq["id"], "Bu sinyal artik gecerli degil")
-            return
-        an: Analysis = p["an"]
         if action == "skip":
-            self.tg.answer_callback(cq["id"], "Gecildi")
-            self.storage.log_signal(an.symbol, an.signal.side, "user_skip")
-            if p.get("msg_id"):
-                self.tg.edit(p["msg_id"], f"❌ <s>{esc(an.symbol)} {an.signal.side}</s> — gecildi")
+            ok, msg = self.reject_pending(pid)
+            self.tg.answer_callback(cq["id"], "Gecildi" if ok else msg)
             return
         if action == "open":
-            if time.time() - p["created"] > self.cfg.confirm_timeout_min * 60:
-                self.tg.answer_callback(cq["id"], "Sure doldu")
+            if pid not in self.pending:
+                self.tg.answer_callback(cq["id"], "Bu sinyal artik gecerli degil")
                 return
             self.tg.answer_callback(cq["id"], "Emir gonderiliyor…")
-            self.execute(an)
+            self.approve_pending(pid)
+            return
+        self.tg.answer_callback(cq["id"], "Bu sinyal artik gecerli degil")
+
+    # ------------------------------------------------------------ ortak islemler (Telegram + panel)
+    def approve_pending(self, pid: str) -> tuple:
+        p = self.pending.pop(pid, None)
+        if p is None:
+            return False, "Bu sinyal artik gecerli degil (onaylandi, gecildi veya suresi doldu)."
+        an: Analysis = p["an"]
+        if time.time() - p["created"] > self.cfg.confirm_timeout_min * 60:
+            self.storage.log_signal(an.symbol, an.signal.side, "expired")
+            return False, "Onay suresi dolmus."
+        if p.get("msg_id"):
+            self.tg.edit(p["msg_id"], f"⏳ {esc(an.symbol)} {an.signal.side} onaylandi, emir gonderiliyor…")
+        t = self.execute(an)
+        return (t is not None), ("Pozisyon acildi." if t is not None else "Pozisyon acilmadi (gerekce mesajda).")
+
+    def reject_pending(self, pid: str) -> tuple:
+        p = self.pending.pop(pid, None)
+        if p is None:
+            return False, "Bu sinyal artik gecerli degil."
+        an: Analysis = p["an"]
+        self.storage.log_signal(an.symbol, an.signal.side, "user_skip")
+        if p.get("msg_id"):
+            self.tg.edit(p["msg_id"], f"❌ <s>{esc(an.symbol)} {an.signal.side}</s> — gecildi")
+        return True, "Sinyal gecildi."
 
     def expire_pending(self) -> None:
         lim = self.cfg.confirm_timeout_min * 60
@@ -608,6 +634,119 @@ class Engine:
         self.pending_close = {nonce: time.time()}  # yalnizca en son onay gecerli
         self.notify("Acik pozisyon(lar) piyasa fiyatindan kapatilsin mi? (60 sn gecerli)",
                     buttons=[[{"text": "⚠️ Evet, kapat", "callback_data": f"close:{nonce}"}]])
+
+    def close_trade(self, trade_id: int) -> tuple:
+        t = next((x for x in self.storage.open_trades() if x.id == trade_id and x.mode == self.broker.mode), None)
+        if t is None:
+            return False, "Bu pozisyon acik degil (zaten kapanmis olabilir)."
+        try:
+            st = self.broker.close_position(t)
+            self.finalize(t, st.exit_price, "MANUEL")
+            return True, f"{t.symbol} kapatildi."
+        except Exception as e:  # noqa: BLE001
+            self.notify_error("kapatma", e)
+            return False, f"Kapatilamadi: {type(e).__name__}"
+
+    def emergency_stop(self, close_all: bool) -> tuple:
+        """ACIL DURDURMA: yeni islem yok, oto islem kapali, bekleyen onaylar iptal;
+        istenirse tum pozisyonlar piyasadan kapatilir. Borsadaki stoplar acik
+        pozisyonlari korumaya devam eder (kapatilmazsa)."""
+        self.storage.set("paused", True)
+        self.storage.set("auto_trade", False)
+        n_pending = len(self.pending)
+        for pid in list(self.pending):
+            self.reject_pending(pid)
+        open_before = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+        if close_all and open_before:
+            self._close_open()
+        left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+        self.notify(
+            "🚨 <b>ACIL DURDURMA</b>\n⏸ Yeni islemler durduruldu · 🖐 oto islem kapatildi · "
+            f"{n_pending} bekleyen onay iptal edildi"
+            + (f"\n{open_before - left}/{open_before} pozisyon kapatildi" if close_all else
+               f"\nAcik pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
+            + ("\n⚠️ Kapatilamayan pozisyon var, borsayi kontrol edin!" if close_all and left else "")
+            + "\nSurdurmek icin: /devam"
+        )
+        return (not close_all or left == 0), "Acil durdurma uygulandi." + (f" {left} pozisyon kapatilamadi!" if left and close_all else "")
+
+    # ------------------------------------------------------------ panel komut kuyrugu
+    PANEL_ACTIONS = {"approve", "reject", "close", "close_all", "pause", "resume", "auto_on", "auto_off", "emergency"}
+
+    def submit(self, action: str, args: Dict[str, Any], timeout: float = 30.0) -> Dict[str, Any]:
+        """Panel is parcacigindan cagrilir. Komut ANA dongude, Telegram ile ayni kod yolunda
+        calisir; sonuc gelene kadar beklenir (en fazla ``timeout``)."""
+        item = {"action": action, "args": args, "event": threading.Event(), "result": None}
+        self.commands.put(item)
+        if not item["event"].wait(timeout):
+            return {"ok": None, "message": "Islem kuyrukta; bot mesgul. Sonucu birazdan Telegram'da goreceksiniz.",
+                    "messages": []}
+        return item["result"]
+
+    def process_commands(self) -> None:
+        while True:
+            try:
+                item = self.commands.get_nowait()
+            except queue.Empty:
+                return
+            self._capture = []
+            try:
+                ok, msg = self._run_command(item["action"], item["args"])
+            except Exception as e:  # noqa: BLE001
+                log.exception("panel komutu %s", item["action"])
+                ok, msg = False, f"Hata: {type(e).__name__}"
+            finally:
+                captured, self._capture = self._capture or [], None
+            self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
+                                    {"ok": ok, "args": item["args"], "message": msg})
+            item["result"] = {"ok": ok, "message": msg,
+                              "messages": [re.sub(r"<[^>]+>", "", m) for m in captured][-6:]}
+            item["event"].set()
+
+    def _run_command(self, action: str, args: Dict[str, Any]) -> tuple:
+        if action not in self.PANEL_ACTIONS:
+            return False, "Bilinmeyen islem"
+        label = {"approve": "sinyal onayi", "reject": "sinyal gecme", "close": "pozisyon kapatma",
+                 "close_all": "tum pozisyonlari kapatma", "pause": "duraklatma", "resume": "surdurme",
+                 "auto_on": "oto islem ac", "auto_off": "oto islem kapat", "emergency": "ACIL DURDURMA"}[action]
+        self.notify(f"🖥 Panel islemi: <b>{esc(label)}</b>", silent=action not in ("approve", "close", "close_all",
+                                                                                 "emergency"))
+        if action == "approve":
+            return self.approve_pending(str(args["pid"]))
+        if action == "reject":
+            return self.reject_pending(str(args["pid"]))
+        if action == "close":
+            return self.close_trade(int(args["trade_id"]))
+        if action == "close_all":
+            n = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+            if not n:
+                return False, "Acik pozisyon yok."
+            self._close_open()
+            left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+            return left == 0, f"{n - left}/{n} pozisyon kapatildi."
+        if action == "pause":
+            self.cmd_dur([])
+            return True, "Yeni islemler duraklatildi."
+        if action == "resume":
+            self.cmd_devam([])
+            return True, "Bot aktif."
+        if action in ("auto_on", "auto_off"):
+            self.cmd_oto(["ac" if action == "auto_on" else "kapat"])
+            return True, "Oto islem " + ("acildi." if action == "auto_on" else "kapatildi.")
+        if action == "emergency":
+            return self.emergency_stop(bool(args.get("close_all")))
+        return False, "Bilinmeyen islem"
+
+    def publish_pending(self) -> None:
+        lim = self.cfg.confirm_timeout_min * 60
+        rows = []
+        for pid, p in self.pending.items():
+            s = p["an"].signal
+            rows.append({"pid": pid, "symbol": s.symbol, "side": s.side, "entry": s.entry_ref, "sl": s.sl,
+                         "tp": s.tp or None, "sl_pct": s.sl_pct, "created_ms": int(p["created"] * 1000),
+                         "expires_ms": int((p["created"] + lim) * 1000)})
+        if rows != self.live.get("pending"):
+            self.live = {**self.live, "pending": rows}
 
     def _close_open(self):
         for t in self.storage.open_trades():
@@ -851,8 +990,10 @@ class Engine:
         self.next_cycle_ms = now_ms()
         while self.running:
             try:
-                for u in self.tg.get_updates(timeout=5):
+                self.process_commands()
+                for u in self.tg.get_updates(timeout=3):
                     self.on_update(u)
+                self.process_commands()
                 if now_ms() >= self.next_cycle_ms:
                     self.next_cycle_ms = self.compute_next_cycle()
                     self.run_cycle()
@@ -863,6 +1004,7 @@ class Engine:
                     self.last_monitor = time.time()
                     self.monitor()
                 self.expire_pending()
+                self.publish_pending()
                 self.heartbeat()
                 if self.universe is not None:
                     self.universe.tick()  # arka planda tek adim (liste/ag/guvenlik taramasi)

@@ -65,6 +65,8 @@ async function loadStatus() {
   try {
     const s = await api("status");
     const d = s.data;
+    state.csrf = s.csrf;
+    state.mode = d.mode;
     const m = $("mode");
     m.textContent = d.mode === "live" ? "CANLI" + (d.testnet ? " · DEMO" : "") : "SİMÜLASYON";
     m.className = "badge " + (d.mode === "live" ? "live" : "paper");
@@ -380,11 +382,144 @@ $("scan-score").addEventListener("change", (e) => { scanF.score = +e.target.valu
 $("scan-vol").addEventListener("change", (e) => { scanF.vol = +e.target.value; renderScan(); });
 buildScanControls();
 
+/* ------------------------------------------------------------ islemler (onay + acil durdurma) */
+function toast(text, err) {
+  const t = $("toast");
+  t.textContent = text;
+  t.className = "toast" + (err ? " err" : "");
+  clearTimeout(state.timers.toast);
+  state.timers.toast = setTimeout(() => t.classList.add("hidden"), err ? 9000 : 6000);
+}
+function confirmSheet({ title, body, okText, danger, requireText }) {
+  return new Promise((resolve) => {
+    $("modal-title").textContent = title;
+    const b = clear($("modal-body"));
+    body.forEach((n) => b.append(n instanceof Node ? n : el("p", null, n)));
+    if (state.mode === "live") b.append(el("div", { class: "warnbox" }, "CANLI MOD: bu işlem gerçek parayla borsada emir gönderir."));
+    const inp = $("modal-input");
+    inp.value = "";
+    inp.classList.toggle("hidden", !requireText);
+    inp.placeholder = requireText ? "Onay için " + requireText + " yazın" : "";
+    const ok = $("modal-ok");
+    ok.textContent = okText || "Onayla";
+    ok.className = "btn " + (danger ? "danger" : "primary");
+    const close = (v) => { $("modal").classList.add("hidden"); ok.onclick = null; $("modal-cancel").onclick = null; resolve(v); };
+    ok.onclick = () => {
+      if (requireText && inp.value.trim().toUpperCase() !== requireText) { inp.focus(); toast("Onay metni hatalı: " + requireText + " yazın", true); return; }
+      close(true);
+    };
+    $("modal-cancel").onclick = () => close(false);
+    $("modal").classList.remove("hidden");
+  });
+}
+function nonce() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join(""); }
+async function act(action, args, btn) {
+  if (!state.csrf) await loadStatus();
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch("/api/action", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrf || "" },
+      body: JSON.stringify({ action, args: args || {}, nonce: nonce() }),
+    });
+    const j = await r.json();
+    if (!r.ok) { toast("Reddedildi: " + (j.error || r.status), true); return null; }
+    const d = j.data;
+    const extra = (d.messages || []).filter((m) => !m.startsWith("🖥")).slice(-3).join("\n");
+    const head = (d.ok === false ? "⚠️ " : d.ok === null ? "⏳ " : "✅ ") + d.message;
+    toast(d.ok && extra ? extra : head + (extra ? "\n" + extra : ""), d.ok === false);
+    return d;
+  } catch (e) { toast("Bağlantı hatası: " + e.message, true); return null; }
+  finally { if (btn) btn.disabled = false; refreshAfterAction(); }
+}
+function refreshAfterAction() { loadPendingBadge(); if (LOADERS[state.tab]) LOADERS[state.tab](); }
+
+async function loadPendingBadge() {
+  try {
+    const r = await api("pending");
+    const n = r.data.pending.length;
+    const b = $("pend-badge");
+    b.textContent = n;
+    b.classList.toggle("hidden", !n);
+    state.pending = r;
+  } catch (e) { /* rozet kritik degil */ }
+}
+function fmtLeft(ms) { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+async function loadPending() {
+  const box = clear($("pending"));
+  try {
+    const r = await api("pending");
+    state.pending = r;
+    const d = r.data;
+    meta($("pend-meta"), r, d.auto_trade ? "oto işlem AÇIK" : "elle onay");
+    if (d.paused) box.append(el("div", { class: "warnbox" }, "Bot duraklatılmış: onaylasanız da yeni işlem açılmaz (Risk → Kontrol merkezi)."));
+    if (!d.pending.length) { box.append(empty(d.auto_trade ? "Oto işlem açık: sinyaller onaysız uygulanır." : "Onay bekleyen sinyal yok. Sinyal geldiğinde burada ve Telegram'da görünür.")); return; }
+    d.pending.forEach((p) => {
+      const left = p.expires_ms - Date.now();
+      const side = p.side === "long" ? ["up", "LONG"] : ["down", "SHORT"];
+      const okB = el("button", { class: "btn ok" }, "✅ Pozisyonu aç");
+      const noB = el("button", { class: "btn no" }, "❌ Geç");
+      okB.addEventListener("click", async () => {
+        const yes = await confirmSheet({ title: side[1] + " " + base(p.symbol) + " açılsın mı?", okText: "Pozisyonu aç",
+          body: ["Giriş ≈ " + fmtPx(p.entry) + " (piyasa emri; fiyat sinyalden 0.5R'den fazla kaydıysa bot reddeder)",
+                 "Stop " + fmtPx(p.sl) + (p.tp ? " · Hedef " + fmtPx(p.tp) : " · Çıkış: Supertrend dönüşü"),
+                 "Kalan süre: " + fmtLeft(p.expires_ms - Date.now())] });
+        if (yes) act("approve", { pid: p.pid }, okB);
+      });
+      noB.addEventListener("click", async () => { if (await confirmSheet({ title: base(p.symbol) + " sinyali geçilsin mi?", body: [], okText: "Geç" })) act("reject", { pid: p.pid }, noB); });
+      box.append(el("div", { class: "pend" },
+        el("div", { class: "head" }, el("div", { class: "sym" }, el("span", { class: side[0] }, side[1] + " "), base(p.symbol)),
+          el("span", { class: "meta" }, "⏳ " + fmtLeft(left))),
+        el("div", { class: "lv" }, el("div", null, el("span", null, "Giriş"), fmtPx(p.entry)), el("div", null, el("span", null, "Stop"), fmtPx(p.sl)),
+          el("div", null, el("span", null, "Hedef"), p.tp ? fmtPx(p.tp) : "ST dönüşü")),
+        el("div", { class: "actions" }, okB, noB)));
+    });
+  } catch (e) { box.append(empty("Hata: " + e.message)); }
+}
+
+async function loadControl() {
+  const box = clear($("control"));
+  try {
+    const r = await api("pending");
+    const d = r.data;
+    meta($("ctl-meta"), r);
+    box.append(el("div", { class: "kv" },
+      el("div", { class: "k" }, "Yeni işlemler"), el("div", { class: "v " + (d.paused ? "warn" : "up") }, d.paused ? "⏸ Duraklatıldı" : "▶ Aktif"),
+      el("div", { class: "k" }, "Oto işlem"), el("div", { class: "v" }, d.auto_trade ? "🤖 AÇIK (onaysız)" : "🖐 Kapalı (elle onay)"),
+      el("div", { class: "k" }, "Mod"), el("div", { class: "v" }, d.mode === "live" ? "CANLI" : "Simülasyon")));
+    const pauseB = el("button", { class: "btn" }, d.paused ? "▶ Sürdür" : "⏸ Duraklat");
+    pauseB.addEventListener("click", async () => {
+      if (await confirmSheet({ title: d.paused ? "Bot sürdürülsün mü?" : "Yeni işlemler duraklatılsın mı?",
+        body: [d.paused ? "Yeni sinyallerde işlem açılabilir. Üst üste kayıp sayacı sıfırlanır." : "Açık pozisyonlar borsadaki stoplarla korunmaya devam eder."] }))
+        act(d.paused ? "resume" : "pause", {}, pauseB);
+    });
+    const autoB = el("button", { class: "btn" }, d.auto_trade ? "🖐 Oto işlemi kapat" : "🤖 Oto işlemi aç");
+    autoB.addEventListener("click", async () => {
+      if (await confirmSheet({ title: d.auto_trade ? "Oto işlem kapatılsın mı?" : "Oto işlem açılsın mı?",
+        body: [d.auto_trade ? "Her sinyal elle onay bekleyecek." : "Sinyaller ONAYSIZ uygulanır."], danger: !d.auto_trade }))
+        act(d.auto_trade ? "auto_off" : "auto_on", {}, autoB);
+    });
+    box.append(el("div", { class: "actions" }, pauseB, autoB));
+    const chk = el("input", { type: "checkbox", id: "estop-close" });
+    const estop = el("button", { class: "btn danger estop" }, "🚨 ACİL DURDURMA");
+    estop.addEventListener("click", async () => {
+      const closeAll = chk.checked;
+      const yes = await confirmSheet({ title: "ACİL DURDURMA", danger: true, okText: "DURDUR",
+        requireText: closeAll ? "KAPAT" : null,
+        body: ["• Yeni işlemler durdurulur", "• Oto işlem kapatılır", "• Bekleyen onaylar iptal edilir",
+          closeAll ? el("div", { class: "warnbox" }, "• TÜM açık pozisyonlar piyasa fiyatından KAPATILIR") : "• Açık pozisyonlar borsadaki stoplarla korunmaya devam eder"] });
+      if (yes) act("emergency", { close_all: closeAll }, estop);
+    });
+    box.append(estop, el("label", { class: "chk", for: "estop-close" }, chk, "Tüm açık pozisyonları da kapat"));
+  } catch (e) { box.append(empty("Hata: " + e.message)); }
+}
+
 /* ------------------------------------------------------------ sinyaller */
 const ACTION = { opened: "pozisyon açıldı", awaiting_confirm: "onay bekliyor", user_skip: "geçildi", expired: "süresi doldu",
   risk_reject: "risk kuralı reddi", skipped_open_position: "açık pozisyon nedeniyle atlandı",
   skipped_max_positions: "pozisyon limiti nedeniyle atlandı", skipped_just_closed: "aynı mumda yeniden giriş yok" };
 async function loadSignals() {
+  loadPending();
   try {
     const r = await api("signals");
     meta($("sig-meta"), r, "döngü " + fmtTime(r.data.cycle_ms));
@@ -428,11 +563,29 @@ async function loadPortfolio() {
     meta($("pos-meta"), p);
     const box = clear($("positions"));
     if (!p.data.length) box.append(empty("Açık pozisyon yok."));
-    p.data.forEach((t) => box.append(el("div", { class: "row click", onclick: () => openChart(t.symbol) },
-      el("div", { class: "grow" },
-        el("div", { class: "sym" }, base(t.symbol) + " ", el("span", { class: "pill " + t.side }, t.side.toUpperCase())),
-        el("div", { class: "sub" }, "giriş " + fmtPx(t.entry) + " · stop " + fmtPx(t.sl) + (t.tp ? " · hedef " + fmtPx(t.tp) : "") + " · liq " + fmtPx(t.liq))),
-      el("div", { class: "num" }, el("div", null, fmtPx(t.mark)), el("div", { class: "small " + cls(t.upnl) }, fmtUsd(t.upnl))))));
+    p.data.forEach((t) => {
+      const cb = el("button", { class: "btn no small" }, "Kapat");
+      cb.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (await confirmSheet({ title: base(t.symbol) + " " + t.side.toUpperCase() + " kapatılsın mı?", danger: true, okText: "Piyasadan kapat",
+          body: ["Giriş " + fmtPx(t.entry) + " · şimdi " + fmtPx(t.mark), "Anlık K/Z ≈ " + fmtUsd(t.upnl) + " (komisyon hariç)"] }))
+          act("close", { trade_id: String(t.id) }, cb);
+      });
+      box.append(el("div", { class: "row click", onclick: () => openChart(t.symbol) },
+        el("div", { class: "grow" },
+          el("div", { class: "sym" }, base(t.symbol) + " ", el("span", { class: "pill " + t.side }, t.side.toUpperCase())),
+          el("div", { class: "sub" }, "giriş " + fmtPx(t.entry) + " · stop " + fmtPx(t.sl) + (t.tp ? " · hedef " + fmtPx(t.tp) : "") + " · liq " + fmtPx(t.liq))),
+        el("div", { class: "num" }, el("div", null, fmtPx(t.mark)), el("div", { class: "small " + cls(t.upnl) }, fmtUsd(t.upnl)), cb)));
+    });
+    const pa = clear($("pos-actions"));
+    if (p.data.length > 1) {
+      const all = el("button", { class: "btn no" }, "Tümünü kapat (" + p.data.length + ")");
+      all.addEventListener("click", async () => {
+        if (await confirmSheet({ title: "Tüm pozisyonlar kapatılsın mı?", danger: true, okText: "Tümünü kapat", requireText: "KAPAT",
+          body: [p.data.length + " pozisyon piyasa fiyatından kapatılır."] })) act("close_all", {}, all);
+      });
+      pa.append(all);
+    }
   } catch (e) { clear($("positions")).append(empty("Hata: " + e.message)); }
   try {
     const h = await api("history");
@@ -472,6 +625,7 @@ function bar(frac) {
   return el("div", { class: "bar" }, el("i", { class: f > 0.8 ? "d" : f > 0.5 ? "w" : "" }));
 }
 async function loadRisk() {
+  loadControl();
   const box = clear($("risk"));
   try {
     const r = await api("risk");
@@ -530,6 +684,7 @@ function switchTab(tab) {
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 $("sym").addEventListener("change", (e) => { state.sym = e.target.value; loadChart(); });
 setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
-setInterval(() => { if (!document.hidden) loadStatus(); }, 15000);
+setInterval(() => { if (!document.hidden) { loadStatus(); loadPendingBadge(); } }, 15000);
+loadPendingBadge();
 buildTfButtons();
 loadStatus().then(() => switchTab("market"));

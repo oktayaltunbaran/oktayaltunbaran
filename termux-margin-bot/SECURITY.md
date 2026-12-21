@@ -4,16 +4,18 @@ Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
 
 | Araç | Kapsam | Sonuç |
 |---|---|---|
-| **Bandit** 1.9.4 | 4.666 satır uygulama kodu | **0 bulgu** (3 orta + 5 düşük bulgu düzeltildi, aşağıda) |
-| **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 27 dosya | **0 bulgu** |
+| **Bandit** 1.9.4 | 5.578 satır uygulama kodu | **0 bulgu** (3 orta + 5 düşük bulgu düzeltildi, aşağıda) |
+| **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 30 dosya | **0 bulgu** |
 | **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
 | **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
-| **Pytest/unittest** | 170 test | geçiyor |
+| **Pytest/unittest** | 184 test (14'ü panelden işlem: güvenlik + motor) | geçiyor |
 
 Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
 kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub
-token, `.env` değerleri) tarandı. OWASP ZAP henüz çalıştırılmadı (panel salt okunur;
-emir veren uç noktalar eklendiğinde çalıştırılacak).
+token, `.env` değerleri) tarandı. OWASP ZAP bu ortamda çalıştırılamadı; işlem uç noktasının OWASP
+saldırı sınıfları (CSRF, başka siteden istek, tekrar oynatma, kimliksiz erişim,
+DNS rebinding, aşırı büyük gövde, beklenmeyen argüman, hız) `tests/test_panel_actions.py`
+içinde gerçek HTTP istekleriyle test edildi.
 
 ## Düzeltilen bulgular
 
@@ -35,6 +37,11 @@ emir veren uç noktalar eklendiğinde çalıştırılacak).
 
 - Panel yalnızca `127.0.0.1`; erişim anahtarı (0600) → HttpOnly + SameSite=Strict çerez;
   Host kontrolü (DNS rebinding); katı CSP; dizin dışına çıkma engeli; dış metinler `textContent`.
+- Panelden işlem (`POST /api/action`): yalnızca çerez (URL anahtarı reddedilir), Origin
+  kontrolü, HMAC türevli CSRF anahtarı, JSON + ≤2 KB, işlem/argüman izin listesi ve regex
+  doğrulaması, tek kullanımlık nonce, 20 işlem/dk; işlemler ana döngüde Telegram ile aynı
+  kod yolundan geçer; her işlem denetim kaydına yazılır ve Telegram'a bildirilir; tehlikeli
+  işlemlerde (tümünü kapat) "KAPAT" yazma onayı.
 - API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; `.env` 0600, loglarda maskeleme.
 - Borsada stop emri (sunucu tarafı), stop bekçisi, açılışta uzlaştırma (fail-closed),
   tek kopya kilidi, belirsiz girişte körü körüne tekrar yok.

@@ -13,13 +13,16 @@ Guvenlik
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import threading
+import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,8 +51,47 @@ def load_token(data_dir: Path) -> str:
     return tok
 
 
+def csrf_for(token: str) -> str:
+    """Oturum anahtarindan turetilen CSRF anahtari (yalnizca ayni kokenden okunabilen /api/status ile verilir)."""
+    return hmac.new(token.encode(), b"csrf-v1", hashlib.sha256).hexdigest()
+
+
+ACTION_RULES = {  # izinli islemler ve arguman dogrulamalari
+    "approve": {"pid": re.compile(r"^[0-9a-f]{8}$")},
+    "reject": {"pid": re.compile(r"^[0-9a-f]{8}$")},
+    "close": {"trade_id": re.compile(r"^[0-9]{1,9}$")},
+    "close_all": {},
+    "pause": {},
+    "resume": {},
+    "auto_on": {},
+    "auto_off": {},
+    "emergency": {"close_all": re.compile(r"^(true|false)$")},
+}
+
+
+class RateLimiter:
+    def __init__(self, per_min: int):
+        self.per_min = per_min
+        self.hits: list = []
+        self.lock = threading.Lock()
+
+    def allow(self) -> bool:
+        now = time.time()
+        with self.lock:
+            self.hits = [t for t in self.hits if now - t < 60]
+            if len(self.hits) >= self.per_min:
+                return False
+            self.hits.append(now)
+            return True
+
+
 def make_handler(api: DashboardAPI, token: str, port: int):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    allowed_origins = {f"http://{h}" for h in allowed_hosts}
+    csrf = csrf_for(token)
+    limiter = RateLimiter(20)
+    seen_nonces: dict = {}
+    nonce_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "MarginBotPanel"
@@ -125,10 +167,66 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 log.exception("panel %s", url.path)
                 return self._json(500, {"error": f"{type(e).__name__}: {str(e)[:200]}"})
 
+        # ------------------------------------------------------------ POST (islemler)
+        def do_POST(self):  # noqa: N802
+            if self.headers.get("Host", "") not in allowed_hosts:
+                return self._json(421, {"error": "gecersiz host"})
+            c = SimpleCookie(self.headers.get("Cookie", ""))
+            if COOKIE not in c or not hmac.compare_digest(c[COOKIE].value, token):
+                return self._json(401, {"error": "yetkisiz"})  # islemler icin URL anahtari KABUL EDILMEZ
+            if self.headers.get("Origin", "") not in allowed_origins:
+                return self._json(403, {"error": "gecersiz kaynak (Origin)"})
+            if not hmac.compare_digest(self.headers.get("X-CSRF-Token", ""), csrf):
+                return self._json(403, {"error": "CSRF dogrulamasi basarisiz; sayfayi yenileyin"})
+            if not (self.headers.get("Content-Type", "").startswith("application/json")):
+                return self._json(415, {"error": "JSON bekleniyor"})
+            if urlparse(self.path).path != "/api/action":
+                return self._json(404, {"error": "bulunamadi"})
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                n = -1
+            if not (0 < n <= 2048):
+                return self._json(413, {"error": "gecersiz govde boyutu"})
+            try:
+                body = json.loads(self.rfile.read(n))
+            except ValueError:
+                return self._json(400, {"error": "gecersiz JSON"})
+            if not isinstance(body, dict):
+                return self._json(400, {"error": "gecersiz istek"})
+            action, args, nonce = body.get("action"), body.get("args") or {}, str(body.get("nonce", ""))
+            rules = ACTION_RULES.get(action)
+            if rules is None or not isinstance(args, dict) or set(args) - set(rules):
+                return self._json(400, {"error": "izin verilmeyen islem veya arguman"})
+            clean = {}
+            for k, rx in rules.items():
+                v = str(args.get(k, "")).lower() if k == "close_all" else str(args.get(k, ""))
+                if k == "close_all" and k not in args:
+                    v = "false"
+                if not rx.match(v):
+                    return self._json(400, {"error": f"gecersiz arguman: {k}"})
+                clean[k] = (v == "true") if k == "close_all" else (int(v) if k == "trade_id" else v)
+            if not re.match(r"^[A-Za-z0-9_-]{8,64}$", nonce):
+                return self._json(400, {"error": "nonce gerekli"})
+            with nonce_lock:  # cift dokunma / tekrar gonderim korumasi
+                now = time.time()
+                for k in [k for k, t in seen_nonces.items() if now - t > 600]:
+                    seen_nonces.pop(k, None)
+                if nonce in seen_nonces:
+                    return self._json(409, {"error": "bu islem zaten gonderildi"})
+                seen_nonces[nonce] = now
+            if not limiter.allow():
+                return self._json(429, {"error": "cok fazla islem; 1 dk bekleyin"})
+            try:
+                return self._json(200, api.action(action, clean))
+            except Exception as e:  # noqa: BLE001
+                log.exception("panel islemi %s", action)
+                return self._json(500, {"error": f"{type(e).__name__}: {str(e)[:200]}"})
+
         def _api(self, name: str, qs: dict):
             q = {k: v[0] for k, v in qs.items()}
             routes = {
-                "status": lambda: api.status(),
+                "status": lambda: {**api.status(), "csrf": csrf},
                 "prices": lambda: api.prices(),
                 "universe": lambda: api.universe(),
                 "signals": lambda: api.signals(),
@@ -138,6 +236,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 "overview": lambda: api.overview(),
                 "portfolio": lambda: api.portfolio(),
                 "scanner": lambda: api.scanner(),
+                "pending": lambda: api.pending(),
                 "candles": lambda: api.candles(q.get("symbol", "BTC/USDT"), q.get("tf", "2h"),
                                                int(q.get("limit", 300))),
                 "analysis": lambda: api.analysis(q.get("symbol", "BTC/USDT")),

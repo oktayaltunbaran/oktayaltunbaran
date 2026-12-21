@@ -272,9 +272,9 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
 |---|---|
 | 📊 Piyasa | **Piyasa özeti**: toplam piyasa değeri ve 24s değişim, BTC/ETH dominansı, 24s hacim, korku/açgözlülük endeksi, trend coinler (CoinGecko); borsadaki **tüm** USDT vadeli çiftlerinden en çok yükselen/düşenler (>5M$ hacim), funding uç değerleri (8s eşdeğeri), açık pozisyon (OI). Her blokta tazelik rozeti: güncel / **BAYAT** / **VERİ YOK**. Ayrıca canlı fiyatlar, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi) |
 | 📈 Grafik | Etkileşimli mum grafiği (15dk–1g): EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri; altında analiz (kontroller, sinyal veya sonraki tetik, stop/hedef çizgileri) |
-| 🎯 Sinyal | Son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü (açıldı/geçildi/reddedildi) |
-| 💼 Portföy | Bakiye, kullanılabilir bakiye, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar ve anlık K/Z, günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
-| 🛡 Risk | Bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
+| 🎯 Sinyal | **Onay bekleyen sinyaller** (giriş/stop/hedef, geri sayım, ✅ Pozisyonu aç / ❌ Geç; menüde bekleyen sayısı rozeti), son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü |
+| 💼 Portföy | Bakiye, kullanılabilir bakiye, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar ve anlık K/Z (her birinde **Kapat**, ayrıca **Tümünü kapat**), günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
+| 🛡 Risk | **Kontrol merkezi** (Duraklat/Devam, oto işlem aç/kapat, 🚨 **ACİL DURDURMA**), bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
 | ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, son hatalar |
 
 Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
@@ -285,8 +285,33 @@ Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı i�
 **Güvenlik:** yalnızca `127.0.0.1`'e bağlanır (Wi-Fi'daki cihazlar erişemez);
 telefondaki diğer uygulamalara karşı erişim anahtarı (`data/dashboard_token`, 0600);
 DNS rebinding'e karşı Host kontrolü; katı CSP (yalnızca kendi betikleri); dış
-kaynaklı metinler (coin adları) asla HTML olarak işlenmez. Bu sürüm **salt okunur**:
-panelden emir verilmez (elle onay ve acil durdurma sonraki modülde).
+kaynaklı metinler (coin adları) asla HTML olarak işlenmez.
+
+### Panelden işlem: elle onay ve acil durdurma
+
+Panel düğmeleri Telegram düğmeleriyle **aynı kod yolunu** kullanır: risk kontrolleri,
+pozisyon boyutu, borsada stop emri ve Telegram bildirimi aynen uygulanır. İşlem
+panelin iş parçacığında değil, botun ana döngüsünde (en geç ~3 sn içinde) yürütülür;
+böylece Telegram ile aynı anda basılan düğmeler çakışmaz.
+
+| İşlem | Onay |
+|---|---|
+| ✅ Pozisyonu aç / ❌ Geç | Onay penceresi (canlı modda kırmızı "GERÇEK PARA" uyarısı) |
+| Kapat (tek pozisyon) | Onay penceresi |
+| Tümünü kapat | **KAPAT** yazmak zorunlu |
+| Duraklat / Devam, Oto işlem aç/kapat | Onay penceresi |
+| 🚨 ACİL DURDURMA | Yeni işlemleri durdurur, oto işlemi kapatır, bekleyen onayları iptal eder. "Tüm açık pozisyonları da kapat" işaretliyse **KAPAT** yazmak zorunlu ve pozisyonlar piyasa fiyatından kapatılır; işaretsizse pozisyonlar borsadaki stoplarla korunmaya devam eder. Telegram'a 🚨 bildirimi gider. Sürdürmek için `/devam` veya panelde ▶ Devam. |
+
+Her panel işlemi Telegram'a "🖥 Panel işlemi" olarak bildirilir ve veritabanına
+(`panel:approve`, `panel:emergency` …) denetim kaydı olarak yazılır. Yapay zekâ veya
+tarayıcı bulguları hiçbir zaman kendiliğinden işlem açamaz; işlem yalnızca sizin
+onayınızla (veya açıkça açtığınız oto işlem moduyla) açılır.
+
+**İşlem uç noktasının korumaları** (`POST /api/action`): yalnızca çerezle kimlik
+(adres çubuğundaki anahtar işlem için kabul edilmez), Host + Origin kontrolü, CSRF
+anahtarı (oturum anahtarından HMAC ile türetilir), yalnızca JSON, ≤ 2 KB gövde,
+sabit işlem/argüman izin listesi (biçim doğrulaması), tek kullanımlık nonce (çift
+basma/tekrar oynatma engeli), dakikada en fazla 20 işlem.
 
 ## Güvenlik tasarımı
 
@@ -512,7 +537,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-170 test (ağ gerektirmez):
+184 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -528,6 +553,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_fixed_mode` | 30$×5x şema: net zarar tam 2.5$, net kâr ≥ %25 ROI, bakiye tavanı |
 | `test_coins` | Gerçek GoPlus/RugCheck/DexScreener/CoinGecko yanıtlarıyla güvenlik sınıflandırması, stabil coin ayıklama, ağ bilgisi, 1000PEPE eşleştirme ve fiyat ölçekleme, arka plan döngüsü ve hız limiti |
 | `test_scanner` | Tarayıcı: her dedektör sentetik örüntüsüyle, sessiz seride yanlış alarm olmaması, hacim filtresi, izleme listesi, hatalı çiftte devam, kapanmamış mumun atılması, OI değişimi, uyarı tekrar engeli, iş parçacığı başlat/durdur, panel ve Telegram |
+| `test_panel_actions` | Panelden işlem: çerezsiz/URL anahtarlı/yanlış Origin/CSRF'siz/yanlış içerik türü/büyük gövde/bilinmeyen işlem/hatalı argüman/tekrar nonce/hız limiti reddi; onay → pozisyon (aynı kod yolu, denetim kaydı, Telegram bildirimi), geç, süresi dolmuş onay, kapat, tümünü kapat, acil durdurma (pozisyonlu/pozisyonsuz), duraklat/devam |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

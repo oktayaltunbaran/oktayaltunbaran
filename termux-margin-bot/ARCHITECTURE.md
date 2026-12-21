@@ -78,11 +78,11 @@ canlı veri uydurma riskini önlemek için.
 |---|---|---|
 | M0 | Ortam incelemesi | `termux/doctor.sh` ✅ |
 | M1 | Klasör yapısı + `python main.py` | `main.py` ✅, taşıma doctor raporundan sonra |
-| M2 | Mobil panel v1 (salt okuma): sistem durumu, fiyatlar, sinyaller, pozisyonlar, geçmiş, risk | |
-| M3 | Etkileşimli mum grafikleri + indikatör katmanları | |
-| M4 | Akıllı tarayıcı: hacim patlaması, kırılım, dönüş, likidite süpürmesi, funding/OI anomalisi; aralık ve izleme listesi ayarı | |
+| M2 | Mobil panel v1 (salt okuma): sistem durumu, fiyatlar, sinyaller, pozisyonlar, geçmiş, risk | ✅ |
+| M3 | Etkileşimli mum grafikleri + indikatör katmanları | ✅ |
+| M4 | Akıllı tarayıcı: hacim patlaması, kırılım, dönüş, likidite süpürmesi, funding/OI anomalisi; aralık ve izleme listesi ayarı | ✅ |
 | M5 | Analiz motoru: EMA 20/50/100/200, VWAP, hacim profili, destek/direnç, piyasa yapısı, çoklu zaman dilimi → LONG/SHORT/WAIT | |
-| M6 | Panelden elle onay, acil durdurma, şifreli anahtarlar | |
+| M6 | Panelden elle onay, acil durdurma, şifreli anahtarlar | onay + acil durdurma ✅, şifreli anahtarlar sırada |
 | M7 | Canlı işlem — yalnızca paper ve risk kontrolleri doğrulandıktan sonra | |
 
 Her modülde: kurulum, test etme yolu, hata yönetimi ve kaynak tüketimi notu verilir.
