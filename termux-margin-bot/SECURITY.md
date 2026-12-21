@@ -1,0 +1,50 @@
+# Güvenlik denetimi
+
+Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
+
+| Araç | Kapsam | Sonuç |
+|---|---|---|
+| **Bandit** 1.9.4 | 4.666 satır uygulama kodu | **0 bulgu** (3 orta + 5 düşük bulgu düzeltildi, aşağıda) |
+| **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 27 dosya | **0 bulgu** |
+| **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
+| **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
+| **Pytest/unittest** | 147 test | geçiyor |
+
+Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
+kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub
+token, `.env` değerleri) tarandı. OWASP ZAP henüz çalıştırılmadı (panel salt okunur;
+emir veren uç noktalar eklendiğinde çalıştırılacak).
+
+## Düzeltilen bulgular
+
+| Bulgu | Değerlendirme | Yapılan |
+|---|---|---|
+| B608 ×3 olası SQL enjeksiyonu (`storage.py`, `dashboard/api.py`) | Sütun adları koddan, değerler parametreli → istismar edilebilir değildi | Sütunlar sabit **izin listesine** (`TRADE_COLUMNS`), panel sorguları sabit **WHERE kalıplarına** bağlandı; bilinmeyen sütun/kalıp hata verir |
+| B101 ×3 `assert` | `python -O` ile kaldırılır, kontrol sessizce kaybolur | Açık `if … raise` kontrolleri |
+| B110 ×2 sessiz `except: pass` | Hata görünmez olur | Loglanıyor |
+
+## Kabul edilen / yanlış alarm
+
+- `tests/` içindeki B105 ("0x69" sahte kontrat adresi), B311 (sentetik veri için `random`),
+  B404/B603 (kilit testinde `subprocess`) — test kodu.
+- detect-secrets: CSP stil hash'i (herkese açık), testteki Solana adresi ve sahte token.
+- **orjson**: ccxt, orjson *kuruluysa* kullanır. Termux kurulumu ccxt'yi `--no-deps`
+  kurar; `install.sh` orjson'u bulursa kaldırır, `doctor.sh` uyarır. Bot stdlib `json` ile çalışır.
+
+## Mimari güvenlik önlemleri
+
+- Panel yalnızca `127.0.0.1`; erişim anahtarı (0600) → HttpOnly + SameSite=Strict çerez;
+  Host kontrolü (DNS rebinding); katı CSP; dizin dışına çıkma engeli; dış metinler `textContent`.
+- API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; `.env` 0600, loglarda maskeleme.
+- Borsada stop emri (sunucu tarafı), stop bekçisi, açılışta uzlaştırma (fail-closed),
+  tek kopya kilidi, belirsiz girişte körü körüne tekrar yok.
+
+## Denetimi tekrarlamak (bilgisayarda)
+
+```bash
+pip install bandit pip-audit semgrep detect-secrets
+bandit -r bot dashboard main.py
+semgrep scan --config p/python --config p/security-audit --config p/secrets --metrics=off bot dashboard main.py termux
+pip-audit -r requirements.txt
+detect-secrets scan --all-files
+```

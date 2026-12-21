@@ -42,6 +42,11 @@ if [ -n "$PY" ]; then
   echo "  Python:  $("$PY" -V 2>&1)  ($PY)"
   "$PY" - <<'EOF'
 import importlib
+import importlib.util
+if importlib.util.find_spec("orjson"):
+    print("  [UYARI] orjson kurulu: bilinen guvenlik acigi var, ccxt onu kullanir -> pip uninstall -y orjson")
+else:
+    print("  [OK]   orjson yok (ccxt guvenli stdlib json kullanir)")
 for name in ("ccxt", "requests", "cryptography", "numpy", "pandas", "fastapi", "pydantic", "uvicorn", "starlette"):
     try:
         m = importlib.import_module(name)

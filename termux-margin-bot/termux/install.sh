@@ -33,6 +33,12 @@ echo "==> Python bagimliliklari"
 # bot yalnizca senkron ccxt kullanir.
 pip install --no-deps "ccxt==4.5.93"
 pip install "requests>=2.31" "certifi>=2024.2.2" "typing_extensions>=4.9"
+# orjson kuruluysa ccxt onu kullanir; 3.13.0 dahil surumlerde duzeltmesi olmayan acik var
+# (PYSEC-2026-4403..4406). Bot stdlib json ile calisir -> varsa kaldir.
+if python -c "import orjson" 2>/dev/null; then
+  echo "   orjson kaldiriliyor (bilinen guvenlik acigi; ccxt stdlib json'a doner)"
+  pip uninstall -y orjson >/dev/null
+fi
 
 python - <<'PY'
 import ccxt, cryptography, requests

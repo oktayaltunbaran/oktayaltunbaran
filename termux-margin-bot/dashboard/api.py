@@ -16,6 +16,7 @@ Ilkeler
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -28,6 +29,7 @@ from bot.risk import utc_day_start_ms
 from bot.storage import Storage, Trade
 from bot.strategy import Strategy
 
+log = logging.getLogger("bot.dashboard")
 TF_ALLOWED = ("15m", "30m", "1h", "2h", "4h", "1d")
 
 
@@ -94,12 +96,22 @@ class DashboardAPI:
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _trades(self, where: str, args: tuple = (), limit: int = 500) -> List[Trade]:
+    # Panelin calistirabilecegi TUM WHERE kaliplari (sabit metin; degerler her zaman parametre).
+    _WHERE = {
+        "symbol": "symbol=?",
+        "open": "status='open'",
+        "closed": "status='closed'",
+        "closed_since": "status='closed' AND closed_at>=?",
+    }
+
+    def _trades(self, which: str, args: tuple = (), limit: int = 500) -> List[Trade]:
+        where = self._WHERE[which]  # bilinmeyen kalip -> KeyError (dinamik SQL yok)
         conn = self._db()
         if conn is None:
             return []
         try:
-            rows = conn.execute(f"SELECT * FROM trades WHERE {where} ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
+            sql = "SELECT * FROM trades WHERE " + where + " ORDER BY id DESC LIMIT ?"  # nosec B608 - sabit kalip
+            rows = conn.execute(sql, (*args, int(limit))).fetchall()
             return [Storage._row_to_trade(r) for r in rows]
         except sqlite3.OperationalError:
             return []
@@ -176,8 +188,8 @@ class DashboardAPI:
                     for p in psyms:
                         try:
                             tick[p] = ex.fetch_ticker(p)
-                        except Exception:  # noqa: BLE001
-                            pass
+                        except Exception as e:  # noqa: BLE001
+                            log.info("panel fiyat %s: %s", p, e)  # o sembol bos kalir (uydurulmaz)
             rows = []
             for s in syms:
                 t = tick.get(f"{s}:USDT") or {}
@@ -236,7 +248,7 @@ class DashboardAPI:
         out_c = [{"t": c[0], "o": c[1], "h": c[2], "l": c[3], "c": c[4], "v": c[5]} for c in raw[cut:]]
         out_i = {k: (_clean(v[cut:]) if k != "st_dir" else v[cut:]) for k, v in ind.items()}
         # Bu sembolde botun islemleri (grafik isaretleri)
-        trades = self._trades("symbol=?", (symbol,), 50)
+        trades = self._trades("symbol", (symbol,), 50)
         marks = []
         for t in trades:
             marks.append({"t": t.opened_at, "type": "entry", "side": t.side, "price": t.entry_price, "id": t.id})
@@ -281,7 +293,7 @@ class DashboardAPI:
 
     def positions(self) -> Dict[str, Any]:
         mode = self._mode()
-        trades = [t for t in self._trades("status='open'") if t.mode == mode]
+        trades = [t for t in self._trades("open") if t.mode == mode]
         prices = {p["symbol"]: p["last"] for p in (self.prices()["data"] or []) if p.get("last")}
         rows = []
         for t in trades:
@@ -296,7 +308,7 @@ class DashboardAPI:
 
     def history(self) -> Dict[str, Any]:
         mode = self._mode()
-        closed = [t for t in self._trades("status='closed'", (), 1000) if t.mode == mode]
+        closed = [t for t in self._trades("closed", (), 1000) if t.mode == mode]
         closed.sort(key=lambda t: t.closed_at or 0)
         now = now_ms()
         day0 = utc_day_start_ms(now)
@@ -329,9 +341,9 @@ class DashboardAPI:
     def risk(self) -> Dict[str, Any]:
         c = self.cfg
         mode = self._mode()
-        day = [t for t in self._trades("status='closed' AND closed_at>=?", (utc_day_start_ms(),)) if t.mode == mode]
+        day = [t for t in self._trades("closed_since", (utc_day_start_ms(),)) if t.mode == mode]
         reset = int(self._kv("streak_reset_ms", 0) or 0)
-        recent = sorted([t for t in self._trades("status='closed' AND closed_at>=?", (reset,)) if t.mode == mode],
+        recent = sorted([t for t in self._trades("closed_since", (reset,)) if t.mode == mode],
                         key=lambda t: t.closed_at or 0)
         streak = 0
         for t in reversed(recent):
@@ -339,7 +351,7 @@ class DashboardAPI:
                 streak += 1
             else:
                 break
-        open_t = [t for t in self._trades("status='open'") if t.mode == mode]
+        open_t = [t for t in self._trades("open") if t.mode == mode]
         equity = None
         if mode == "paper":
             equity = self._kv("paper_equity", c.paper_start_equity)

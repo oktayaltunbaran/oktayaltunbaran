@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS signals (
 """
 
 
+TRADE_COLUMNS = frozenset({
+    "mode", "exchange", "symbol", "side", "status", "qty", "contract_size", "entry_price", "initial_sl", "sl", "tp",
+    "risk_usdt", "notional_usdt", "liq_price", "opened_at", "opened_bar_ts", "sl_order_id", "tp_order_id",
+    "breakeven_done", "closed_at", "exit_price", "pnl_usdt", "fees_usdt", "exit_reason", "meta",
+})
+
+
 @dataclass
 class Trade:
     mode: str
@@ -128,13 +135,24 @@ class Storage:
         self.conn.commit()
 
     # ---------- trades ----------
-    def insert_trade(self, t: Trade) -> int:
+    @staticmethod
+    def _trade_fields(t: Trade) -> Dict[str, Any]:
+        """SQL'e girecek sutun adlari YALNIZCA sabit izin listesinden (TRADE_COLUMNS) gelir;
+        degerler her zaman parametre (?) olarak gider. Kod hatasi bile dinamik SQL uretemez."""
         d = asdict(t)
         d.pop("id")
         d["meta"] = json.dumps(d["meta"])
+        unknown = set(d) - TRADE_COLUMNS
+        if unknown:
+            raise ValueError(f"izin listesinde olmayan sutun: {sorted(unknown)}")
+        return d
+
+    def insert_trade(self, t: Trade) -> int:
+        d = self._trade_fields(t)
         cols = ",".join(d)
         q = ",".join("?" for _ in d)
-        cur = self.conn.execute(f"INSERT INTO trades({cols}) VALUES({q})", tuple(d.values()))
+        sql = "INSERT INTO trades(" + cols + ") VALUES(" + q + ")"  # nosec B608 - sutunlar izin listesinden
+        cur = self.conn.execute(sql, tuple(d.values()))
         self.conn.commit()
         t.id = int(cur.lastrowid)
         return t.id
@@ -142,11 +160,11 @@ class Storage:
     def update_trade(self, t: Trade) -> None:
         if t.id is None:
             raise ValueError("id'siz trade guncellenemez")
-        d = asdict(t)
-        tid = d.pop("id")
-        d["meta"] = json.dumps(d["meta"])
+        tid = t.id
+        d = self._trade_fields(t)
         sets = ",".join(f"{k}=?" for k in d)
-        self.conn.execute(f"UPDATE trades SET {sets} WHERE id=?", (*d.values(), tid))
+        sql = "UPDATE trades SET " + sets + " WHERE id=?"  # nosec B608 - sutunlar izin listesinden
+        self.conn.execute(sql, (*d.values(), tid))
         self.conn.commit()
 
     @staticmethod

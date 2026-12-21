@@ -117,7 +117,8 @@ def signal_text(
     expires_min: Optional[int],
 ) -> str:
     s = an.signal
-    assert s is not None
+    if s is None:
+        raise ValueError("signal_text: sinyalsiz analiz")
     sl_pct = (plan.sl - plan.entry) / plan.entry * 100
     tp_pct = (plan.tp - plan.entry) / plan.entry * 100 if plan.tp > 0 else 0.0
     lines = [

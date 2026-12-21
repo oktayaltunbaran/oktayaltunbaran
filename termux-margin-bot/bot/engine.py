@@ -306,7 +306,8 @@ class Engine:
 
     def handle_signal(self, an: Analysis, snap, oi) -> None:
         s = an.signal
-        assert s is not None
+        if s is None:  # assert degil: python -O ile kaldirilmaz
+            raise ValueError("handle_signal: sinyalsiz analiz")
         try:
             plan = self.plan_for(s.symbol, s.side, s.sl_dist)
         except RiskReject as e:
@@ -334,7 +335,8 @@ class Engine:
 
     def execute(self, an: Analysis) -> Optional[Trade]:
         s = an.signal
-        assert s is not None
+        if s is None:
+            raise ValueError("execute: sinyalsiz analiz")
         open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         if any(t.symbol == s.symbol for t in open_now):
             self.notify(f"⛔ {esc(s.symbol)} icin zaten acik pozisyon var; yeni islem acilmadi.")
@@ -655,8 +657,8 @@ class Engine:
         ex = self.md.swap[self.cfg.exec_exchange]
         try:
             self.md._ensure(ex)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            log.warning("top30 markets: %s", e)  # liste yine gosterilir, vadeli eslesmesi bos kalir
         trading = set(self.symbols())
         self.notify(fmt.top_text(u.top, lambda sym: resolve_perp(ex, sym), trading, u.source_name,
                                  self.cfg.exec_exchange))
