@@ -273,3 +273,47 @@ class TestQuickCommandsDuringCycle(unittest.TestCase):
         h.eng.handle_deferred()
         self.assertTrue(h.eng.paused)
         self.assertEqual(h.eng._deferred, [])
+
+
+class TestPwaFiles(unittest.TestCase):
+    """Kurulum dosyalari anahtarsiz verilir (gizli bilgi icermez); uygulama ve API anahtarsiz verilmez."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.helpers import settings
+        cls.dash = Dashboard(settings(), api=RecordingAPI(), port=0).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dash.stop()
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.dash.port, timeout=10)
+        c.request("GET", path, headers={"Host": f"127.0.0.1:{self.dash.port}"})
+        r = c.getresponse()
+        out = (r.status, r.getheader("Content-Type"), r.read())
+        c.close()
+        return out
+
+    def test_public_install_files(self):
+        st, ct, body = self.get("/manifest.webmanifest")
+        self.assertEqual((st, ct), (200, "application/manifest+json"))
+        m = json.loads(body)
+        self.assertEqual((m["display"], m["start_url"]), ("standalone", "/"))
+        sizes = {i["sizes"] for i in m["icons"]}
+        self.assertTrue({"192x192", "512x512"} <= sizes)
+        self.assertTrue(any(i.get("purpose") == "maskable" for i in m["icons"]))
+        for i in m["icons"]:
+            st, ct, body = self.get(i["src"])
+            self.assertEqual((st, ct), (200, "image/png"), i["src"])
+            self.assertTrue(body.startswith(b"\x89PNG"))
+        st, ct, body = self.get("/sw.js")
+        self.assertEqual(st, 200)
+        self.assertIn(b'startsWith("/api/")', body)  # API asla onbellekten verilmez
+
+    def test_app_and_api_still_need_auth(self):
+        self.assertEqual(self.get("/")[0], 401)
+        self.assertEqual(self.get("/app.js")[0], 401)
+        self.assertEqual(self.get("/api/status")[0], 401)
+        self.assertEqual(self.get("/icons/../app.js")[0], 401)
+        self.assertEqual(self.get("/icons/yok.png")[0], 404)

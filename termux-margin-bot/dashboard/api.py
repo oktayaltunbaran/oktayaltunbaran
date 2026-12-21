@@ -30,7 +30,7 @@ from bot.storage import Storage, Trade
 from bot.strategy import Strategy
 
 log = logging.getLogger("bot.dashboard")
-TF_ALLOWED = ("15m", "30m", "1h", "2h", "4h", "1d")
+TF_ALLOWED = ("5m", "15m", "30m", "1h", "2h", "4h", "1d")
 
 
 def now_ms() -> int:

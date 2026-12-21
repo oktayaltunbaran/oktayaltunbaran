@@ -36,6 +36,10 @@ STATIC = Path(__file__).resolve().parent / "static"
 COOKIE = "mb_auth"
 # Lightweight Charts 5.4.0'in ekledigi tek <style> blogunun hash'i (genel 'unsafe-inline' yerine)
 LWC_STYLE_HASH = "'sha256-3pRED1tOXas1FXFoPb9TGCjmYe9XQsmO9OV23khV2nY='"
+# Uygulama kurulumu (PWA) icin anahtarsiz verilen, gizli bilgi icermeyen dosyalar:
+# tarayici manifest ve simgeleri cereze bakmadan ister.
+PUBLIC_PATHS = {"/manifest.webmanifest", "/sw.js"}
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def load_token(data_dir: Path) -> str:
@@ -139,6 +143,8 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 return self._json(421, {"error": "gecersiz host"})
             url = urlparse(self.path)
             qs = parse_qs(url.query)
+            if url.path in PUBLIC_PATHS or (url.path.startswith("/icons/") and url.path.endswith(".png")):
+                return self._static(url.path)
             ok, via_url = self._authed(qs)
             if not ok:
                 if url.path.startswith("/api/"):

@@ -268,14 +268,25 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
    (anahtar çereze alınır, adres çubuğundan silinir; sonraki açılışlarda
    `http://127.0.0.1:8000` yeterli). Ana ekrana kısayol ekleyebilirsiniz.
 
+### Uygulama olarak kurma (PWA)
+
+Panel, telefona **kurulabilir bir uygulama**dır: ana ekranda kendi simgesiyle,
+tarayıcı çubuğu olmadan tam ekran açılır. Chrome'da paneli açıp **⋮ → "Uygulamayı
+yükle"** (veya Ayarlar sekmesindeki **📲 Uygulamayı ana ekrana kur** düğmesi).
+Güncellemeler `update.sh` ile kendiliğinden gelir; APK derlemek gerekmez.
+
+- Uygulama kabuğu (HTML/CSS/JS/simge) telefonda önbelleğe alınır: bot kapalıyken de
+  açılır, üstte **"Bota bağlanılamıyor — veriler CANLI DEĞİL"** yazar ve ekran soluklaşır.
+- Piyasa/hesap verisi (`/api/`) **asla önbellekten gösterilmez**.
+- Android geri tuşu coin ekranından önceki sekmeye döner.
+
 | Sekme | İçerik |
 |---|---|
-| 📊 Piyasa | **Piyasa özeti**: toplam piyasa değeri ve 24s değişim, BTC/ETH dominansı, 24s hacim, korku/açgözlülük endeksi, trend coinler (CoinGecko); borsadaki **tüm** USDT vadeli çiftlerinden en çok yükselen/düşenler (>5M$ hacim), funding uç değerleri (8s eşdeğeri), açık pozisyon (OI). Her blokta tazelik rozeti: güncel / **BAYAT** / **VERİ YOK**. Ayrıca canlı fiyatlar, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi) |
-| 📈 Grafik | Etkileşimli mum grafiği (15dk–1g): EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri; altında analiz (kontroller, sinyal veya sonraki tetik, stop/hedef çizgileri) |
-| 🎯 Sinyal | **Onay bekleyen sinyaller** (giriş/stop/hedef, geri sayım, ✅ Pozisyonu aç / ❌ Geç; menüde bekleyen sayısı rozeti), son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü |
-| 💼 Portföy | Bakiye, kullanılabilir bakiye, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar ve anlık K/Z (her birinde **Kapat**, ayrıca **Tümünü kapat**), günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
-| 🛡 Risk | **Kontrol merkezi** (Duraklat/Devam, oto işlem aç/kapat, 🚨 **ACİL DURDURMA**), bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
-| ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, **API anahtar kasası** (kilidi aç / kilitle), son hatalar |
+| 🏠 Ana Sayfa | Toplam bakiye, kullanılabilir bakiye, günlük/7/30 gün K/Z; BTC ve ETH fiyatı; toplam piyasa değeri, BTC/ETH dominansı, 24s hacim, korku/açgözlülük; onay bekleyen sinyal kısayolu; trend coinler, en çok yükselen/düşenler. "🤖 Yapay zekâ piyasa özeti" kartı **Yakında** olarak işaretli (Claude API, sonraki aşama) |
+| 📊 Piyasalar | **Arama**, **★ favoriler** (telefonda saklanır), filtre (Tümü/★/Vadeli/Top 30/Meme), sıralama (hacim/değişim/oynaklık/ad); botun vadeli coinleri, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi), funding uç değerleri, açık pozisyon (OI). Bir coine dokununca **coin ekranı**: mum grafiği (5dk–1g), EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri, analiz (kontroller, sinyal veya sonraki tetik, stop/hedef) |
+| 🔍 Tarayıcı | Onay bekleyen sinyaller (✅/❌, geri sayım; menüde sayı rozeti), akıllı tarayıcı bulguları (10 dedektör, filtreler, kanıtlar), botun son analizleri, sinyal günlüğü |
+| 💼 Portföy | Bakiye, kullanılabilir, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar (**Kapat**, **Tümünü kapat**); risk izleme (günlük zarar limiti, seri kayıp, açık risk); performans, bakiye eğrisi, işlem geçmişi |
+| ⚙️ Ayarlar | **Kontrol merkezi** (Duraklat/Devam, oto işlem, 🚨 ACİL DURDURMA), **API anahtar kasası**, uygulama kurulumu, sistem durumu, son hatalar |
 
 Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
 şimdilik açıkça "VERİ YOK" gösterilir (uydurulmaz). Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
@@ -575,7 +586,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-205 test (ağ gerektirmez):
+207 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

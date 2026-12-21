@@ -1,5 +1,5 @@
 :root {
-  --bg: #0b0e14; --panel: #121722; --panel2: #171d2a; --line: #232b3b;
+  --bg: #0a0e17; --panel: #111826; --panel2: #172034; --line: #222c41;
   --text: #d6dde8; --muted: #7d8799; --up: #26a69a; --down: #ef5350; --warn: #f0b429;
   --accent: #4c8dff; --real: #2f81f7; --computed: #a371f7; --estimate: #f0b429; --simulated: #8b949e;
 }
@@ -115,3 +115,33 @@ h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600;
 .vault input[type=password] { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 16px; margin: 8px 0; }
 .vault p { margin: 6px 0; font-size: 13px; }
 .vault code { font-size: 12px; background: var(--bg); padding: 2px 4px; border-radius: 4px; }
+
+/* ---- uygulama kabugu (PWA) ---- */
+html, body { overscroll-behavior-y: contain; }
+.top { padding-top: max(10px, env(safe-area-inset-top)); }
+main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.tabs { padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); }
+.tabs button { font-size: 19px; }
+.tabs button i { font-style: normal; display: block; filter: grayscale(1) opacity(.65); transition: filter .15s; }
+.tabs button.active i { filter: none; }
+.tabs button.active span { color: #fff; font-weight: 600; }
+.back { background: none; border: 0; color: var(--text); font-size: 28px; line-height: 1; padding: 0 6px 2px 0; }
+.offbar { background: #3a2a0c; color: #ffd98a; font-size: 12px; padding: 8px 14px; }
+body.stale main { opacity: .55; filter: grayscale(.6); }
+.tab { animation: fade .16s ease-out; }
+@keyframes fade { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.hero { background: linear-gradient(160deg, #15213b 0%, var(--panel) 70%); }
+.equity .l { font-size: 12px; color: var(--muted); }
+.equity .big { font-size: 30px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.equity .sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.stat.click { cursor: pointer; } .stat.click:active { background: var(--line); }
+.ai-card { border-style: dashed; }
+.pill.soon { color: var(--accent); border-color: var(--accent); }
+.sticky { position: sticky; top: 52px; z-index: 4; }
+.search { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 16px; }
+.search:focus, .vault input:focus { outline: 1px solid var(--accent); }
+.star { background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 2px; min-width: 26px; }
+.star.on { color: var(--warn); }
+.tabs { z-index: 20; background: #0f1522; }
+.top { z-index: 21; background: #0a0e17; }
+.sticky { z-index: 6; }
