@@ -146,3 +146,7 @@ body.stale main { opacity: .55; filter: grayscale(.6); }
 .top { z-index: 21; background: #0a0e17; }
 .sticky { z-index: 6; }
 .sub.wrap { white-space: normal; overflow: visible; text-overflow: clip; }
+/* Onay penceresi alt menunun ve baslik cubugunun USTUNDE olmali (dugmeler gizlenmesin) */
+.modal { z-index: 40; }
+.sheet { max-height: 85vh; overflow-y: auto; }
+.toast { z-index: 50; }
