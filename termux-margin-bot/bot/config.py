@@ -87,7 +87,7 @@ class Settings:
     auto_symbols: bool = True
     # SYMBOLS=VOL100 -> borsadaki USDT vadeli ciftlerden 24s hacmi en yuksek N tanesi
     # (VOLUME_MIN_USD alti elenir). CoinGecko'dan bagimsiz; liste 30 dk'da bir yenilenir.
-    volume_symbols: bool = False
+    volume_symbols: bool = True  # varsayilan SYMBOLS=VOL100
     volume_count: int = 100
     volume_min_usd: float = 20_000_000.0
     # Sinyal icin fiyati dogrulayan en az borsa sayisi (tek borsada listeli coinler icin 1)
@@ -116,19 +116,19 @@ class Settings:
     #            net zarar, hedef = TP_ROI_PCT net kar (marjine gore). Kullanici tercihi.
     #            "risk"  -> nominal stop mesafesinden hesaplanir (RISK_PER_TRADE_USDT).
     risk_mode: str = "fixed"
-    fixed_margin_usdt: float = 30.0
-    tp_roi_pct: float = 25.0
-    sl_loss_usdt: float = 2.5
+    fixed_margin_usdt: float = 300.0
+    tp_roi_pct: float = 20.0
+    sl_loss_usdt: float = 21.0  # = 300 x %7 (SL_ROI_PCT varsayilaniyla tutarli)
     # >0 ise stop marjine gore yuzde: SL_LOSS_USDT = FIXED_MARGIN_USDT * SL_ROI_PCT / 100 (net)
-    sl_roi_pct: float = 0.0
+    sl_roi_pct: float = 7.0
     margin_usdt: float = 30.0
     leverage: int = 5
     risk_per_trade_usdt: float = 1.0
-    max_open_positions: int = 1
-    max_daily_loss_usdt: float = 5.0
+    max_open_positions: int = 9
+    max_daily_loss_usdt: float = 200.0  # en az bir stop (21$) kadar olmali
     max_consecutive_losses: int = 6
     min_equity_usdt: float = 20.0
-    paper_start_equity: float = 30.0
+    paper_start_equity: float = 3000.0
     require_isolated: bool = True
     fee_rate: float = 0.0006  # taker, tek yon, muhafazakar
     slippage_pct: float = 0.05  # yuzde
@@ -414,10 +414,12 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
                     s.volume_count = int(val[3:])
             elif val.startswith("TOP"):
                 s.auto_symbols = True
+                s.volume_symbols = False
                 if val[3:].isdigit():
                     s.universe_size = int(val[3:])
             else:
                 s.auto_symbols = False
+                s.volume_symbols = False
                 s.symbols = [x.strip().upper() for x in val.split(",") if x.strip()]
         s.cmc_api_key = raw.get("CMC_API_KEY", "").strip()
         s.scan_timeframe = raw.get("SCAN_TIMEFRAME", s.scan_timeframe).strip() or s.scan_timeframe
@@ -433,6 +435,8 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
         for env, attr in _BOOL_FIELDS.items():
             if env in raw:
                 setattr(s, attr, _bool(raw[env]))
+        if raw.get("SL_LOSS_USDT", "") != "" and raw.get("SL_ROI_PCT", "") == "":
+            s.sl_roi_pct = 0.0  # yalnizca dolar stop verilmis: varsayilan %7 ROI onu ezmesin
         if s.sl_roi_pct > 0:  # stop marjine gore: SL_LOSS_USDT'yi gecersiz kilar
             s.sl_loss_usdt = round(s.fixed_margin_usdt * s.sl_roi_pct / 100, 4)
         if raw.get("DATA_DIR"):

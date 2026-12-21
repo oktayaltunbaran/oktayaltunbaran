@@ -15,7 +15,7 @@ from bot.storage import Storage, Trade
 from tests.helpers import FakeMD, settings
 
 ROOT = Path(__file__).resolve().parent.parent
-USER_SCHEME = ["PAPER_START_EQUITY=3000", "FIXED_MARGIN_USDT=300", "MARGIN_USDT=300", "SL_LOSS_USDT=25",
+USER_SCHEME = ["PAPER_START_EQUITY=3000", "FIXED_MARGIN_USDT=300", "MARGIN_USDT=300", "SL_LOSS_USDT=25", "TP_ROI_PCT=25",
                "MAX_DAILY_LOSS_USDT=50", "MIN_EQUITY_USDT=2000"]
 
 
@@ -41,6 +41,8 @@ class TestSetCommand(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         s = load_settings(self.d / ".env")
         self.assertEqual((s.paper_start_equity, s.fixed_margin_usdt, s.sl_loss_usdt), (3000, 300, 25))
+        self.assertEqual(s.sl_roi_pct, 0)  # dolar stop verildi: %7 varsayilani kapandi
+        self.assertIn("SL_ROI_PCT=0", out)
         # Oranlar 30$/2.5$ semasiyla ayni: stop ~%1.5, hedef ~%5.17 fiyat mesafesi
         slf, tpf = s.fixed_fracs()
         self.assertAlmostEqual(slf * 100, 1.497, 2)
@@ -52,7 +54,8 @@ class TestSetCommand(unittest.TestCase):
 
     def test_sl_2_5_with_300_rejected_and_env_untouched(self):
         before = (self.d / ".env").read_text()
-        rc, out = self.run_set(["FIXED_MARGIN_USDT=300", "MARGIN_USDT=300"])  # stop 2.5$ < komisyon
+        # 300$ marjinde 2.5$ dolar stop < komisyon+kayma (2.55$): reddedilir
+        rc, out = self.run_set(["FIXED_MARGIN_USDT=300", "MARGIN_USDT=300", "SL_LOSS_USDT=2.5"])
         self.assertEqual(rc, 3)
         self.assertIn("SL_LOSS_USDT komisyon", out)
         self.assertEqual((self.d / ".env").read_text(), before)

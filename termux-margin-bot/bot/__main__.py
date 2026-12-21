@@ -272,6 +272,10 @@ def cmd_set(args, base=None) -> int:
             print(f"HATA: {k} degeri gecersiz karakter iceriyor. .env degismedi.")
             return 2
         changes[k] = v
+    if "SL_LOSS_USDT" in changes and "SL_ROI_PCT" not in changes:
+        # Dolar stop istendi: yuzde stop (SL_ROI_PCT, varsayilan 7) onu ezmesin
+        changes["SL_ROI_PCT"] = "0"
+        print("Not: SL_LOSS_USDT verildigi icin SL_ROI_PCT=0 yapildi (stop dolar cinsinden).")
     old_text = env.read_text(encoding="utf-8")
     out, done = [], set()
     for line in old_text.splitlines():

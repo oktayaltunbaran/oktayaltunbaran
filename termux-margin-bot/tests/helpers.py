@@ -78,6 +78,10 @@ def settings(**kw) -> Settings:
     s.strategy = "pullback"  # eski testler pullback icin yazildi; supertrend testleri acikca secer
     s.risk_mode = "risk"  # eski testler risk bazli boyutlama icin; sabit sema testleri acikca secer
     s.auto_symbols = False  # testler sabit sembol listesi kullanir
+    s.volume_symbols = False
+    # Eski testler 30$ / 25% / 2.5$ semasina gore yazildi; yeni varsayilanlar test_defaults'ta
+    s.paper_start_equity = 30.0
+    s.fixed_margin_usdt, s.tp_roi_pct, s.sl_loss_usdt, s.sl_roi_pct = 30.0, 25.0, 2.5, 0.0
     s.coins_enabled = False
     s.max_sl_pct = 4.0
     s.risk_per_trade_usdt = 1.5

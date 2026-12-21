@@ -18,26 +18,26 @@ istenmedikçe PR açma. Ayrıntı: `README.md`, `ARCHITECTURE.md`, `SECURITY.md`
 
 ## 2. Strateji ve risk şeması
 
-Kaynak: `bot/config.py` (`Settings`) ve `.env.example`. Telefondaki `.env` bunları
-`python main.py ayar ANAHTAR=DEGER` ile ezer; **koddaki varsayılan ≠ telefondaki ayar.**
+Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunları
+`python main.py ayar ANAHTAR=DEGER` ile ezer.
 
-| Ayar | Koddaki varsayılan | Kullanıcının telefonda kurduğu |
+| Ayar | Koddaki varsayılan | Telefonda (son bilinen) |
 |---|---|---|
 | Strateji | `supertrend` (ST 10/3, EMA200 yönü), 2h | aynı |
-| Coin evreni | `SYMBOLS=TOP30` (CoinGecko hacmi) | `SYMBOLS=ALL` (3 borsa, hepsi) |
+| Coin evreni | `SYMBOLS=VOL100` (3 borsa, toplam hacim ≥ 20M$) | `ALL`, ≥ 5M$ |
 | Veri borsaları | binance, bybit, okx; işlem: binance | aynı |
-| Hacim alt sınırı | `VOLUME_MIN_USD=20000000` | `5000000` |
 | Fiyat doğrulama | `MIN_PRICE_SOURCES=2` | `1` |
-| Risk modu | `fixed` (sabit marjin × kaldıraç) | aynı |
-| Kaldıraç | 5x (izinli 1..20, izole) | 5x |
-| İşlem başı marjin | `FIXED_MARGIN_USDT=30` | `300` |
-| TP | `TP_ROI_PCT=25` (net, marjine göre) | `20` |
-| SL | `SL_LOSS_USDT=2.5` net; `SL_ROI_PCT=0` | `SL_ROI_PCT=7` (≈21$ net) |
-| Max pozisyon | `MAX_OPEN_POSITIONS=1` (izinli 1..10) | `9` |
-| Paper bakiye | `PAPER_START_EQUITY=30` | `3000` |
-| Günlük kayıp / seri / min bakiye | 5$ / 6 / 20$ | 200$ / 6 / 2000$ (gevşetme önerildi) |
+| Risk modu / kaldıraç | `fixed`, 5x (izinli 1..20, izole) | aynı |
+| İşlem başı marjin | `FIXED_MARGIN_USDT=300` | aynı |
+| TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | aynı |
+| Max pozisyon | `MAX_OPEN_POSITIONS=9` (izinli 1..10) | aynı |
+| Paper bakiye | `PAPER_START_EQUITY=3000` | aynı |
+| Günlük kayıp / seri / min bakiye | 200$ / 6 / 20$ | 200$ / 6 / 2000$ |
 | Oto işlem | `AUTO_TRADE=false` (onaylı) | açık |
 
+- `SL_LOSS_USDT` (dolar stop) yalnız `SL_ROI_PCT=0` iken geçerli; `ayar SL_LOSS_USDT=…` bunu otomatik yapar.
+- Testler eski 30$/%25/2.5$ şemasını `tests/helpers.settings()` içinde sabitler; yeni
+  varsayılanlar `tests/test_defaults.py`'de.
 - TP/SL **net** hesaplanır (komisyon %0.06 tek yön + kayma %0.05 dahil).
 - Canlıda SL borsada **stop-market** (reduceOnly).
 - Paper'da SL/TP 1 dk mumlarla kontrol edilir; aynı mumda ikisi de vurulursa kötümser sonuç alınır.

@@ -180,16 +180,21 @@ Korumalar:
 
 ---
 
-## İşlem şeması: sabit 30$ × 5x (`RISK_MODE=fixed`, varsayılan)
+## İşlem şeması: 300$ × 5x, +%20 / −%7 ROI (`RISK_MODE=fixed`, varsayılan)
 
-Kullanıcı tercihi olarak her işlem **30 USDT marjin × 5x = 150 USDT** pozisyonla açılır:
+Kullanıcının seçtiği şema kodun varsayılanıdır (`.env.example` ile aynı):
 
 | | Kural |
 |---|---|
+| Coin evreni | `SYMBOLS=VOL100`: Binance+OKX+Bybit USDT vadeli çiftlerinden toplam hacmi en yüksek 100 (≥ 20M$) |
 | Giriş | Supertrend(10,3) dönüşü + EMA200 yönü (yukarıdaki strateji) |
-| Hedef (TP) | Net kâr ≥ marjinin **%25**'i (≈ 7.5 USDT; komisyon+kayma dahil, fiyat ≈ %5.1) |
-| Stop (SL) | Net zarar **tam 2.5 USDT** (komisyon+kayma dahil, fiyat ≈ %1.5) |
-| Pozisyon | Bakiye 30 USDT'de borsa giriş komisyonunu da istediği için ~145 USDT açılır; stop/hedef gerçek nominale göre hesaplanır, zarar yine tam 2.5$ |
+| Pozisyon | **300 USDT marjin × 5x = 1500 USDT**, en fazla **9** açık pozisyon |
+| Hedef (TP) | Net kâr marjinin **%20**'si (≈ 60 USDT; komisyon+kayma dahil) |
+| Stop (SL) | Net zarar marjinin **%7**'si (≈ 21 USDT; borsada stop-market) |
+| Simülasyon | Başlangıç bakiyesi **3000 USDT**; günlük kayıp sınırı 200$ |
+
+Önceki varsayılan (30$ × 5x, %25 hedef, 2.5$ stop, 1 pozisyon, TOP30, 30$ bakiye) `ayar`
+komutuyla hâlâ kurulabilir. Telefondaki `.env` her zaman kod varsayılanını ezer.
 
 **Tutarı değiştirmek** (`ayar` komutu; yeni değerler kaydedilmeden önce doğrulanır, hatalıysa
 `.env`'ye dokunulmaz, borsa anahtarı/token bu komutla değiştirilemez). Örnek: 3000$ simülasyon
@@ -664,7 +669,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-259 test (ağ gerektirmez):
+265 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -687,6 +692,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |
 | `test_venues` | Binance+OKX+Bybit birleşimi (çarpanlı ad tek coin, toplam hacim, borsa seçimi, canlıda yalnızca işlem borsası), bir borsa düşünce devam, önbellek, mum/simülasyon doğru borsadan, `SYMBOLS=ALL`, `MIN_PRICE_SOURCES` |
+| `test_defaults` | Kod varsayılanı = kullanıcı şeması (VOL100, 300$ × 5x, +%20/−%7 ROI, 9 pozisyon, 3000$), `.env.example` ile aynı, dolar stop tek başına çalışır, TOP/sabit liste hacim modunu kapatır |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

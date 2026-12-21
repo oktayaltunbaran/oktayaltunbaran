@@ -100,6 +100,9 @@ def reset_paper_equity(st, new: float) -> str:
     return f"Simulasyon bakiyesi {prev:.2f} -> {float(new):g} USDT olarak yeniden baslatildi."
 
 
+# Baslangici kaydetmeyen eski surumlerin tek degeri (varsayilan 3000'e cekilmeden once)
+LEGACY_PAPER_START = 30.0
+
 class PaperBroker:
     """Gercek piyasa verisiyle simulasyon. 1 dakikalik mumlarla SL/TP fitil
     kontrolu yapar; ayni dakikada ikisi de degdiyse KOTUMSER varsayim (SL)."""
@@ -134,7 +137,7 @@ class PaperBroker:
             return
         raw = st.get("paper_start")
         # Eski surumler baslangici kaydetmezdi; o zamanlar tek deger varsayilandi (30)
-        old = float(raw) if raw is not None else float(Settings.paper_start_equity)
+        old = float(raw) if raw is not None else LEGACY_PAPER_START
         if old == new:
             if raw is None:
                 st.set("paper_start", new)

@@ -56,14 +56,14 @@ class TestConfig(unittest.TestCase):
         text = ex.read_text(encoding="utf-8").replace("TELEGRAM_BOT_TOKEN=\n", "").replace("TELEGRAM_CHAT_ID=\n", "")
         s = load_settings(write(BASE + text))
         self.assertEqual((s.margin_usdt, s.leverage, s.timeframe), (30.0, 5, "2h"))
-        self.assertTrue(s.auto_symbols)  # SYMBOLS=TOP30
+        self.assertTrue(s.auto_symbols and s.volume_symbols)  # SYMBOLS=VOL100
         self.assertEqual((s.universe_size, s.meme_count), (30, 30))
         self.assertIn("BTC/USDT", s.symbols)  # yedek liste (150$ nominal BTC asgarisini karsilar)
         # 4 yillik testte secilen degerler
         self.assertEqual((s.strategy, s.st_len, s.st_mult, s.st_stop_atr), ("supertrend", 10, 3.0, 1.0))
         self.assertEqual((s.risk_mode, s.fixed_margin_usdt, s.leverage, s.tp_roi_pct, s.sl_loss_usdt),
-                         ("fixed", 30.0, 5, 25.0, 2.5))
-        self.assertEqual((s.max_open_positions, s.max_daily_loss_usdt), (1, 5.0))
+                         ("fixed", 300.0, 5, 20.0, 21.0))  # kullanici semasi: 300$ x 5, +%20 / -%7 ROI
+        self.assertEqual((s.max_open_positions, s.max_daily_loss_usdt, s.paper_start_equity), (9, 200.0, 3000.0))
         self.assertFalse(s.trailing)  # sabit semada hedef var
 
 
