@@ -1,6 +1,6 @@
 .env
 .env.bak
-data/
+/data/
 *.enc
 *.tmp
 .venv/
