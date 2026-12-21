@@ -201,6 +201,24 @@ python main.py ayar PAPER_START_EQUITY=3000 FIXED_MARGIN_USDT=300 MARGIN_USDT=30
 sv restart marginbot
 ```
 
+**Hacimli tüm vadeli çiftlerde %20 kâr / %7 zarar (marjine göre), 9 pozisyon:**
+
+```
+python main.py ayar SYMBOLS=VOL100 TP_ROI_PCT=20 SL_ROI_PCT=7 MAX_OPEN_POSITIONS=9 MAX_DAILY_LOSS_USDT=200
+sv restart marginbot
+```
+
+`SYMBOLS=VOL100`: borsadaki USDT vadeli çiftlerden 24 saatlik hacmi en yüksek 100 tanesi
+(20M$ altı ve stabil coinler elenir, liste 30 dk'da bir yenilenir; EMA200 için yeterli geçmişi
+olmayan yeni coinler sessizce atlanır). Stop borsada **stop-market** emridir: tetiklenince
+piyasa fiyatından kapanır (telefon kapalıyken de çalışır).
+
+> ⚠️ **Geriye dönük test (25 hacimli coin, 2024–2025, 2 saatlik, 300$ × 5x, komisyon+kayma dahil):**
+> %20/%7 şeması 2637 işlemde isabet %23.4, kâr faktörü 0.88, işlem başına **−0.09R**
+> (≈ −5.000$; 2024: −0.04R, 2025: −0.14R). Aynı girişlerle Supertrend iz süren çıkış
+> (`RISK_MODE=risk`): 534 işlem, isabet %34.5, kâr faktörü 1.39, **+0.15R** (her iki yıl da
+> pozitif). Kullanıcı kararıyla uygulanabilir; **simülasyonda izleyin**.
+
 300$ marjinde stop 2.5$ **kalamaz**: 1500$'lık pozisyonun gidiş-dönüş komisyon+kaymasi
 tek başına ≈ 2.55$ eder; komut bunu reddeder. `PAPER_START_EQUITY` değişince simülasyon
 bakiyesi yeni değerden yeniden başlar (açık simülasyon pozisyonu varken dokunulmaz; pozisyon
@@ -629,7 +647,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-244 test (ağ gerektirmez):
+247 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -650,6 +668,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
+| `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

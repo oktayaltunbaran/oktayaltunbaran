@@ -85,6 +85,11 @@ class Settings:
     # USDT perpetual'i olanlar; "Riskli" etiketli meme coinler haric. Liste alinamazsa
     # fallback_symbols kullanilir.
     auto_symbols: bool = True
+    # SYMBOLS=VOL100 -> borsadaki USDT vadeli ciftlerden 24s hacmi en yuksek N tanesi
+    # (VOLUME_MIN_USD alti elenir). CoinGecko'dan bagimsiz; liste 30 dk'da bir yenilenir.
+    volume_symbols: bool = False
+    volume_count: int = 100
+    volume_min_usd: float = 20_000_000.0
     universe_size: int = 30
     meme_count: int = 30
     universe_refresh_min: int = 360
@@ -112,6 +117,8 @@ class Settings:
     fixed_margin_usdt: float = 30.0
     tp_roi_pct: float = 25.0
     sl_loss_usdt: float = 2.5
+    # >0 ise stop marjine gore yuzde: SL_LOSS_USDT = FIXED_MARGIN_USDT * SL_ROI_PCT / 100 (net)
+    sl_roi_pct: float = 0.0
     margin_usdt: float = 30.0
     leverage: int = 5
     risk_per_trade_usdt: float = 1.0
@@ -268,8 +275,12 @@ class Settings:
             errs.append("SCAN_MAX_PAIRS 10..400 olmali")
         if not (1024 <= self.dashboard_port <= 65535):
             errs.append("DASHBOARD_PORT 1024..65535 olmali")
-        if not (1 <= self.max_open_positions <= 5):
-            errs.append("MAX_OPEN_POSITIONS 1..5 olmali")
+        if not (1 <= self.max_open_positions <= 10):
+            errs.append("MAX_OPEN_POSITIONS 1..10 olmali")
+        if self.volume_symbols and not (10 <= self.volume_count <= 200):
+            errs.append("SYMBOLS=VOLn icin n 10..200 olmali")
+        if self.sl_roi_pct < 0 or self.sl_roi_pct >= 100:
+            errs.append("SL_ROI_PCT 0..100 araliginda olmali")
         if self.max_daily_loss_usdt < (self.sl_loss_usdt if self.risk_mode == "fixed" else self.risk_per_trade_usdt):
             errs.append("MAX_DAILY_LOSS_USDT en az RISK_PER_TRADE_USDT kadar olmali")
         if not (0 < self.min_sl_pct < self.max_sl_pct):
@@ -325,6 +336,8 @@ _FLOAT_FIELDS = {
     "FIXED_MARGIN_USDT": "fixed_margin_usdt",
     "TP_ROI_PCT": "tp_roi_pct",
     "SL_LOSS_USDT": "sl_loss_usdt",
+    "SL_ROI_PCT": "sl_roi_pct",
+    "VOLUME_MIN_USD": "volume_min_usd",
     "ST_STOP_ATR": "st_stop_atr",
     "SCAN_MIN_VOLUME_USD": "scan_min_volume_usd",
     "SCAN_ALERT_MIN_SCORE": "scan_alert_min_score",
@@ -385,7 +398,12 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
             s.data_exchanges = [x.strip().lower() for x in raw["DATA_EXCHANGES"].split(",") if x.strip()]
         if raw.get("SYMBOLS"):
             val = raw["SYMBOLS"].strip().upper()
-            if val.startswith("TOP"):
+            if val.startswith("VOL"):
+                s.auto_symbols = True
+                s.volume_symbols = True
+                if val[3:].isdigit():
+                    s.volume_count = int(val[3:])
+            elif val.startswith("TOP"):
                 s.auto_symbols = True
                 if val[3:].isdigit():
                     s.universe_size = int(val[3:])
@@ -406,6 +424,8 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
         for env, attr in _BOOL_FIELDS.items():
             if env in raw:
                 setattr(s, attr, _bool(raw[env]))
+        if s.sl_roi_pct > 0:  # stop marjine gore: SL_LOSS_USDT'yi gecersiz kilar
+            s.sl_loss_usdt = round(s.fixed_margin_usdt * s.sl_roi_pct / 100, 4)
         if raw.get("DATA_DIR"):
             s.data_dir = Path(raw["DATA_DIR"]).expanduser()
     except ValueError as e:

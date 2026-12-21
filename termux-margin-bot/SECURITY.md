@@ -8,7 +8,7 @@ Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
 | **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 31 dosya | **0 bulgu** |
 | **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
 | **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
-| **Pytest/unittest** | 244 test (demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
+| **Pytest/unittest** | 247 test (demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
 
 Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
 kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub

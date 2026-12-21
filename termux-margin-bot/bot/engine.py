@@ -149,6 +149,8 @@ class Engine:
     def symbols(self) -> List[str]:
         """Islem/analiz listesi. SYMBOLS=TOP30: hacim listesinden borsada USDT perpetual'i
         olanlar (1000PEPE gibi carpanli adlar cozumlenir), 'Riskli' meme coinler haric."""
+        if self.cfg.auto_symbols and self.cfg.volume_symbols:
+            return self._volume_symbols()
         if not self.cfg.auto_symbols or self.universe is None or not self.universe.top:
             return list(self.cfg.symbols)
         ex = self.md.swap[self.cfg.exec_exchange]
@@ -163,6 +165,44 @@ class Engine:
             if found and found[0] not in out and self.universe.level_of(found[0]) != RISKY:
                 out.append(found[0])
         return out or list(self.cfg.symbols)
+
+    VOLUME_REFRESH_S = 1800
+
+    def _volume_symbols(self) -> List[str]:
+        """SYMBOLS=VOLn: borsadaki USDT vadeli ciftlerden 24s hacmi en yuksek n tanesi (tek istek,
+        30 dk onbellek). 'Riskli' etiketli meme coinler ve stabil coinler haric. Liste alinamazsa
+        son basarili liste, o da yoksa sabit liste kullanilir."""
+        now = time.time()
+        cached = getattr(self, "_vol_cache", None)
+        if cached and now - cached[0] < self.VOLUME_REFRESH_S:
+            return list(cached[1])
+        try:
+            ex = self.md.swap[self.cfg.exec_exchange]
+            self.md._ensure(ex)
+            tick = ex.fetch_tickers()
+        except Exception as e:  # noqa: BLE001
+            log.warning("hacim listesi: %s", e)
+            return list(cached[1]) if cached else list(self.cfg.symbols)
+        stable = {"USDC", "FDUSD", "TUSD", "BUSD", "USDP", "DAI", "USDE", "EUR", "USD1"}
+        rows = []
+        for sym, t in tick.items():
+            if not sym.endswith("/USDT:USDT"):
+                continue
+            spot = sym.split(":")[0]
+            if spot.split("/")[0] in stable:
+                continue
+            qv = float(t.get("quoteVolume") or 0)
+            if qv < self.cfg.volume_min_usd:
+                continue
+            if self.universe is not None and self.universe.level_of(spot) == RISKY:
+                continue
+            rows.append((qv, spot))
+        rows.sort(reverse=True)
+        out = [s for _, s in rows[: self.cfg.volume_count]]
+        if not out:
+            return list(cached[1]) if cached else list(self.cfg.symbols)
+        self._vol_cache = (now, out)
+        return list(out)
 
     # ------------------------------------------------------------ analysis
     def analyze_symbol(self, symbol: str, record_oi: bool = False, with_market: bool = True):
@@ -224,6 +264,12 @@ class Engine:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
                 if an.signal is not None:  # 3 borsa verisi yalnizca sinyal varsa (istek tasarrufu)
                     an, snap, oi = self.analyze_symbol(sym, record_oi=True)
+            except ValueError as e:
+                if "yetersiz mum" in str(e):  # yeni listelenmis coin: EMA200 icin gecmis yok, sessizce gec
+                    log.info("%s", e)
+                    continue
+                self.notify_error(f"analiz {sym}", e)
+                continue
             except Exception as e:  # noqa: BLE001
                 self.notify_error(f"analiz {sym}", e)
                 continue
