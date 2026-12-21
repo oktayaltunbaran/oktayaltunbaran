@@ -1,6 +1,6 @@
 # ORION — Araştırma yol haritası, mimari ve ilk hipotezler (Faz 1)
 
-Durum: **Faz 1 tamam, Faz 2 tamam (21.12.2026).** Kararlar `PROMPT.md` sonunda. Deney kaydı:
+Durum: **Faz 1, 2 ve 3 tamam (21.12.2026).** Ajan planı: `AGENT_PLAN.md`. Kararlar `PROMPT.md` sonunda. Deney kaydı:
 `orion/experiments/registry.jsonl` (`python -m orion deneyler`).
 Canlı işlem yok; Faz 13'e kadar yalnızca geçmiş veri + paper.
 
@@ -192,7 +192,8 @@ Faz 2 kaynak tahmini:
 1. Yer: `termux-margin-bot/orion/` alt paketi; veri `data/orion.sqlite3`.
 2. Hesap: telefonda saf Python. Ağır yöntemler gerektiği fazda önce saf Python ile denenir;
    dışarıda eğitim yalnızca kullanıcı onayıyla.
-3. Evren: sabit 25 coin (araştırma). Botun canlı evreni değişmez.
+3. Evren: ~~sabit 25 coin~~ → tüm kripto USDT-M sözleşmeler, listeden çıkmışlar dahil
+   (kullanıcı isteği). Ayrıntı `PROMPT.md`. Botun canlı evreni değişmez.
 
 ## 9. Faz 2 sonucu (gerçek veriyle, 21.12.2026)
 
@@ -217,3 +218,16 @@ Faz 2 kaynak tahmini:
   - Kullanıcı şeması ile Supertrend'in 2026 sonucu artık "taze" sayılmaz.
   - E001+ filtreleri için 2026 hâlâ dokunulmaz.
 - Sıradaki: **Faz 3**, davranış özellikleri (E001–E004, E006 değişkenleri) + bakış-ileri testi.
+
+## 10. Faz 3 sonucu (21.12.2026)
+
+- `orion/features/behavior.py`, sürüm `f1`, 14 ölçü. Tanımlar dosyanın başında.
+- Her ölçü yalnızca mumun **kapanışında** bilinen veriden hesaplanır.
+- `lookahead_check`: kesim noktasından sonraki mumları, BTC'yi, funding'i ve OI'yi bozar;
+  geçmiş değerlerden biri değişirse hata verir.
+- Kasıtlı sızdıran sahte ölçüyü yakaladığı testle doğrulandı.
+- Ölçüler saklanmaz, istendiğinde hesaplanır (yer tasarrufu); coin başına ~2 sn.
+- Bilinen sınırlar:
+  - EMA/ADX/Supertrend serinin başından tohumlanır. Botun canlıdaki ~500 mumluk penceresinden
+    küçük farklar olabilir; Faz 5'te karşılaştırılacak.
+  - OI ölçüsü yalnızca metrics indirilen dönemde dolu.

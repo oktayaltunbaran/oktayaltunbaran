@@ -1,7 +1,8 @@
 """ORION komut satiri (yalnizca arastirma; emir gondermez).
 
-    python -m orion veri-indir [--coin BTC,ETH] [--since 2021-01] [--metrics 2026-10] [--workers 4]
+    python -m orion veri-indir [--coin ALL|CEKIRDEK|BTC,ETH] [--since 2021-01] [--metrics 2026-10] [--workers 4]
     python -m orion kalite [--coin BTC] [--json]
+    python -m orion ozellik [--coin ALL|CEKIRDEK|BTC] [--dogrula 5]
     python -m orion deneyler [E001]
 
 Veri: data/orion.sqlite3 (ORION_DB ile degistirilebilir). Botun veritabanina dokunmaz.
@@ -10,14 +11,16 @@ Veri: data/orion.sqlite3 (ORION_DB ile degistirilebilir). Botun veritabanina dok
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import json
 import os
+import statistics
 import sys
 import time
 from pathlib import Path
 
 from . import UNIVERSE
-from .data import archive, quality
+from .data import archive, quality, universe
 from .lab.registry import Registry, summary_text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,9 +31,18 @@ def db_path() -> Path:
     return Path(os.environ.get("ORION_DB") or ROOT / "data" / "orion.sqlite3")
 
 
-def _coins(arg: str):
-    if not arg:
+def _coins(arg: str, conn=None):
+    """ALL = arsivdeki tum kripto USDT vadeliler (listeden cikmislar dahil); CEKIRDEK = sabit 25 coin."""
+    a = (arg or "ALL").strip().upper()
+    if a == "CEKIRDEK":
         return list(UNIVERSE)
+    if a == "ALL":
+        if conn is None:
+            raise SystemExit("ALL icin veritabani gerekli")
+        found = universe.coins(conn)
+        if not found:
+            raise SystemExit("Coin listesi yok: once `python -m orion veri-indir` calistirin")
+        return found
     coins = [c.strip().upper() for c in arg.split(",") if c.strip()]
     bad = [c for c in coins if not c.replace("1000", "").isalnum()]
     if bad:
@@ -42,7 +54,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m orion")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("veri-indir", help="Binance arsivinden 2s mum, funding (ve istege bagli metrics)")
-    f.add_argument("--coin", default="")
+    f.add_argument("--coin", default="ALL", help="ALL (varsayilan) | CEKIRDEK (25 coin) | BTC,ETH")
     f.add_argument("--since", default="2021-01")
     f.add_argument("--metrics", default="", help="bu tarihten (YYYY-MM veya YYYY-MM-DD) itibaren OI/oran verisi")
     f.add_argument("--workers", type=int, default=4)
@@ -50,6 +62,9 @@ def main(argv=None) -> int:
     q = sub.add_parser("kalite", help="veri kalitesi raporu")
     q.add_argument("--coin", default="")
     q.add_argument("--json", action="store_true")
+    o = sub.add_parser("ozellik", help="Faz 3 davranis olculeri: dagilim + bakis-ileri dogrulamasi")
+    o.add_argument("--coin", default="ALL")
+    o.add_argument("--dogrula", type=int, default=5, help="bakis-ileri testi yapilacak coin sayisi (BTC dahil)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
     a = ap.parse_args(argv)
@@ -61,17 +76,80 @@ def main(argv=None) -> int:
     if a.cmd == "veri-indir":
         kinds = ["klines", "funding"] + (["metrics"] if a.metrics else [])
         t0 = time.time()
-        st = archive.fetch(conn, _coins(a.coin), since=a.since, kinds=kinds, metrics_since=a.metrics or None,
-                           workers=min(max(a.workers, 1), 8), retry_missing=a.retry_missing,
+        workers = min(max(a.workers, 1), 8)
+        if (a.coin or "ALL").upper() == "ALL":
+            u = universe.refresh(conn, archive.http_text)
+            print(f"arsivde {u['pairs']} USDT vadeli: kripto {u['coin']}, kripto-disi {u['noncrypto']} "
+                  f"(Binance siniflandirmasi {'alindi' if u['exchange_info'] else 'ALINAMADI, elle liste kullanildi'})",
+                  flush=True)
+        coins = _coins(a.coin, conn)
+        print(f"{len(coins)} coin icin arsiv dosya listesi aliniyor...", flush=True)
+        listed = {}
+        with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+            jobs = ex.map(lambda c: {k: universe.available_months(archive.http_text, f"{c}USDT", k)
+                                     for k in ("klines", "funding")}, coins)
+            for i, (c, months) in enumerate(zip(coins, jobs), 1):
+                listed[c] = months
+                if i % 100 == 0 or i == len(coins):
+                    print(f"liste {i}/{len(coins)} coin", flush=True)
+        st = archive.fetch(conn, coins, since=a.since, kinds=kinds, metrics_since=a.metrics or None,
+                           workers=workers, retry_missing=a.retry_missing, listed=listed,
                            progress=lambda s: print(s, flush=True))
         print(f"bitti {time.time() - t0:.0f} sn: {st}  ->  {db_path()}")
         return 1 if st["error"] else 0
-    rep = quality.report(conn, _coins(a.coin) if a.coin else None)
+    if a.cmd == "ozellik":
+        return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
+    rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
     if a.json:
         print(json.dumps(rep, ensure_ascii=False, indent=1))
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def features_cmd(conn, coins, n_check: int) -> int:
+    from .features import behavior as B
+    btc = B.load(conn, "BTC")[0] or None
+    if btc is None:
+        print("UYARI: BTC verisi yok; btc_* olculeri bos kalacak")
+    per = {}
+    t0 = time.time()
+    for i, sym in enumerate(coins, 1):
+        rows, fund, oi = B.load(conn, sym)
+        if len(rows) < 300:
+            continue
+        out = B.compute(rows, btc, fund, oi)
+        per[sym] = {k: B.summary([d[k] for d in out]) for k in B.NAMES}
+        if i % 50 == 0:
+            print(f"{i}/{len(coins)} coin...", flush=True)
+    print(f"ORION davranis olculeri {B.FEATURE_VERSION}: {len(per)} coin ({len(coins) - len(per)} coin 300 mumdan kisa), "
+          f"{time.time() - t0:.0f} sn")
+    print(f"{'olcu':<17}{'kapsam med':>11}{'p5 med':>12}{'p50 med':>12}{'p95 med':>12}")
+    med = lambda xs: statistics.median(xs) if xs else None  # noqa: E731
+    for k in B.NAMES:
+        s = [p[k] for p in per.values()]
+        cov = med([x["cover_pct"] for x in s])
+        vals = [med([x[q] for x in s if q in x]) for q in ("p5", "p50", "p95")]
+        fmt = lambda v: "-" if v is None else f"{v:.4g}"  # noqa: E731
+        print(f"{k:<17}{fmt(cov):>11}" + "".join(f"{fmt(v):>12}" for v in vals))
+    check = (["BTC"] if "BTC" in per else []) + [c for c in sorted(per, key=lambda c: hash_order(c)) if c != "BTC"]
+    bad = 0
+    for sym in check[:n_check]:
+        rows, fund, oi = B.load(conn, sym)
+        errs = B.lookahead_check(rows, btc, fund, oi)
+        bad += bool(errs)
+        print(f"bakis-ileri testi {sym}: " + ("TEMIZ" if not errs else f"HATA {errs[:2]}"))
+    out = db_path().parent / f"orion_features_{B.FEATURE_VERSION}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"version": B.FEATURE_VERSION, "coins": per}, ensure_ascii=False))
+    print(f"ayrinti: {out}")
+    return 1 if bad else 0
+
+
+def hash_order(sym: str) -> str:
+    """Tekrarlanabilir ama alfabetik olmayan ornek secimi."""
+    import hashlib
+    return hashlib.sha256(sym.encode()).hexdigest()
 
 
 if __name__ == "__main__":

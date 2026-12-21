@@ -66,9 +66,23 @@ class NotFound(Exception):
     pass
 
 
-def http_get(url: str, timeout: float = 90.0) -> bytes:
+# Izinli adresler: (alan adi, yol oneki). Baska hicbir yere istek gitmez.
+ALLOWED = (
+    (HOST, "/data/"),                                          # arsiv dosyalari
+    ("s3-ap-northeast-1.amazonaws.com", "/data.binance.vision"),  # arsiv dizin listesi
+    ("fapi.binance.com", "/fapi/v1/exchangeInfo"),             # sozlesme sinifi (herkese acik)
+)
+
+
+def allowed(url: str) -> bool:
     p = urllib.parse.urlparse(url)
-    if p.scheme != "https" or p.hostname != HOST:
+    return p.scheme == "https" and p.port is None and not p.username and any(
+        p.hostname == h and p.path.startswith(pre) for h, pre in ALLOWED)
+
+
+def http_get(url: str, timeout: float = 90.0) -> bytes:
+    url = urllib.parse.quote(url, safe=":/?&=%-_.~")  # Cince adli coinler vb.
+    if not allowed(url):
         raise ValueError(f"izinli olmayan adres: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "orion-research/1"})
     try:
@@ -81,6 +95,10 @@ def http_get(url: str, timeout: float = 90.0) -> bytes:
     if len(data) > MAX_ZIP_BYTES:
         raise ValueError("dosya cok buyuk")
     return data
+
+
+def http_text(url: str) -> str:
+    return http_get(url, timeout=60).decode("utf-8")
 
 
 def unzip_lines(data: bytes) -> List[str]:
@@ -186,20 +204,27 @@ def months_between(start: str, end: str) -> List[str]:
 
 
 def plan(symbol: str, since: str, today: dt.date, kinds: Iterable[str] = ("klines", "funding"),
-         metrics_since: Optional[str] = None) -> List[Tuple[str, str]]:
-    """(tur, url) listesi. Bitmis aylar aylik dosya; icinde bulunulan ay gunluk (dun dahil)."""
+         metrics_since: Optional[str] = None, listed: Optional[Dict[str, set]] = None) -> List[Tuple[str, str]]:
+    """(tur, url) listesi. Bitmis aylar aylik dosya; icinde bulunulan ay gunluk (dun dahil).
+    `listed` verilirse ({'klines': {'2021-01',..}, 'funding': {...}}) yalnizca arsivde VAR olan aylar
+    istenir; gunluk dosyalar yalnizca son ayin aylik dosyasi varsa (sozlesme hala yasiyorsa) denenir."""
     pair = f"{symbol}USDT"
     last_full = (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
     days = [today.replace(day=d) for d in range(1, today.day)]
+
+    def months(kind):
+        ms = months_between(since, last_full)
+        return ms if listed is None else [m for m in ms if m in listed.get(kind, set())]
+
+    alive = listed is None or last_full in listed.get("klines", set())
     out = []
     for kind in kinds:
         if kind == "klines":
-            out += [(kind, f"{BASE}/monthly/klines/{pair}/{TF}/{pair}-{TF}-{m}.zip")
-                    for m in months_between(since, last_full)]
-            out += [(kind, f"{BASE}/daily/klines/{pair}/{TF}/{pair}-{TF}-{d:%Y-%m-%d}.zip") for d in days]
+            out += [(kind, f"{BASE}/monthly/klines/{pair}/{TF}/{pair}-{TF}-{m}.zip") for m in months(kind)]
+            if alive:
+                out += [(kind, f"{BASE}/daily/klines/{pair}/{TF}/{pair}-{TF}-{d:%Y-%m-%d}.zip") for d in days]
         elif kind == "funding":  # gunluk funding dosyasi yok; icindeki ay, ay bitince gelir
-            out += [(kind, f"{BASE}/monthly/fundingRate/{pair}/{pair}-fundingRate-{m}.zip")
-                    for m in months_between(since, last_full)]
+            out += [(kind, f"{BASE}/monthly/fundingRate/{pair}/{pair}-fundingRate-{m}.zip") for m in months(kind)]
         elif kind == "metrics":  # yalnizca gunluk dosya var
             d0 = dt.date.fromisoformat((metrics_since or since) + ("-01" if len(metrics_since or since) == 7 else ""))
             n = (today - d0).days
@@ -227,7 +252,8 @@ PARSERS: Dict[str, Callable] = {"klines": parse_klines, "funding": parse_funding
 def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-01",
           kinds: Iterable[str] = ("klines", "funding"), metrics_since: Optional[str] = None,
           today: Optional[dt.date] = None, getter: Callable[[str], bytes] = http_get, workers: int = 4,
-          retry_missing: bool = False, progress: Callable[[str], None] = lambda s: None) -> Dict[str, int]:
+          retry_missing: bool = False, progress: Callable[[str], None] = lambda s: None,
+          listed: Optional[Dict[str, Dict[str, set]]] = None) -> Dict[str, int]:
     today = today or dt.datetime.now(dt.timezone.utc).date()
     # Yakin tarihli dosyalar gec yayinlanabilir: son 7 gun / son ay "yok" ise yeniden denenir
     recent = {f"{today - dt.timedelta(days=i):%Y-%m-%d}" for i in range(1, 8)}
@@ -235,7 +261,8 @@ def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-0
     done = {u for (u, st) in conn.execute("SELECT url, status FROM files")
             if st == "ok" or (st == "missing" and not retry_missing
                               and not any(u.endswith(f"-{r}.zip") for r in recent))}
-    jobs = [(k, s, u) for s in symbols for k, u in plan(s, since, today, kinds, metrics_since) if u not in done]
+    jobs = [(k, s, u) for s in symbols
+            for k, u in plan(s, since, today, kinds, metrics_since, (listed or {}).get(s)) if u not in done]
     stats = {"planned": len(jobs), "ok": 0, "missing": 0, "error": 0, "rows": 0}
 
     def work(job):

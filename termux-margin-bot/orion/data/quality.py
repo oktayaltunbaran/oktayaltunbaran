@@ -4,7 +4,8 @@ eski veri, funding/metrics boslugu. Hicbir eksik doldurulmaz; yalnizca raporlani
 Kararlar (onceden sabit):
 * Sicrama: |log getiri| > 8 x robust sigma (1.4826 x MAD). Hata degil, "incelenecek" isaretidir.
 * Eski veri: son mumun kapanisi simdiden 3 gunden eski.
-* Durum: gecersiz OHLC / dosya hatasi -> SORUNLU; eksik mum > %0.5, eski veri, metrics kapsami
+* Durum: son mum 30 gunden eski -> BITMIS (listeden cikmis; arastirmada o tarihe kadar kullanilir);
+  gecersiz OHLC / dosya hatasi -> SORUNLU; eksik mum > %0.5, eski veri, metrics kapsami
   < %95 -> UYARI; aksi halde TEMIZ.
 """
 
@@ -20,6 +21,7 @@ from .. import TF, TF_MS
 
 SPIKE_K = 8.0
 STALE_MS = 3 * 86_400_000
+ENDED_MS = 30 * 86_400_000  # bundan eski son mum: sozlesme sona ermis / listeden cikmis
 GAP_WARN_PCT = 0.5
 METRICS_MIN_COVER = 95.0
 METRICS_MIN_SAMPLES = 12  # 2 saatte 24 olcum beklenir; yarisindan azi "seyrek"
@@ -61,7 +63,8 @@ def kline_report(conn: sqlite3.Connection, symbol: str, now_ms: int) -> Dict[str
             "gaps": sorted(gaps, key=lambda g: -g[2])[:5], "invalid_ohlc": len(invalid),
             "invalid_examples": invalid[:3], "taker_gt_volume": taker_bad, "taker_examples": taker_bad_ts[:3], "zero_volume": zero_vol,
             "spikes": len(spikes), "spike_examples": sorted(spikes, key=lambda s: -abs(s[1]))[:3],
-            "stale": now_ms - last_close > STALE_MS, "age_h": round((now_ms - last_close) / 3_600_000, 1)}
+            "stale": STALE_MS < now_ms - last_close <= ENDED_MS, "ended": now_ms - last_close > ENDED_MS,
+            "age_h": round((now_ms - last_close) / 3_600_000, 1)}
 
 
 def funding_report(conn: sqlite3.Connection, symbol: str) -> Dict[str, Any]:
@@ -107,6 +110,8 @@ def status_of(r: Dict[str, Any]) -> str:
         return "VERI YOK"
     if k["invalid_ohlc"] or k["taker_gt_volume"] or f["error"] or f["raw_bad"]:
         return "SORUNLU"
+    if k.get("ended"):
+        return "BITMIS"
     if k["missing_pct"] > GAP_WARN_PCT or k["stale"] or (m.get("n") and m["cover_pct"] < METRICS_MIN_COVER):
         return "UYARI"
     return "TEMIZ"
@@ -150,6 +155,8 @@ def report_text(rep: Dict[str, Any]) -> str:
             parts.append(f"sicrama {k['spikes']} (" + ", ".join(f"{_d(t)} %{v}" for t, v in k["spike_examples"]) + ")")
         if k["stale"]:
             parts.append(f"ESKI ({k['age_h']} s)")
+        if k.get("ended"):
+            parts.append("son mum 30 gunden eski (listeden cikmis olabilir)")
         if f["raw_dups"] or f["raw_unsorted"]:
             parts.append(f"ham tekrar {f['raw_dups']} / sirasiz {f['raw_unsorted']}")
         if f["error"]:

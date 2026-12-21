@@ -65,10 +65,13 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - Önce `docs/orion/PROMPT.md` (görev + kararlar) ve `docs/orion/ROADMAP.md` (faz durumu) okunur.
 - ORION emir göndermez, risk motorunu/kasayı aşamaz; yalnızca ölçer ve önerir. Fazlar atlanmaz.
-- Veri `data/orion.sqlite3` (yalnız `data.binance.vision`); `python -m orion veri-indir | kalite | deneyler`.
+- Veri `data/orion.sqlite3`; `python -m orion veri-indir | kalite | ozellik | deneyler`.
+- Evren: arşivdeki tüm kripto USDT-M (listeden çıkmışlar dahil, hisse/emtia hariç); `CEKIRDEK` = 25 coin.
+- Ölçüler (`orion/features/behavior.py`) yalnızca mum kapanışında bilinen veriden; her yeni ölçü
+  `lookahead_check` testinden geçmeli.
 - Deney kaydı `orion/experiments/registry.jsonl` yalnızca eklenebilir: elle düzenlenmez, silinmez.
   Dokunulmaz test (2026) deney başına bir kez açılır.
-- Durum: Faz 1–2 tamam; sıradaki Faz 3 (davranış özellikleri).
+- Durum: Faz 1–3 tamam. Ajan planı `docs/orion/AGENT_PLAN.md` (A1–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 

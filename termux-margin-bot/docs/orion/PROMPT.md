@@ -20,8 +20,9 @@ biçimde değerlendiren bir araştırma katmanı (`orion/`) kur. Bu katman:
   - Binance arşivi (`data.binance.vision`).
   - Canlı veri için mevcut ccxt istemcileri (Binance/OKX/Bybit).
   - Likidasyon ve spread geçmişi **yok**; uydurulmaz.
-- Sabit araştırma evreni: 25 coin (BTC ETH SOL XRP DOGE BNB ADA SUI LINK AVAX LTC TRX DOT NEAR APT
-  ARB OP WIF 1000PEPE FIL ATOM ENA TIA INJ AAVE), 2 saatlik mum.
+- Araştırma evreni: arşivdeki tüm kripto USDT-M sözleşmeler (listeden çıkmışlar dahil), 2 saatlik mum.
+  Çekirdek alt küme: 25 coin (BTC ETH SOL XRP DOGE BNB ADA SUI LINK AVAX LTC TRX DOT NEAR APT
+  ARB OP WIF 1000PEPE FIL ATOM ENA TIA INJ AAVE).
 
 **KESİN KURALLAR:**
 1. ORION emir gönderemez, risk motorunu ve kasayı aşamaz; çıktısı yalnızca öneri / filtre / NO TRADE.
@@ -74,4 +75,12 @@ biçimde değerlendiren bir araştırma katmanı (`orion/`) kur. Bu katman:
   (`data/orion.sqlite3`).
 - Hesap: Telefonda saf Python. Ağır yöntemler (HMM, gradient boosting) gerektiği fazda, önce
   telefonda saf Python denemesiyle değerlendirilir. Dışarıda eğitim ancak kullanıcı onayıyla yapılır.
-- Evren: araştırma için sabit 25 coin (karşılaştırılabilirlik). Botun canlı evreni değişmez.
+- ~~Evren: sabit 25 coin~~ → **güncellendi (21.12.2026, kullanıcı isteği):**
+  - Evren, Binance USDT-M arşivindeki **tüm kripto** sözleşmeler; listeden çıkmışlar dahil
+    (hayatta kalanlar yanılgısına karşı).
+  - Hisse, ETF, emtia, döviz ve endeks sözleşmeleri hariç. Sınıf Binance exchangeInfo'dan alınır,
+    erişilemezse elle doğrulanmış listeden.
+  - 25 coin `CEKIRDEK` alt kümesi olarak kalır.
+  - Deneylerde likidite **o anki** 30 günlük hacimle (`quote_vol_30d`) filtrelenir; bugünkü hacim
+    kullanılmaz.
+  - Botun canlı evreni değişmez.
