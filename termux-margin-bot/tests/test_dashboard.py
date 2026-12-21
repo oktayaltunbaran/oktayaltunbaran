@@ -36,7 +36,7 @@ class FakeEx:
             return {"AAA/USDT:USDT": {"last": 1, "percentage": 25.0, "quoteVolume": 2e7},
                     "BBB/USDT:USDT": {"last": 2, "percentage": -18.0, "quoteVolume": 9e6},
                     "CCC/USDT:USDT": {"last": 3, "percentage": 90.0, "quoteVolume": 1e5},  # likit degil
-                    "BTC/USDT:USDT": {"last": 60000, "percentage": 1.0, "quoteVolume": 9e9},
+                    "BTC/USDT:USDT": {"last": 100.0, "percentage": 1.0, "quoteVolume": 9e9},
                     "XYZ/BUSD:BUSD": {"last": 1, "percentage": 5.0, "quoteVolume": 1e9}}
         return {s: {"last": 100.0, "percentage": 1.5, "quoteVolume": 1e9, "timestamp": 1} for s in syms}
 

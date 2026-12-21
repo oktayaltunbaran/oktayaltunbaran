@@ -202,3 +202,39 @@ class TestPageSize(unittest.TestCase):
         calls.clear()
         md.ohlcv("okx", "X/USDT", "2h", limit=1000)
         self.assertTrue(all(c == 300 for c in calls))   # OKX siniri 300
+
+
+class TestPanelBigUniverse(unittest.TestCase):
+    """Panel yuzlerce coinde kilitlenmemeli: liste icin ag istegi yok, fiyatlar tek istekte."""
+
+    def test_status_and_prices_no_per_symbol_requests(self):
+        from dashboard.api import DashboardAPI
+        from tests.test_dashboard import FakeEngine, FakeMD, make_candles
+        cfg = settings(symbols=["BTC/USDT"])
+        eng = FakeEngine(cfg)
+        syms = ["BTC/USDT"] + [f"C{i}/USDT" for i in range(400)]
+        eng.cached_symbols = lambda: syms
+
+        def slow():
+            raise AssertionError("panel botun ag isteyen symbols() metodunu cagirmamali")
+        eng.symbols = slow
+        md = FakeMD(make_candles(+1, n=50))
+        calls = []
+        orig = md.ex.fetch_tickers
+        md.ex.fetch_ticker = lambda s: (_ for _ in ()).throw(AssertionError("tek tek istek yok"))
+        md.ex.fetch_tickers = lambda s=None: (calls.append(s), orig(s))[1]
+        api = DashboardAPI(cfg, eng, md_factory=lambda: md)
+        self.assertEqual(len(api.status()["data"]["symbols"]), 401)
+        rows = api.prices()["data"]
+        self.assertEqual(len(rows), 401)
+        self.assertEqual(rows[0]["last"], 100.0)
+        self.assertIsNone(rows[1]["last"])           # bilinmeyen coin: bos (uydurulmaz)
+        self.assertLessEqual(len(calls), 2)           # exec + coklu borsa listesi
+        self.assertTrue(all(c is None for c in calls))
+
+    def test_engine_cached_symbols(self):
+        from tests.test_engine import Harness
+        h = Harness()
+        self.assertEqual(h.eng.cached_symbols(), ["X/USDT"])  # once: sabit liste
+        h.eng.symbols()
+        self.assertEqual(h.eng.cached_symbols(), ["X/USDT"])

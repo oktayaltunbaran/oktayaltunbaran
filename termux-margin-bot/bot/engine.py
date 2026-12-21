@@ -99,6 +99,7 @@ class Engine:
         self.next_cycle_ms = 0
         self.last_monitor = 0.0
         self._last_err_notice = 0.0
+        self._last_symbols: List[str] = []
 
     # ------------------------------------------------------------ helpers
     @property
@@ -150,7 +151,17 @@ class Engine:
         return check_guards(self.cfg, day, recent, eq, self.paused), eq
 
     # ------------------------------------------------------------ evren
+    def cached_symbols(self) -> List[str]:
+        """Son hesaplanan liste; ag istegi yapmaz (panel bunu kullanir, botun ccxt istemcilerine
+        baska is parcacigindan dokunulmaz)."""
+        return list(self._last_symbols or self.cfg.symbols)
+
     def symbols(self) -> List[str]:
+        syms = self._symbols_uncached()
+        self._last_symbols = list(syms)
+        return syms
+
+    def _symbols_uncached(self) -> List[str]:
         """Islem/analiz listesi. SYMBOLS=TOP30: hacim listesinden borsada USDT perpetual'i
         olanlar (1000PEPE gibi carpanli adlar cozumlenir), 'Riskli' meme coinler haric."""
         if self.cfg.auto_symbols and self.cfg.volume_symbols:

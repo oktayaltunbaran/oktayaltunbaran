@@ -153,7 +153,11 @@ class DashboardAPI:
     def _symbols(self) -> List[str]:
         e = self.engine
         try:
-            return e.symbols() if e is not None else list(self.cfg.symbols)
+            if e is None:
+                return list(self.cfg.symbols)
+            if hasattr(e, "cached_symbols"):
+                return e.cached_symbols()  # ag istegi yok: panel hic beklemez
+            return e.symbols()
         except Exception:  # noqa: BLE001
             return list(self.cfg.symbols)
 
@@ -184,25 +188,31 @@ class DashboardAPI:
         syms = self._symbols()
 
         def fetch():
-            with self._lock:
-                ex = self.md.swap[self.cfg.exec_exchange]
-                self.md._ensure(ex)
-                psyms = [f"{s}:USDT" for s in syms]
-                try:
-                    tick = ex.fetch_tickers(psyms)
-                except Exception:  # noqa: BLE001
-                    tick = {}
-                    for p in psyms:
-                        try:
-                            tick[p] = ex.fetch_ticker(p)
-                        except Exception as e:  # noqa: BLE001
-                            log.info("panel fiyat %s: %s", p, e)  # o sembol bos kalir (uydurulmaz)
+            # Tek istek: borsanin TUM vadeli fiyatlari (yuzlerce coin icin tek tek istek panel'i kilitliyordu).
+            tick: Dict[str, Any] = {}
+            try:
+                with self._lock:
+                    ex = self.md.swap[self.cfg.exec_exchange]
+                    self.md._ensure(ex)
+                    tick = ex.fetch_tickers() or {}
+            except Exception as e:  # noqa: BLE001
+                log.info("panel fiyat: %s", e)
+            other = {}
+            if any(f"{s}:USDT" not in tick for s in syms):
+                # EXEC borsasinda olmayan coinler (OKX/Bybit): coklu borsa listesinden (15 sn onbellek)
+                other = {r["symbol"]: r for r in (self.perps().get("data") or [])}
             rows = []
             for s in syms:
-                t = tick.get(f"{s}:USDT") or {}
-                rows.append({"symbol": s, "last": t.get("last"), "change_pct": t.get("percentage"),
-                             "high": t.get("high"), "low": t.get("low"), "quote_volume": t.get("quoteVolume"),
-                             "ts": t.get("timestamp")})
+                t = tick.get(f"{s}:USDT")
+                if t:
+                    rows.append({"symbol": s, "last": t.get("last"), "change_pct": t.get("percentage"),
+                                 "high": t.get("high"), "low": t.get("low"), "quote_volume": t.get("quoteVolume"),
+                                 "ts": t.get("timestamp")})
+                else:
+                    o = other.get(s) or {}  # bulunamazsa bos kalir (uydurulmaz)
+                    rows.append({"symbol": s, "last": o.get("last"), "change_pct": o.get("change_pct"),
+                                 "high": None, "low": None, "quote_volume": o.get("quote_volume"),
+                                 "ts": None, "venue": o.get("venue")})
             return rows
 
         try:
