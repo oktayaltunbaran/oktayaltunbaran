@@ -539,7 +539,8 @@ class Engine:
     # Uzun analiz dongusu (or. acilista 30 coin) sirasinda bilgi komutlari beklemesin.
     # Yalnizca durum degistirmeyen komutlar hemen islenir; digerleri (onay tuslari,
     # /kapat, /dur …) dongu bitince sirayla islenir — dongu ortasinda islem acilmaz.
-    QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum"}
+    QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "tara", "kasa",
+                      "pozisyon", "top30", "meme"}
 
     def poll_quick(self) -> None:
         if not self.running:
