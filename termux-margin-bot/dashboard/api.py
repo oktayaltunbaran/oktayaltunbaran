@@ -539,6 +539,21 @@ class DashboardAPI:
                 conn.close()
         return wrap(rep, "computed", "tarayici kayitlari + borsa fiyatlari")
 
+    def experiment(self) -> Dict[str, Any]:
+        """Sema deneyi: gercek paper (kullanici semasi) ve golge Supertrend, ayni sinyaller."""
+        from bot import shadow
+        if self.cfg.is_live:
+            return wrap({"live": True, "active": False, "since": None, "rows": []}, "simulated", "sema deneyi")
+        conn = self._db()
+        if conn is None:
+            rep = {"active": False, "since": None, "rows": []}
+        else:
+            try:
+                rep = shadow.report(conn, mode="paper")
+            finally:
+                conn.close()
+        return wrap({"live": False, **rep}, "simulated", "paper islemler + golge Supertrend")
+
     def portfolio(self) -> Dict[str, Any]:
         mode = self._mode()
         pos = self.positions()["data"]

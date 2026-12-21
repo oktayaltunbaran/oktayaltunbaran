@@ -49,8 +49,17 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Coin evreni (`bot/venues.py`):
   - Coin işlem borsasında varsa veri ve simülasyon oradan, yoksa en hacimli borsadan.
   - Canlıda yalnız işlem borsasındaki coinler.
-- Geriye dönük test: %20/%7 şeması işlem başına **−0.09R** (zararlı). `RISK_MODE=risk` (iz süren
-  stop) **+0.15R**. Kullanıcı kendi şemasını bilerek seçti; bunu gizleme, kâr vaat etme.
+- Geriye dönük test (25 coin, 2h, ücret+kayma, funding yok):
+  - 2024–2025: %20/%7 şeması **−0.09R**; `RISK_MODE=risk` (iz süren stop) **+0.15R**.
+  - 21.12.2024–20.12.2026, 9 poz: %20/%7 **−1.884$** (KF 0.95, en uzun kayıp serisi 47,
+    bakiye kısıtıyla 12.2025'te ~286$'a iner); Supertrend **+1.719$** (KF 1.35, düşüş 546$).
+  - Kullanıcı kendi şemasını bilerek seçti; bunu gizleme, kâr vaat etme.
+- **Şema deneyi** (`bot/shadow.py`, yalnızca paper + `RISK_MODE=fixed`):
+  - Gerçek paper işlem kullanıcı şemasıyla; aynı sinyalde Supertrend çıkışı **gölge** işlem
+    (`shadow_trades` tablosu) olarak izlenir, bakiyeye/risk kilitlerine/emirlere dokunmaz.
+  - Gölge: risk = `SL_LOSS_USDT`, nominal ≤ marjin × kaldıraç, en fazla `MAX_OPEN_POSITIONS`.
+  - Rapor: `/karne` ikinci bölüm + panel Tarayıcı sekmesi ⚖️ kartı (`/api/experiment`).
+  - Gölge hatası `_shadow_call` ile yalnızca loglanır; gerçek işlem asla durmaz.
 
 ## 3. Değişmez kurallar
 

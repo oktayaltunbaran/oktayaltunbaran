@@ -24,7 +24,7 @@ from dashboard.api import analysis_to_dict
 from . import fmt
 from .coins import RISKY, UNKNOWN, CoinUniverse
 from .config import ExchangeKeys, Settings
-from .exchanges import MarketData, MarketSnapshot, closed_candles, resolve_perp
+from .exchanges import MarketData, MarketSnapshot, closed_candles, perp_symbol, resolve_perp
 from .execution import ExecutionError, LiveBroker, LockedBroker, PaperBroker
 from .risk import RiskReject, check_guards, size_fixed, size_position, utc_day_start_ms
 from .storage import Storage, Trade
@@ -82,6 +82,14 @@ class Engine:
         self.venues = Venues(self.md, cfg)
         if isinstance(self.broker, PaperBroker):
             self.broker.venue_of = self.venue  # simulasyon: coin hangi borsadaysa fiyat oradan
+        # Sema deneyi: yalnizca paper + sabit sema; Supertrend cikisi bakiyeye dokunmadan izlenir
+        self.shadow = None
+        from . import shadow as _shadow
+        if isinstance(self.broker, PaperBroker) and _shadow.enabled_for(cfg):
+            b = self.broker
+            self.shadow = _shadow.ShadowBook(
+                cfg, self.storage, self.strategy, price=b.last_price, market_info=b.market_info,
+                candles_1m=lambda sym, since: b.ex_for(sym).fetch_ohlcv(perp_symbol(sym), "1m", since=since, limit=500))
         self.pending: Dict[str, Dict[str, Any]] = {}
         self.pending_close: Dict[str, float] = {}  # tek kullanimlik kapatma onaylari
         # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
@@ -290,6 +298,7 @@ class Engine:
             for t in self.storage.open_trades():
                 if t.symbol == sym and t.mode == self.broker.mode and t.tp <= 0:
                     self.manage_trailing(t, an)
+            self._shadow_call("on_analysis", an)
             key = f"last_bar:{sym}"
             if self.storage.get(key) == an.bar_ts:
                 continue  # bu mum zaten islendi (yeniden baslatma vb.)
@@ -302,6 +311,8 @@ class Engine:
             )
             self.storage.log_signal(sym, an.signal.side if an.signal else None, "analyzed",
                                     {"blocks": an.blocks, "checks": an.checks, "fresh": fresh})
+            if an.signal and fresh:
+                self._shadow_call("on_signal", an)  # ayni sinyal, golge sema (bakiyeye dokunmaz)
             if an.signal and fresh and self._closed_during(sym, an.bar_ts):
                 # Bu mumda kapanan pozisyonun ardindan ayni mumda yeniden giris yok
                 # (4 yillik testte "ters yone aninda donme" sinanmadi).
@@ -345,6 +356,15 @@ class Engine:
         cand.sort(key=lambda x: x[0].adx, reverse=True)
         for an, snap, oi in cand[:slots]:
             self.handle_signal(an, snap, oi)
+
+    def _shadow_call(self, method: str, *args) -> None:
+        """Golge sema hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
+        if self.shadow is None:
+            return
+        try:
+            getattr(self.shadow, method)(*args)
+        except Exception as e:  # noqa: BLE001
+            log.warning("golge sema (%s): %s", method, e)
 
     def _closed_during(self, symbol: str, bar_open_ms: int) -> bool:
         return any(t.symbol == symbol for t in self.storage.closed_trades(bar_open_ms, mode=self.broker.mode))
@@ -1026,8 +1046,12 @@ class Engine:
 
     def cmd_karne(self, args):
         from scanner import scorecard
+        from . import shadow
         rep = scorecard.report(self.storage.conn, self.round_trip_cost_pct())
-        self.notify(scorecard.report_text(rep, esc=esc, ts_str=fmt.ts_str))
+        txt = scorecard.report_text(rep, esc=esc, ts_str=fmt.ts_str)
+        txt += "\n" + shadow.report_text(shadow.report(self.storage.conn), esc=esc, ts_str=fmt.ts_str,
+                                         live=self.cfg.is_live)
+        self.notify(txt)
 
     def round_trip_cost_pct(self) -> float:
         return (2 * self.cfg.fee_rate + self.cfg.slippage_pct / 100) * 100
@@ -1269,6 +1293,7 @@ class Engine:
                 if not self.locked and time.time() - self.last_monitor >= self.cfg.monitor_interval_sec:
                     self.last_monitor = time.time()
                     self.monitor()
+                    self._shadow_call("check_stops")
                 self.expire_pending()
                 self.publish_pending()
                 if not self.locked:

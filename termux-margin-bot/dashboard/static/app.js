@@ -725,6 +725,30 @@ async function loadScorecard() {
   } catch (e) { clear($("scorecard")).append(empty("Hata: " + e.message)); }
 }
 
+const EX_NAMES = { "Sizin sema (gercek paper)": "Sizin şemanız (gerçek simülasyon)", "Supertrend (golge)": "Supertrend (gölge)" };
+async function loadExperiment() {
+  const box = clear($("experiment"));
+  try {
+    const r = await api("experiment");
+    meta($("ex-meta"), r);
+    const d = r.data;
+    if (d.live) { box.append(empty("Canlı modda kapalı.")); return; }
+    if (!d.active) { box.append(empty("Deney başlamadı: simülasyonda ve sabit şemada (RISK_MODE=fixed) bot açılınca başlar.")); return; }
+    box.append(el("div", { class: "sub" }, "Başlangıç " + fmtTime(d.since)));
+    d.rows.forEach((x) => {
+      const name = EX_NAMES[x.name] || x.name;
+      const sub = x.n
+        ? "n=" + x.n + " · kazanma %" + x.win_pct.toFixed(0) + " · KF " + (x.pf === null ? "—" : x.pf.toFixed(2)) +
+          " · en büyük düşüş " + x.max_dd.toFixed(2) + " $ · en uzun kayıp serisi " + x.max_loss_streak + " · açık " + x.open
+        : "Kapanan işlem yok · açık " + x.open;
+      box.append(el("div", { class: "row" },
+        el("div", { class: "grow" }, el("div", { class: "sym small" }, name, x.n && !x.enough ? el("span", { class: "small muted" }, "  ⚠️ az örnek") : ""),
+          el("div", { class: "sub wrap" }, sub)),
+        el("div", { class: "num small " + cls(x.net) }, x.n ? fmtUsd(x.net) : "—")));
+    });
+  } catch (e) { box.append(empty("Hata: " + e.message)); }
+}
+
 /* ------------------------------------------------------------ portfoy */
 async function loadPortfolio() {
   try {
@@ -914,7 +938,7 @@ function renderInstall() {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => null);
 
 /* ------------------------------------------------------------ sekmeler ve yonlendirme */
-function loadScannerTab() { loadScanner(); loadScorecard(); loadSignals(); }
+function loadScannerTab() { loadScanner(); loadScorecard(); loadExperiment(); loadSignals(); }
 /* ------------------------------------------------------------ demo hesap (yalnizca simulasyon) */
 const DEMO_REASON = { manual: "elle", sl: "stop", tp: "hedef", liq: "LİKİDASYON" };
 const LEVS = [1, 2, 3, 5, 10, 15, 20];

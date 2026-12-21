@@ -316,6 +316,14 @@ Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorların�
   girmez. Rapor: doğru yön %, işlem maliyetini (≈ %0.17) aşan %, net ortalama, aynı
   pencerede BTC'nin aynı yönlü hareketi (piyasa kıyası), skor kademeleri. 30 örnekten az
   grup "az örnek" ile işaretlenir.
+- **Şema deneyi** (`/karne` ikinci bölüm, Panel → Tarayıcı → ⚖️; yalnızca paper ve
+  `RISK_MODE=fixed`): gerçek paper işlemler sizin şemanızla (+%20 / −%7 ROI) açılır; **aynı
+  sinyallerde** Supertrend'in kendi çıkışı (iz süren stop + 2s yön dönüşü) bakiyeye dokunmayan
+  **gölge** işlemlerle izlenir. Gölge: işlem başı risk = gerçek şemanın stopu (21$), nominal ≤
+  300$ × 5x, en fazla 9 açık, coin başına bir; stop 1 dk mumlarla (fitil + kayma), komisyon iki
+  bacakta, funding yok (backtest ile aynı kurallar). Rapor: işlem sayısı, kazanma %, net K/Z,
+  kâr faktörü, en büyük düşüş, en uzun kayıp serisi, açık işlem. Gölge hata verse de gerçek
+  işlem etkilenmez; canlı modda kapalıdır. Bot ilk açıldığında deney başlar (`shadow_start_ms`).
 
 > Tarayıcı bulguları **işlem sinyali değildir**; botun işlem kararı yalnızca test edilmiş
 > stratejiden gelir. "Olası" etiketli dedektörler örüntü hipotezidir; bu dedektörlerin
@@ -599,7 +607,7 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/analiz` | Tüm coinler tek mesajda: fiyat, trend yönü, **sonraki işlemin tetik seviyesi** (işlem açmaz) |
 | `/analiz ETH` | Tek coin ayrıntısı: kontroller ✅/▫️, 3 borsanın spot/perp/funding tablosu, **giriş / stop / çıkış şeması** |
 | `/tara` · `/tara yenile` | Akıllı tarayıcının en güçlü bulguları · hemen yeni tarama |
-| `/karne` | Tarayıcı bulgularının 4 ve 24 saat sonraki gerçek sonucu |
+| `/karne` | Tarayıcı bulgularının 4 ve 24 saat sonraki gerçek sonucu + şema deneyi (sizin şema vs gölge Supertrend) |
 | `/panel` | Mobil panel bağlantısı |
 | `/top30` | 24s hacme göre en büyük 30 coin (stabil coin/altın/wrapped hariç): hacim, değişim, borsadaki vadeli karşılığı ve işlemde olup olmadığı |
 | `/meme` | En hacimli 30 meme coin: **ağ** (Solana, Ethereum, Base…) ve **güvenlik etiketi** 🟢 Güvenli / 🟡 Orta derece / 🔴 Riskli |
@@ -669,7 +677,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-277 test (ağ gerektirmez):
+291 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -688,6 +696,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_panel_actions` | Panelden işlem: çerezsiz/URL anahtarlı/yanlış Origin/CSRF'siz/yanlış içerik türü/büyük gövde/bilinmeyen işlem/hatalı argüman/tekrar nonce/hız limiti reddi; onay → pozisyon (aynı kod yolu, denetim kaydı, Telegram bildirimi), geç, süresi dolmuş onay, kapat, tümünü kapat, acil durdurma (pozisyonlu/pozisyonsuz), duraklat/devam |
 | `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
 | `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
+| `test_shadow` | Şema deneyi: gölge giriş (aynı 21$ risk, 1500$ tavan, kayma), coin başına bir + 9 sınırı, iz süren stop yalnızca lehte, ST dönüşünde kapanış ve aynı mumda ters giriş yok, 1 dk mumlarla SL / iz-stop, ağ hatası yutulur, boş marjin yoksa giriş yok, yan yana rapor (düşüş, kayıp serisi, az örnek), gölge hatası gerçek işlemi durdurmaz, canlıda kapalı, `/karne` ve panel uç noktası |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |
