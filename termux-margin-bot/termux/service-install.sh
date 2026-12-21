@@ -41,7 +41,16 @@ MSG
 fi
 
 sv-enable marginbot
+# runsvdir yeni servisi ~5 sn'de bir tarar; supervise hazir olmadan 'sv up' hata verir
+for _ in $(seq 1 20); do
+  [ -e "$SV/supervise/ok" ] && break
+  sleep 1
+done
+if [ ! -e "$SV/supervise/ok" ]; then
+  echo "Servis yoneticisi servisi henuz gormedi. Termux'u bildirimden 'Exit' ile kapatip acin, sonra: sv up marginbot"
+  exit 0
+fi
 sv up marginbot
-sleep 2
+sleep 3
 sv status marginbot
 echo "Log: tail -f \$PREFIX/var/log/sv/marginbot/current"
