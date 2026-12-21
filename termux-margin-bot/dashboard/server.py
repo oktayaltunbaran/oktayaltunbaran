@@ -258,6 +258,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 "overview": lambda: api.overview(),
                 "portfolio": lambda: api.portfolio(),
                 "scanner": lambda: api.scanner(),
+                "scorecard": lambda: api.scorecard(),
                 "pending": lambda: api.pending(),
                 "candles": lambda: api.candles(q.get("symbol", "BTC/USDT"), q.get("tf", "2h"),
                                                int(q.get("limit", 300))),

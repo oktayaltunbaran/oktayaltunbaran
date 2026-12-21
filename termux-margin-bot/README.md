@@ -191,6 +191,20 @@ Kullanıcı tercihi olarak her işlem **30 USDT marjin × 5x = 150 USDT** pozisy
 | Stop (SL) | Net zarar **tam 2.5 USDT** (komisyon+kayma dahil, fiyat ≈ %1.5) |
 | Pozisyon | Bakiye 30 USDT'de borsa giriş komisyonunu da istediği için ~145 USDT açılır; stop/hedef gerçek nominale göre hesaplanır, zarar yine tam 2.5$ |
 
+**Tutarı değiştirmek** (`ayar` komutu; yeni değerler kaydedilmeden önce doğrulanır, hatalıysa
+`.env`'ye dokunulmaz, borsa anahtarı/token bu komutla değiştirilemez). Örnek: 3000$ simülasyon
+bakiyesi, işlem başına 300 USDT marjin × 5x = 1500 USDT, oranlar 30$ şemasıyla aynı
+(stop net 25$ ≈ fiyat %1.5, hedef net ≥ 75$ ≈ fiyat %5.2):
+
+```
+python main.py ayar PAPER_START_EQUITY=3000 FIXED_MARGIN_USDT=300 MARGIN_USDT=300 SL_LOSS_USDT=25 MAX_DAILY_LOSS_USDT=50 MIN_EQUITY_USDT=2000
+sv restart marginbot
+```
+
+300$ marjinde stop 2.5$ **kalamaz**: 1500$'lık pozisyonun gidiş-dönüş komisyon+kaymasi
+tek başına ≈ 2.55$ eder; komut bunu reddeder. `PAPER_START_EQUITY` değişince simülasyon
+bakiyesi yeni değerden yeniden başlar (açık simülasyon pozisyonu varken dokunulmaz).
+
 > ⚠️ **Bu şema 4 yıllık testte zarar etti:** aynı Supertrend girişleriyle işlem başına
 > **−0.09R**, kâr faktörü 0.89 (tasarım ve görülmemiş dönemde aynı). 2 saatlik grafikte
 > %1.5'lik stop normal fiyat gürültüsünün içinde kalıyor; işlemlerin ~%74'ü hedefe
@@ -253,6 +267,13 @@ Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorların�
   için tekrar gönderilmez).
 - **Panel → 🔍 Tarayıcı**: bulgu türü, yön, skor ve hacim filtreleri; satıra dokununca
   kanıtlar; "Grafikte aç".
+- **Bulgu karnesi** (`/karne`, Panel → Tarayıcı → 📒): her bulgu kaydedilir, **4 ve 24 saat
+  sonra** fiyatın o yöne gidip gitmediği ölçülür. Ek istek yok (taramanın toplu fiyat
+  listesi kullanılır). Örneği şişirmemek için aynı coin + aynı yön 4 saatte bir sayılır;
+  bot kapalı olduğu için zamanında ölçülemeyen kayıt "kaçırıldı" sayılır, istatistiğe
+  girmez. Rapor: doğru yön %, işlem maliyetini (≈ %0.17) aşan %, net ortalama, aynı
+  pencerede BTC'nin aynı yönlü hareketi (piyasa kıyası), skor kademeleri. 30 örnekten az
+  grup "az örnek" ile işaretlenir.
 
 > Tarayıcı bulguları **işlem sinyali değildir**; botun işlem kararı yalnızca test edilmiş
 > stratejiden gelir. "Olası" etiketli dedektörler örüntü hipotezidir; bu dedektörlerin
@@ -517,6 +538,7 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/analiz` | Tüm coinler tek mesajda: fiyat, trend yönü, **sonraki işlemin tetik seviyesi** (işlem açmaz) |
 | `/analiz ETH` | Tek coin ayrıntısı: kontroller ✅/▫️, 3 borsanın spot/perp/funding tablosu, **giriş / stop / çıkış şeması** |
 | `/tara` · `/tara yenile` | Akıllı tarayıcının en güçlü bulguları · hemen yeni tarama |
+| `/karne` | Tarayıcı bulgularının 4 ve 24 saat sonraki gerçek sonucu |
 | `/panel` | Mobil panel bağlantısı |
 | `/top30` | 24s hacme göre en büyük 30 coin (stabil coin/altın/wrapped hariç): hacim, değişim, borsadaki vadeli karşılığı ve işlemde olup olmadığı |
 | `/meme` | En hacimli 30 meme coin: **ağ** (Solana, Ethereum, Base…) ve **güvenlik etiketi** 🟢 Güvenli / 🟡 Orta derece / 🔴 Riskli |
@@ -586,7 +608,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-207 test (ağ gerektirmez):
+227 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -604,6 +626,8 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_scanner` | Tarayıcı: her dedektör sentetik örüntüsüyle, sessiz seride yanlış alarm olmaması, hacim filtresi, izleme listesi, hatalı çiftte devam, kapanmamış mumun atılması, OI değişimi, uyarı tekrar engeli, iş parçacığı başlat/durdur, panel ve Telegram |
 | `test_panel_actions` | Panelden işlem: çerezsiz/URL anahtarlı/yanlış Origin/CSRF'siz/yanlış içerik türü/büyük gövde/bilinmeyen işlem/hatalı argüman/tekrar nonce/hız limiti reddi; onay → pozisyon (aynı kod yolu, denetim kaydı, Telegram bildirimi), geç, süresi dolmuş onay, kapat, tümünü kapat, acil durdurma (pozisyonlu/pozisyonsuz), duraklat/devam |
 | `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
+| `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
+| `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

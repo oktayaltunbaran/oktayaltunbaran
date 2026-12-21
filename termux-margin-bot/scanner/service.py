@@ -16,20 +16,26 @@ from __future__ import annotations
 
 import logging
 import queue
+import sqlite3
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from bot.exchanges import closed_candles, resolve_perp
 
+from . import scorecard
 from .detectors import BEAR, BULL, Params, detect_all, funding_hit, oi_hit
 
 log = logging.getLogger("bot.scanner")
 
 
 class Scanner:
-    def __init__(self, cfg, md_factory: Optional[Callable[[], Any]] = None, now: Callable[[], float] = time.time):
+    def __init__(self, cfg, md_factory: Optional[Callable[[], Any]] = None, now: Callable[[], float] = time.time,
+                 db_path: Optional[Path] = None):
         self.cfg = cfg
+        self.db_path = db_path  # bulgu karnesi (None: kapali)
+        self._conn: Optional[sqlite3.Connection] = None
         self._md_factory = md_factory
         self._md = None
         self.now = now
@@ -132,6 +138,7 @@ class Scanner:
             }
             self.latest = snap
             self._queue_alerts(results)
+            self._scorecard(results, {p["symbol"]: p["last"] for p in pairs if p.get("last")}, snap["ts"])
             return snap
         except Exception as e:  # noqa: BLE001
             log.warning("tarama basarisiz: %s", e)
@@ -140,6 +147,21 @@ class Scanner:
             return self.latest
         finally:
             self.running_scan = False
+
+    def _scorecard(self, results: List[Dict[str, Any]], prices: Dict[str, float], ts: int) -> None:
+        """Bulgu karnesi: once vadesi gelenleri olc, sonra yeni bulgulari kaydet. Hata taramayi bozmaz."""
+        if self.db_path is None:
+            return
+        try:
+            if self._conn is None:
+                # Bu is parcacigina ait ayri baglanti (sqlite baglantilari paylasilmaz)
+                self._conn = sqlite3.connect(str(self.db_path), timeout=30, check_same_thread=False)
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                scorecard.ensure(self._conn)
+            scorecard.evaluate(self._conn, prices, ts)
+            scorecard.record(self._conn, results, ts, self.cfg.scan_timeframe, prices)
+        except Exception as e:  # noqa: BLE001
+            log.warning("bulgu karnesi: %s", e)
 
     def _row(self, sym: str, info: Dict[str, Any], candles, hits, fund: Optional[float]) -> Dict[str, Any]:
         r = {

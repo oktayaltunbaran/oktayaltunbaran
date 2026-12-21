@@ -101,8 +101,33 @@ class PaperBroker:
         self.md = md
         self.ex = md.swap[cfg.exec_exchange]
         self.storage = storage
-        if storage.get("paper_equity") is None:
-            storage.set("paper_equity", cfg.paper_start_equity)
+        self.reset_note: Optional[str] = None
+        self._sync_start_equity()
+
+    def _sync_start_equity(self) -> None:
+        """PAPER_START_EQUITY degistiyse simulasyon bakiyesini yeni degerden baslat.
+        Acik simulasyon pozisyonu varken DOKUNULMAZ (bir sonraki acilista tekrar denenir)."""
+        st, new = self.storage, float(self.cfg.paper_start_equity)
+        if st.get("paper_equity") is None:
+            st.set("paper_equity", new)
+            st.set("paper_start", new)
+            return
+        old = st.get("paper_start")
+        if old is not None and float(old) == new:
+            return
+        if any(t.mode == "paper" for t in st.open_trades()):
+            self.reset_note = (f"PAPER_START_EQUITY {new:g} oldu ama acik simulasyon pozisyonu var; "
+                               "bakiye pozisyon kapaninca, bir sonraki acilista sifirlanacak.")
+            return
+        if old is None and st.closed_trades(mode="paper"):
+            st.set("paper_start", new)  # eski kurulum, gecmisli: baslangic bilinmiyor, bakiyeye dokunma
+            return
+        prev = float(st.get("paper_equity"))
+        st.set("paper_equity", new)
+        st.set("paper_start", new)
+        st.set("paper_reset_at", int(time.time() * 1000))
+        st.log_signal("-", None, "paper_reset", {"from": prev, "to": new})
+        self.reset_note = f"Simulasyon bakiyesi {prev:.2f} -> {new:g} USDT olarak yeniden baslatildi."
 
     @property
     def name(self) -> str:

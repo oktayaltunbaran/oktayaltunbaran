@@ -389,6 +389,19 @@ class DashboardAPI:
                            "watchlist": c.scan_watchlist, "alert_min_score": c.scan_alert_min_score}}
         return wrap(data, "computed", lt.get("source") or c.exec_exchange)
 
+    def scorecard(self) -> Dict[str, Any]:
+        from scanner import scorecard as sc
+        cost = (2 * self.cfg.fee_rate + self.cfg.slippage_pct / 100) * 100
+        conn = self._db()
+        if conn is None:
+            rep = sc.report(sqlite3.connect(":memory:"), cost)
+        else:
+            try:
+                rep = sc.report(conn, cost)
+            finally:
+                conn.close()
+        return wrap(rep, "computed", "tarayici kayitlari + borsa fiyatlari")
+
     def portfolio(self) -> Dict[str, Any]:
         mode = self._mode()
         pos = self.positions()["data"]

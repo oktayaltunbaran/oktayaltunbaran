@@ -632,7 +632,7 @@ async function loadControl() {
 }
 
 /* ------------------------------------------------------------ sinyaller */
-const ACTION = { opened: "pozisyon açıldı", awaiting_confirm: "onay bekliyor", user_skip: "geçildi", expired: "süresi doldu",
+const ACTION = { paper_reset: "simülasyon bakiyesi yeniden başlatıldı", opened: "pozisyon açıldı", awaiting_confirm: "onay bekliyor", user_skip: "geçildi", expired: "süresi doldu",
   risk_reject: "risk kuralı reddi", skipped_open_position: "açık pozisyon nedeniyle atlandı",
   skipped_max_positions: "pozisyon limiti nedeniyle atlandı", skipped_just_closed: "aynı mumda yeniden giriş yok" };
 async function loadSignals() {
@@ -658,6 +658,33 @@ async function loadSignals() {
       el("div", { class: "grow" }, el("div", { class: "sym" }, base(x.symbol) + (x.side ? " " + x.side.toUpperCase() : "")), el("div", { class: "sub" }, ACTION[x.action] || x.action)),
       el("div", { class: "num small muted" }, fmtTime(x.ts)))));
   } catch (e) { clear($("signals")).append(empty("Hata: " + e.message)); }
+}
+
+/* ------------------------------------------------------------ bulgu karnesi */
+const SC_NAMES = { "Tumu (🟢+🔴)": "Tümü (🟢+🔴)", "🟢 yukselis yonlu": "🟢 yükseliş yönlü", "🔴 dusus yonlu": "🔴 düşüş yönlü" };
+async function loadScorecard() {
+  try {
+    const r = await api("scorecard");
+    meta($("sc-meta"), r);
+    const d = r.data, box = clear($("scorecard"));
+    if (!d.total) { box.append(empty("Henüz kayıtlı bulgu yok. İlk ölçümler kayıttan 4 saat sonra gelir.")); return; }
+    box.append(el("div", { class: "sub" }, d.total + " bulgu · ilk kayıt " + fmtTime(d.since) + " · işlem maliyeti ≈ %" + d.cost_pct.toFixed(2)));
+    Object.entries(d.horizons).forEach(([h, hz]) => {
+      box.append(el("div", { class: "sym mt8" }, h.replace("s", " saat") + " sonra", el("span", { class: "small muted" }, "  bekleyen " + hz.pending + " · kaçırılan " + hz.missed)));
+      let any = false;
+      Object.entries(hz.groups).forEach(([name, g]) => {
+        if (!g.n) return;
+        any = true;
+        const btc = g.btc_avg_pct === null || g.btc_avg_pct === undefined ? "" : " · BTC aynı yön " + fmtPct(g.btc_avg_pct, 2);
+        box.append(el("div", { class: "row" },
+          el("div", { class: "grow" }, el("div", { class: "sym small" }, SC_NAMES[name] || name, g.enough ? "" : el("span", { class: "small muted" }, "  ⚠️ az örnek")),
+            el("div", { class: "sub wrap" }, "n=" + g.n + " · doğru yön %" + g.hit_pct.toFixed(0) + " · maliyeti aşan %" + g.beat_cost_pct.toFixed(0) + btc)),
+          el("div", { class: "num small " + cls(g.net_avg_pct) }, "net " + fmtPct(g.net_avg_pct, 2))));
+      });
+      if (hz.mixed.n) box.append(el("div", { class: "sub" }, "⚪ karışık: n=" + hz.mixed.n + " · ort. mutlak hareket %" + hz.mixed.avg_abs_pct.toFixed(2)));
+      if (!any) box.append(empty("Henüz ölçülmüş bulgu yok."));
+    });
+  } catch (e) { clear($("scorecard")).append(empty("Hata: " + e.message)); }
 }
 
 /* ------------------------------------------------------------ portfoy */
@@ -849,7 +876,7 @@ function renderInstall() {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => null);
 
 /* ------------------------------------------------------------ sekmeler ve yonlendirme */
-function loadScannerTab() { loadScanner(); loadSignals(); }
+function loadScannerTab() { loadScanner(); loadScorecard(); loadSignals(); }
 function loadPortfolioTab() { loadPortfolio(); loadRisk(); }
 function loadSettings() { loadStatus(); loadControl(); renderInstall(); }
 function loadCoin() { updateFavBtn(); loadChart(); }

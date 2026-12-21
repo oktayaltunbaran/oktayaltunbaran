@@ -45,6 +45,7 @@ COMMANDS = [
     ("backtest", "Gecmis veride test: /backtest [ETH] [gun]"),
     ("panel", "Mobil panel baglantisi (telefonun tarayicisinda acin)"),
     ("tara", "Akilli tarayicinin en guclu bulgulari (/tara yenile)"),
+    ("karne", "Tarayici bulgularinin 4s/24s sonraki gercek sonucu"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("kasa", "Sifreli API anahtari kasasinin durumu"),
@@ -947,6 +948,14 @@ class Engine:
                 f"{fmt.ts_str(lt['ts'])} · {lt['duration_s']} sn")
         self.notify(alert_text(lt["results"][:10], lt["timeframe"], len(lt["results"])) + "\n" + esc(head))
 
+    def cmd_karne(self, args):
+        from scanner import scorecard
+        rep = scorecard.report(self.storage.conn, self.round_trip_cost_pct())
+        self.notify(scorecard.report_text(rep, esc=esc, ts_str=fmt.ts_str))
+
+    def round_trip_cost_pct(self) -> float:
+        return (2 * self.cfg.fee_rate + self.cfg.slippage_pct / 100) * 100
+
     def cmd_panel(self, args):
         if self.dashboard is None:
             self.notify("Mobil panel kapali veya baslatilamadi (DASHBOARD_ENABLED / port). Sistem loguna bakin.")
@@ -1111,6 +1120,8 @@ class Engine:
             self._warn_withdraw(startup)
         else:
             startup.append(f"Paper bakiye: {self.broker.equity():.2f} USDT")
+            if getattr(self.broker, "reset_note", None):
+                startup.append("ℹ️ " + esc(self.broker.reset_note))
         mode_txt = (f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
                     if self.cfg.auto_symbols and self.universe else esc(", ".join(self.cfg.symbols)))
         startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto islem {'acik' if self.auto else 'kapali'}")
@@ -1130,7 +1141,7 @@ class Engine:
         if self.cfg.scanner_enabled:
             try:
                 from scanner.service import Scanner
-                self.scanner = Scanner(self.cfg).start()
+                self.scanner = Scanner(self.cfg, db_path=self.storage.path).start()
                 startup.append(f"🔍 Tarayici: {self.cfg.scan_interval_min} dk'da bir, {self.cfg.scan_timeframe} (/tara)")
             except Exception as e:  # noqa: BLE001
                 startup.append(f"⚠️ Tarayici baslatilamadi: {esc(e)}")

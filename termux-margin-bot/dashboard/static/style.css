@@ -145,3 +145,4 @@ body.stale main { opacity: .55; filter: grayscale(.6); }
 .tabs { z-index: 20; background: #0f1522; }
 .top { z-index: 21; background: #0a0e17; }
 .sticky { z-index: 6; }
+.sub.wrap { white-space: normal; overflow: visible; text-overflow: clip; }

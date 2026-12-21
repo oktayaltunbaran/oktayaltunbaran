@@ -5,6 +5,7 @@
   python -m bot backtest ETH 365  -> geriye donuk test (sembol yoksa hepsi)
   python -m bot chatid       -> bota yazdiginiz mesajdan chat id'nizi gosterir
   python -m bot ayar-guncelle -> .env'yi yeni sablona tasir (token/anahtar/mod korunur)
+  python -m bot ayar ANAHTAR=DEGER ...  -> .env'de ayar degistir (dogrulanir; gizli anahtarlar haric)
   python -m bot kasa olustur [borsa] -> API anahtarlarini sifreli kasaya koy (.env'den tasir/temizler)
   python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
   python -m bot kasa test | parola | sil
@@ -227,6 +228,81 @@ def cmd_env_update() -> int:
     return 0
 
 
+SET_VALUE_RE = r"^[A-Za-z0-9_.,/:-]{0,200}$"
+SECRET_WORDS = ("KEY", "SECRET", "PASSWORD", "TOKEN", "CHAT_ID")
+SHOW_KEYS = ("MODE", "PAPER_START_EQUITY", "RISK_MODE", "FIXED_MARGIN_USDT", "MARGIN_USDT", "LEVERAGE",
+             "TP_ROI_PCT", "SL_LOSS_USDT", "MAX_DAILY_LOSS_USDT", "MIN_EQUITY_USDT", "MAX_OPEN_POSITIONS")
+
+
+def cmd_set(args, base=None) -> int:
+    """.env'de gizli OLMAYAN ayarlari degistirir. Yeni dosya once tamamen dogrulanir;
+    hata varsa .env'ye hic dokunulmaz. Eski dosya .env.bak (600)."""
+    import re
+    from pathlib import Path
+
+    from .config import _known_keys, parse_env_file
+
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
+    env = base / ".env"
+    if not env.exists():
+        print(".env bulunamadi.")
+        return 1
+    if not args:
+        cur = parse_env_file(env)
+        print("Gecerli ayarlar (degistirmek: python main.py ayar ANAHTAR=DEGER ...):")
+        for k in SHOW_KEYS:
+            print(f"  {k}={cur.get(k, '(varsayilan)')}")
+        return 0
+    known = _known_keys()
+    changes = {}
+    for a in args:
+        if "=" not in a:
+            print(f"HATA: '{a}' ANAHTAR=DEGER biciminde degil. .env degismedi.")
+            return 2
+        k, v = a.split("=", 1)
+        k, v = k.strip().upper(), v.strip()
+        if k not in known:
+            print(f"HATA: bilinmeyen ayar {k}. .env degismedi.")
+            return 2
+        if any(w in k for w in SECRET_WORDS):
+            print(f"HATA: {k} gizli bilgi; bu komutla degistirilmez (kasa veya .env'yi elle duzenleyin). .env degismedi.")
+            return 2
+        if not re.match(SET_VALUE_RE, v):
+            print(f"HATA: {k} degeri gecersiz karakter iceriyor. .env degismedi.")
+            return 2
+        changes[k] = v
+    old_text = env.read_text(encoding="utf-8")
+    out, done = [], set()
+    for line in old_text.splitlines():
+        key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+        if key in changes:
+            out.append(f"{key}={changes[key]}")
+            done.add(key)
+        else:
+            out.append(line)
+    out += [f"{k}={v}" for k, v in changes.items() if k not in done]
+    tmp = base / ".env.tmp"
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    try:
+        load_settings(env_path=tmp)
+    except ConfigError as e:
+        tmp.unlink()
+        print(str(e))
+        print(".env DEGISMEDI.")
+        return 3
+    bak = base / ".env.bak"
+    bak.write_text(old_text, encoding="utf-8")
+    os.chmod(bak, 0o600)
+    os.replace(tmp, env)
+    old = parse_env_file(bak)
+    for k, v in changes.items():
+        print(f"  {k}: {old.get(k, '(varsayilan)')} -> {v}")
+    print("Kaydedildi ve dogrulandi (eski dosya: .env.bak).")
+    print("Gecerli olmasi icin botu yeniden baslatin:  sv restart marginbot")
+    return 0
+
+
 def _ask_keys(ex: str, ask):
     from .config import ExchangeKeys
     print(f"\n{ex.upper()} API anahtari (yazdiklariniz ekranda GORUNMEZ; yapistirabilirsiniz).")
@@ -353,6 +429,8 @@ def main(argv=None) -> int:
             return cmd_chatid()
         if sub in ("ayar-guncelle", "env-update"):
             return cmd_env_update()
+        if sub in ("ayar", "set"):
+            return cmd_set(rest)
         if sub in ("kasa", "vault"):
             return cmd_vault(rest)
         print(__doc__)
