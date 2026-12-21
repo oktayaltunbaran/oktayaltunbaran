@@ -4,11 +4,11 @@ Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
 
 | Araç | Kapsam | Sonuç |
 |---|---|---|
-| **Bandit** 1.9.4 | 5.578 satır uygulama kodu | **0 bulgu** (3 orta + 5 düşük bulgu düzeltildi, aşağıda) |
-| **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 30 dosya | **0 bulgu** |
+| **Bandit** 1.9.4 | 6.060 satır uygulama kodu | **0 bulgu** (3 orta + 5 düşük bulgu düzeltildi, aşağıda) |
+| **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 31 dosya | **0 bulgu** |
 | **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
 | **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
-| **Pytest/unittest** | 185 test (15'i panelden işlem: güvenlik + motor) | geçiyor |
+| **Pytest/unittest** | 205 test (kasa: 17, çekim izni isteği: 2, panelden işlem: 16) | geçiyor |
 
 Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
 kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub
@@ -42,7 +42,15 @@ içinde gerçek HTTP istekleriyle test edildi.
   doğrulaması, tek kullanımlık nonce, 20 işlem/dk; işlemler ana döngüde Telegram ile aynı
   kod yolundan geçer; her işlem denetim kaydına yazılır ve Telegram'a bildirilir; tehlikeli
   işlemlerde (tümünü kapat) "KAPAT" yazma onayı.
-- API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; `.env` 0600, loglarda maskeleme.
+- API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; loglarda maskeleme.
+- **Şifreli kasa** (`data/credentials.enc`, 0600): scrypt (N=2¹⁵, r=8, p=1, 16 bayt tuz) →
+  AES-256-GCM (12 bayt rastgele nonce); başlık (biçim, sürüm, KDF parametreleri) AAD olarak
+  bağlı, zayıf parametreler reddedilir; atomik yazım. Canlı mod kilitli başlar; parola
+  yalnızca panelden (127.0.0.1, CSRF korumalı) veya Termux'ta gizli girişle verilir; diske,
+  loga, Telegram'a, denetim kaydına yazılmaz (`***`). Hatalı deneme freni (3 hata → 30 sn, ×2,
+  ≤ 1 sa). Kilit açılırken borsadan **çekim izni** sorgulanır; izin varsa kilit açılmaz.
+  Kasa oluşturulunca `.env`/`.env.bak` içindeki düz metin anahtarlar boşaltılır.
+  Sınır: çözülen anahtarlar süreç belleğinde (root erişimine karşı koruma yok).
 - Borsada stop emri (sunucu tarafı), stop bekçisi, açılışta uzlaştırma (fail-closed),
   tek kopya kilidi, belirsiz girişte körü körüne tekrar yok.
 

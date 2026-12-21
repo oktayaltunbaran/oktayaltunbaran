@@ -275,7 +275,7 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
 | 🎯 Sinyal | **Onay bekleyen sinyaller** (giriş/stop/hedef, geri sayım, ✅ Pozisyonu aç / ❌ Geç; menüde bekleyen sayısı rozeti), son 2s döngüsünün tüm coin analizleri ve sinyal günlüğü |
 | 💼 Portföy | Bakiye, kullanılabilir bakiye, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar ve anlık K/Z (her birinde **Kapat**, ayrıca **Tümünü kapat**), günlük/7/30 gün K/Z, isabet, kâr faktörü, maks. düşüş, bakiye eğrisi, işlem geçmişi |
 | 🛡 Risk | **Kontrol merkezi** (Duraklat/Devam, oto işlem aç/kapat, 🚨 **ACİL DURDURMA**), bakiye/alt sınır, günlük zarar limiti, seri kayıp, açık risk, kilitli coinler |
-| ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, son hatalar |
+| ⚙️ Sistem | Mod, strateji, uzlaştırma, son/sonraki analiz, veri kaynağı durumu, **API anahtar kasası** (kilidi aç / kilitle), son hatalar |
 
 Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
 şimdilik açıkça "VERİ YOK" gösterilir (uydurulmaz). Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
@@ -414,7 +414,45 @@ geçerlilik süresini veya izinlerini sınırlayabilir — süre dolarsa anahtar
 |---|---|
 | **Binance** | USDⓈ-M Futures hesabını açın. API Management → "Enable Futures". `.env`: `BINANCE_API_KEY/SECRET` |
 | **Bybit** | Unified Trading hesabı → API → System-generated → *Contract: Orders & Positions*. **Not:** Unified hesapta izole marjin **hesap düzeyinde** bir ayardır; bot `ISOLATED_MARGIN`'e geçmeyi dener. Hesapta cross modda başka pozisyon varsa geçiş başarısız olur ve `REQUIRE_ISOLATED=true` olduğu için bot işlemi açıp hemen kapatır — böyle bir durumda hesabı elle izole moda alın. |
-| **OKX** | Hesap modu vadeli işleme izin vermeli ("Spot and futures" veya üstü). API → *Trade* izni + **passphrase** (`OKX_API_PASSWORD`). Bot pozisyon modunu "net"e almayı dener; açık pozisyon varken bu ayar değişmez, bot o durumda long/short modunu algılayıp ona göre emir gönderir. |
+| **OKX** | Hesap modu vadeli işleme izin vermeli ("Spot and futures" veya üstü). API → *Trade* izni + **passphrase** (kasa sorar). Bot pozisyon modunu "net"e almayı dener; açık pozisyon varken bu ayar değişmez, bot o durumda long/short modunu algılayıp ona göre emir gönderir. |
+
+### Şifreli anahtar kasası (önerilen)
+
+Anahtarları `.env`'ye düz metin yazmak yerine şifreli kasaya koyun:
+
+```bash
+python main.py kasa olustur        # anahtarları gizli girişle sorar, parola belirlersiniz
+```
+
+- Dosya: `data/credentials.enc` (izin 600). **AES-256-GCM** ile şifrelenir; anahtar,
+  parolanızdan **scrypt** (N=2¹⁵, r=8) ile türetilir. Dosyada tek bayt değişirse veya
+  şifreleme parametreleri zayıflatılırsa kasa açılmaz.
+- `.env`'de anahtar varsa taşımayı önerir. Her iki durumda da `.env` ve `.env.bak`
+  içindeki düz metin anahtar satırları **boşaltılır**. En güvenlisi borsada yeni anahtar
+  oluşturup kasaya elle girmektir (eski anahtar diskte iz bırakmış olabilir).
+- **Canlı modda bot kilitli açılır.** Telefon yeniden başlayınca Telegram'a
+  "🔒 Kasa KİLİTLİ" gelir. Panel → ⚙️ Sistem → **API anahtar kasası** bölümünden
+  parolayı girersiniz. Kilitliyken yeni işlem, stop bekçisi ve uzlaştırma çalışmaz;
+  açık pozisyonların stopları borsada durur. Termux'ta elle `python main.py`
+  çalıştırırsanız parola orada da sorulur.
+- Kilit açılırken borsaya bağlanılır ve anahtarın **çekim izni** sorgulanır
+  (Binance `apiRestrictions`, Bybit `query-api`, OKX `account/config`). Çekim izni
+  açıksa kasa **açılmaz**.
+- Parola diske, loga, Telegram'a ve denetim kaydına yazılmaz. 3 hatalı denemeden
+  sonra bekleme süresi uygulanır (30 sn, sonra her hatada iki katı, en çok 1 saat).
+  **Parolayı asla Telegram'a yazmayın.**
+- Parolayı unutursanız kasa açılamaz: borsada yeni anahtar oluşturup kasayı yeniden
+  kurarsınız (`kasa sil` → `kasa olustur`).
+- Sınır: çözülen anahtarlar çalışan botun belleğindedir; telefona root erişimi olan
+  biri bunları okuyabilir. Kasa, diskteki dosyanın (yedek, kopya, kayıp telefon) çalınmasına karşı korur.
+
+| Komut | İşlev |
+|---|---|
+| `python main.py kasa olustur [borsa]` | Kasa oluştur (borsa yoksa `EXEC_EXCHANGE`) |
+| `python main.py kasa ekle okx` | Başka borsa anahtarı ekle/değiştir |
+| `python main.py kasa test` | Parolayı ve kasadaki anahtarları (maskeli) göster |
+| `python main.py kasa parola` | Parolayı değiştir |
+| `python main.py kasa sil` | Kasayı sil (`SIL` yazarak onay) |
 
 **Demo hesap:** `USE_TESTNET=true` → Binance/Bybit "Demo Trading", OKX "Demo Trading"
 anahtarlarıyla çalışır (demo anahtarlarını ilgili borsanın demo panelinden oluşturun).
@@ -494,7 +532,7 @@ Mod (`paper`/`live`) ve borsa değişikliği **bilerek** Telegram'dan yapılamaz
 | 3. Canlı (onaylı) | `MODE=live`, `USE_TESTNET=false`, `AUTO_TRADE=false` | 2+ hafta | Her sinyali siz onaylıyorsunuz |
 | 4. Canlı (otomatik) | `/oto ac` | — | Yalnızca 3. aşama sonuçlarından memnunsanız |
 
-Her aşamada önce `.venv/bin/python -m bot check` çalıştırın.
+Canlı aşamalardan önce anahtarları kasaya koyun (`python main.py kasa olustur`). Her aşamada önce `python main.py check` çalıştırın (kasa varsa parola sorar ve çekim iznini denetler).
 
 ---
 
@@ -537,7 +575,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-185 test (ağ gerektirmez):
+205 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -554,6 +592,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_coins` | Gerçek GoPlus/RugCheck/DexScreener/CoinGecko yanıtlarıyla güvenlik sınıflandırması, stabil coin ayıklama, ağ bilgisi, 1000PEPE eşleştirme ve fiyat ölçekleme, arka plan döngüsü ve hız limiti |
 | `test_scanner` | Tarayıcı: her dedektör sentetik örüntüsüyle, sessiz seride yanlış alarm olmaması, hacim filtresi, izleme listesi, hatalı çiftte devam, kapanmamış mumun atılması, OI değişimi, uyarı tekrar engeli, iş parçacığı başlat/durdur, panel ve Telegram |
 | `test_panel_actions` | Panelden işlem: çerezsiz/URL anahtarlı/yanlış Origin/CSRF'siz/yanlış içerik türü/büyük gövde/bilinmeyen işlem/hatalı argüman/tekrar nonce/hız limiti reddi; onay → pozisyon (aynı kod yolu, denetim kaydı, Telegram bildirimi), geç, süresi dolmuş onay, kapat, tümünü kapat, acil durdurma (pozisyonlu/pozisyonsuz), duraklat/devam |
+| `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

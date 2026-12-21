@@ -206,6 +206,10 @@ class Settings:
     def is_live(self) -> bool:
         return self.mode == "live"
 
+    @property
+    def vault_file(self) -> Path:
+        return Path(self.data_dir) / "credentials.enc"
+
     def validate(self) -> None:
         errs: List[str] = []
         if not self.telegram_token or ":" not in self.telegram_token:
@@ -285,7 +289,7 @@ class Settings:
             errs.append("EMA_FAST < EMA_MID < EMA_SLOW olmali")
         if self.monitor_interval_sec < 10:
             errs.append("MONITOR_INTERVAL_SEC >= 10 olmali (rate-limit)")
-        if self.is_live:
+        if self.is_live and not self.vault_file.exists():  # kasa varsa anahtarlar acilista cozulur
             k = self.keys.get(self.exec_exchange, ExchangeKeys())
             if not k.present:
                 errs.append(f"MODE=live icin {self.exec_exchange.upper()}_API_KEY/SECRET gerekli")

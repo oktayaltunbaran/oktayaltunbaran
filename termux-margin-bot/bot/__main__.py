@@ -5,6 +5,9 @@
   python -m bot backtest ETH 365  -> geriye donuk test (sembol yoksa hepsi)
   python -m bot chatid       -> bota yazdiginiz mesajdan chat id'nizi gosterir
   python -m bot ayar-guncelle -> .env'yi yeni sablona tasir (token/anahtar/mod korunur)
+  python -m bot kasa olustur [borsa] -> API anahtarlarini sifreli kasaya koy (.env'den tasir/temizler)
+  python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
+  python -m bot kasa test | parola | sil
 """
 
 from __future__ import annotations
@@ -63,7 +66,18 @@ def cmd_run() -> int:
 
     log = logging.getLogger("bot")
     log.info("Baslatiliyor: mode=%s exchange=%s symbols=%s", cfg.mode, cfg.exec_exchange, cfg.symbols)
-    Engine(cfg).run()
+    eng = Engine(cfg)
+    if eng.locked and sys.stdin.isatty() and not os.environ.get("BOT_SUPERVISED"):
+        import getpass
+        for _ in range(3):  # elle baslatildiysa parola burada da girilebilir (gizli giris)
+            pw = getpass.getpass("Kasa parolasi (bos = panelden acacagim): ")
+            if not pw:
+                break
+            ok, msg = eng.unlock(pw)
+            print(msg)
+            if ok:
+                break
+    eng.run()
     return 0
 
 
@@ -103,12 +117,28 @@ def cmd_check() -> int:
     except Exception as e:  # noqa: BLE001
         ok = False
         print(f"[strateji] HATA {e}")
-    if cfg.is_live:
+    if cfg.is_live and cfg.vault_file.exists():
+        import getpass
+
+        from .vault import VaultError, load
+        try:
+            keys = load(cfg.vault_file, getpass.getpass("Kasa parolasi: "))
+            cfg.keys.update(keys)
+            _secrets(cfg)
+            print("[kasa] OK  " + ", ".join(sorted(keys)))
+        except VaultError as e:
+            ok = False
+            print(f"[kasa] HATA {e}")
+    if cfg.is_live and cfg.keys.get(cfg.exec_exchange) and cfg.keys[cfg.exec_exchange].present:
         try:
             from .execution import LiveBroker
             from .storage import Storage
             b = LiveBroker(cfg, Storage(cfg.data_dir / "bot.sqlite3"))
             print("[borsa-ozel]", b.self_test())
+            w = b.withdraw_enabled()
+            print("[izin] " + ("🚨 CEKIM IZNI ACIK — yeni anahtar olusturun" if w else
+                               "OK cekim izni kapali" if w is False else "cekim izni dogrulanamadi"))
+            ok = ok and not w
             for s_ in cfg.symbols:
                 mi = b.market_info(s_)
                 print(f"  {mi.symbol}: contractSize={mi.contract_size} minAmount={mi.min_amount} minCost={mi.min_cost}")
@@ -197,6 +227,118 @@ def cmd_env_update() -> int:
     return 0
 
 
+def _ask_keys(ex: str, ask):
+    from .config import ExchangeKeys
+    print(f"\n{ex.upper()} API anahtari (yazdiklariniz ekranda GORUNMEZ; yapistirabilirsiniz).")
+    print("Borsada izinler: okuma + vadeli islem. CEKIM izni KAPALI olmali.")
+    k = ExchangeKeys(ask("  API Key: ").strip(), ask("  API Secret: ").strip(),
+                     ask("  Passphrase (OKX): ").strip() if ex == "okx" else "")
+    for name, v in (("API Key", k.api_key), ("API Secret", k.secret)):
+        if len(v) < 16 or any(c.isspace() for c in v):
+            raise SystemExit(f"HATA: {name} gecersiz gorunuyor (bos, cok kisa veya bosluk iceriyor). Kasa degismedi.")
+    if ex == "okx" and not k.password:
+        raise SystemExit("HATA: OKX icin passphrase gerekli. Kasa degismedi.")
+    return k
+
+
+def _new_passphrase(ask) -> str:
+    from .vault import passphrase_problem
+    print("\nKasa parolasi belirleyin (en az 12 karakter). Unutursaniz kasa ACILAMAZ;")
+    print("o zaman borsada yeni anahtar olusturup kasayi yeniden kurarsiniz. Parolayi bir yere yazin.")
+    for _ in range(3):
+        p1 = ask("  Yeni parola: ")
+        problem = passphrase_problem(p1)
+        if problem:
+            print("  " + problem)
+            continue
+        if ask("  Parola (tekrar): ") != p1:
+            print("  Parolalar ayni degil")
+            continue
+        return p1
+    raise SystemExit("HATA: parola belirlenemedi. Kasa degismedi.")
+
+
+def cmd_vault(args, ask=None, inp=input, base=None) -> int:
+    import getpass
+    from pathlib import Path
+
+    from .config import SUPPORTED_EXCHANGES
+    from .vault import VaultError, load, mask, save, scrub_env
+
+    ask = ask or getpass.getpass
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
+    cfg = load_settings(validate=False, env_path=base / ".env")
+    path = cfg.vault_file
+    sub = args[0] if args else "test"
+    try:
+        if sub in ("olustur", "create"):
+            if path.exists():
+                print("Kasa zaten var. Anahtar eklemek: kasa ekle <borsa> · parola degistirmek: kasa parola")
+                return 1
+            env_keys = {ex: k for ex, k in cfg.keys.items() if k.present}
+            keys = {}
+            if env_keys:
+                print(".env dosyasinda duz metin anahtar bulundu: " + ", ".join(sorted(env_keys)))
+                print("En guvenlisi: borsada YENI anahtar olusturup elle girmek (eskisi diskte kalmis olabilir).")
+                if inp("Bu anahtarlar kasaya tasinsin mi? [e/H]: ").strip().lower() in ("e", "evet", "y"):
+                    keys = dict(env_keys)
+            if not keys:
+                ex = (args[1] if len(args) > 1 else cfg.exec_exchange).lower()
+                if ex not in SUPPORTED_EXCHANGES:
+                    print(f"Bilinmeyen borsa: {ex}")
+                    return 2
+                keys[ex] = _ask_keys(ex, ask)
+            pw = _new_passphrase(ask)
+            save(path, keys, pw)
+            if load(path, pw).keys() != keys.keys():  # yazilani geri cozerek dogrula
+                raise VaultError("Dogrulama basarisiz")
+            n = scrub_env(base / ".env") + scrub_env(base / ".env.bak")
+            print(f"\n✅ Kasa olusturuldu: {path} (izin 600)")
+            for ex, k in keys.items():
+                print(f"   {ex}: key {mask(k.api_key)}")
+            if n:
+                print(f"   .env/.env.bak icindeki {n} duz metin anahtar satiri bosaltildi.")
+            print("Canli modda bot kilitli acilir; parolayi panelde (Sistem → Kasa) girersiniz.")
+            return 0
+        if sub in ("ekle", "add"):
+            if len(args) < 2 or args[1].lower() not in SUPPORTED_EXCHANGES:
+                print("Kullanim: kasa ekle binance|bybit|okx")
+                return 2
+            ex = args[1].lower()
+            pw = ask("Kasa parolasi: ")
+            keys = load(path, pw)
+            keys[ex] = _ask_keys(ex, ask)
+            save(path, keys, pw)
+            print(f"✅ {ex} anahtari kaydedildi (key {mask(keys[ex].api_key)}). Bot calisiyorsa: sv restart marginbot")
+            return 0
+        if sub == "test":
+            keys = load(path, ask("Kasa parolasi: "))
+            print("✅ Parola dogru. Kasadaki anahtarlar:")
+            for ex, k in keys.items():
+                print(f"   {ex}: key {mask(k.api_key)}" + (" + passphrase" if k.password else ""))
+            return 0
+        if sub == "parola":
+            keys = load(path, ask("Mevcut parola: "))
+            save(path, keys, _new_passphrase(ask))
+            print("✅ Parola degistirildi.")
+            return 0
+        if sub == "sil":
+            if not path.exists():
+                print("Kasa yok.")
+                return 1
+            if inp("Kasa silinecek (anahtarlar geri getirilemez). Onay icin SIL yazin: ").strip() != "SIL":
+                print("Iptal edildi.")
+                return 1
+            path.unlink()
+            print("Kasa silindi. Borsadaki API anahtarini da silmeniz onerilir.")
+            return 0
+    except VaultError as e:
+        print(f"HATA: {e}")
+        return 1
+    print(__doc__)
+    return 2
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -211,6 +353,8 @@ def main(argv=None) -> int:
             return cmd_chatid()
         if sub in ("ayar-guncelle", "env-update"):
             return cmd_env_update()
+        if sub in ("kasa", "vault"):
+            return cmd_vault(rest)
         print(__doc__)
         return 2
     except ConfigError as e:

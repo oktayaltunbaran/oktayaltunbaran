@@ -66,6 +66,9 @@ ACTION_RULES = {  # izinli islemler ve arguman dogrulamalari
     "auto_on": {},
     "auto_off": {},
     "emergency": {"close_all": re.compile(r"^(true|false)$")},
+    # parola: yalnizca bellekte; loglanmaz, denetim kaydinda *** olarak gecer
+    "unlock": {"passphrase": re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")},
+    "lock": {},
 }
 
 
@@ -200,6 +203,8 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 return self._json(400, {"error": "izin verilmeyen islem veya arguman"})
             clean = {}
             for k, rx in rules.items():
+                if k == "passphrase" and not isinstance(args.get(k), str):
+                    return self._json(400, {"error": "gecersiz arguman: passphrase"})
                 v = str(args.get(k, "")).lower() if k == "close_all" else str(args.get(k, ""))
                 if k == "close_all" and k not in args:
                     v = "false"

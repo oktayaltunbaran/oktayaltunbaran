@@ -168,6 +168,8 @@ class DashboardAPI:
             "universe_source": getattr(u, "source_name", None), "universe_error": getattr(u, "last_error", None),
             "errors": list(live.get("errors", []))[-10:],
             "dashboard_uptime_s": int(time.time() - self.started),
+            "vault": (e.vault_status() if hasattr(e, "vault_status")
+                      else ("present" if c.vault_file.exists() else "none")),
             "fixed": {"margin": c.fixed_margin_usdt, "leverage": c.leverage, "tp_roi_pct": c.tp_roi_pct,
                       "sl_loss_usdt": c.sl_loss_usdt} if c.fixed else None,
         }

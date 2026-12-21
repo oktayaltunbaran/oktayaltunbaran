@@ -14,6 +14,7 @@ import secrets
 import signal as _signal
 import threading
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import ccxt
@@ -22,9 +23,9 @@ from dashboard.api import analysis_to_dict
 
 from . import fmt
 from .coins import RISKY, UNKNOWN, CoinUniverse
-from .config import Settings
+from .config import ExchangeKeys, Settings
 from .exchanges import MarketData, MarketSnapshot, closed_candles, resolve_perp
-from .execution import ExecutionError, LiveBroker, PaperBroker
+from .execution import ExecutionError, LiveBroker, LockedBroker, PaperBroker
 from .risk import RiskReject, check_guards, size_fixed, size_position, utc_day_start_ms
 from .storage import Storage, Trade
 from .strategy import Analysis, Strategy
@@ -46,6 +47,7 @@ COMMANDS = [
     ("tara", "Akilli tarayicinin en guclu bulgulari (/tara yenile)"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
+    ("kasa", "Sifreli API anahtari kasasinin durumu"),
     ("ayarlar", "Gecerli ayarlar"),
     ("yardim", "Komut listesi"),
 ]
@@ -63,8 +65,13 @@ class Engine:
         self.md = md or MarketData(cfg.data_exchanges)
         self.strategy = Strategy(cfg)
         self.tg = tg or Telegram(cfg.telegram_token, cfg.telegram_chat_id)
+        from .vault import UnlockGuard
+        self.vault_guard = UnlockGuard()
+        keys = cfg.keys.get(cfg.exec_exchange)
         if broker is not None:
             self.broker = broker
+        elif cfg.is_live and cfg.vault_file.exists() and not (keys and keys.present):
+            self.broker = LockedBroker(cfg)  # parola panelden girilene kadar borsa islemi yok
         elif cfg.is_live:
             self.broker = LiveBroker(cfg, self.storage)
         else:
@@ -698,7 +705,111 @@ class Engine:
         return (not close_all or left == 0), "Acil durdurma uygulandi." + (f" {left} pozisyon kapatilamadi!" if left and close_all else "")
 
     # ------------------------------------------------------------ panel komut kuyrugu
-    PANEL_ACTIONS = {"approve", "reject", "close", "close_all", "pause", "resume", "auto_on", "auto_off", "emergency"}
+    PANEL_ACTIONS = {"approve", "reject", "close", "close_all", "pause", "resume", "auto_on", "auto_off", "emergency",
+                     "unlock", "lock"}
+    SECRET_ARGS = ("passphrase",)
+
+    # ------------------------------------------------------------ kasa
+    @property
+    def locked(self) -> bool:
+        return isinstance(self.broker, LockedBroker)
+
+    def vault_status(self) -> str:
+        if self.locked:
+            return "locked"
+        if self.cfg.vault_file.exists():
+            return "unlocked" if self.cfg.is_live else "present"
+        return "none"
+
+    def _env_has_keys(self) -> bool:
+        from .config import parse_env_file
+        from .vault import EXCHANGE_KEY_SUFFIXES
+        env = parse_env_file(Path(__file__).resolve().parent.parent / ".env")
+        return any(v.strip() for k, v in env.items() if k.endswith(EXCHANGE_KEY_SUFFIXES))
+
+    def _warn_withdraw(self, lines: List[str]) -> None:
+        perm = self.broker.withdraw_enabled()
+        if perm is None:
+            lines.append("⚠️ Anahtarin cekim izni dogrulanamadi; borsada cekim izninin KAPALI oldugunu kontrol edin.")
+        elif perm:
+            lines.append("🚨 <b>Anahtarda CEKIM izni ACIK</b>. Bot cekim yapmaz ama anahtar calinirsa bakiye "
+                         "bosaltilabilir. Borsada cekim izni kapali yeni anahtar olusturun.")
+
+    def unlock(self, passphrase: str) -> tuple:
+        from .logger import register_secrets
+        from .vault import VaultError, WrongPassphrase, load
+
+        if not self.cfg.is_live:
+            return False, "Paper modda kasa gerekmez (anahtar kullanilmaz)."
+        if not self.locked:
+            return True, "Kasa zaten acik."
+        wait = self.vault_guard.wait_seconds()
+        if wait:
+            return False, f"Cok fazla hatali deneme. {wait} sn sonra tekrar deneyin."
+        try:
+            keys = load(self.cfg.vault_file, passphrase)
+        except WrongPassphrase:
+            self.vault_guard.fail()
+            log.warning("Kasa: hatali parola denemesi (%d)", self.vault_guard.failures)
+            if self.vault_guard.failures in (3, 6, 10):
+                self.notify(f"🔐 Kasaya {self.vault_guard.failures} kez hatali parola girildi.")
+            return False, "Parola yanlis."
+        except VaultError as e:
+            return False, str(e)
+        ex = self.cfg.exec_exchange
+        k = keys.get(ex)
+        if k is None or not k.present:
+            return False, f"Kasada {ex.upper()} anahtari yok (python main.py kasa ekle {ex})."
+        if ex == "okx" and not k.password:
+            return False, "Kasadaki OKX anahtarinda passphrase eksik."
+        register_secrets([v for kk in keys.values() for v in (kk.api_key, kk.secret, kk.password)])
+        self.cfg.keys[ex] = k
+        try:
+            broker = LiveBroker(self.cfg, self.storage)
+            test = broker.self_test()
+        except Exception as e:  # noqa: BLE001
+            self.cfg.keys[ex] = ExchangeKeys()
+            log.warning("Kasa acildi ama borsa testi basarisiz: %s", e)
+            return False, f"Parola dogru ama borsa baglantisi basarisiz: {type(e).__name__}: {str(e)[:150]}"
+        if broker.withdraw_enabled():
+            self.cfg.keys[ex] = ExchangeKeys()
+            self.notify("🚨 <b>Kasa acilmadi</b>: API anahtarinda CEKIM izni acik. Bot cekim izni olan anahtarla "
+                        "calismaz. Borsada yalnizca okuma + vadeli islem izinli yeni anahtar olusturup "
+                        "<code>python main.py kasa ekle</code> ile kaydedin.")
+            return False, "Anahtarda cekim izni acik — guvenlik icin reddedildi."
+        self.vault_guard.ok()
+        self.broker = broker
+        self.reconciled = False
+        self._last_reconcile_try = 0.0  # ana dongu hemen uzlastirma yapar (fail-closed)
+        self.last_monitor = 0.0
+        lines = [f"🔓 <b>Kasa acildi</b> · {esc(test)}"]
+        self._warn_withdraw(lines)
+        lines.append("Anahtarlar yalnizca bellekte. Uzlastirma basliyor; ardindan islemler normal devam eder.")
+        self.notify("\n".join(lines))
+        return True, "Kasa acildi."
+
+    def lock(self) -> tuple:
+        if not self.cfg.is_live or not self.cfg.vault_file.exists():
+            return False, "Kilitlenecek kasa yok (yalnizca canli modda, kasa varken)."
+        if self.locked:
+            return True, "Kasa zaten kilitli."
+        self.broker = LockedBroker(self.cfg)
+        self.cfg.keys[self.cfg.exec_exchange] = ExchangeKeys()
+        self.pending.clear()
+        self.publish_pending()
+        self.notify("🔒 <b>Kasa kilitlendi</b>: anahtarlar bellekten silindi. Yeni islem, stop bekcisi ve "
+                    "uzlastirma durdu; acik pozisyonlarin stoplari borsada duruyor.")
+        return True, "Kasa kilitlendi."
+
+    def cmd_kasa(self, args):
+        st = self.vault_status()
+        txt = {
+            "none": "🔐 Kasa yok. Canli moda gecmeden once Termux'ta: <code>python main.py kasa olustur</code>",
+            "present": "🔐 Kasa var; paper modda kullanilmiyor.",
+            "locked": "🔒 Kasa KILITLI. Panel → ⚙️ Sistem → Kasa'dan parolanizi girin.",
+            "unlocked": "🔓 Kasa acik; anahtarlar yalnizca bellekte. Kilitlemek icin panel → Sistem → Kasa.",
+        }[st]
+        self.notify(txt + "\n<i>Guvenlik: parolanizi asla Telegram'a yazmayin.</i>")
 
     def submit(self, action: str, args: Dict[str, Any], timeout: float = 30.0) -> Dict[str, Any]:
         """Panel is parcacigindan cagrilir. Komut ANA dongude, Telegram ile ayni kod yolunda
@@ -724,6 +835,9 @@ class Engine:
                 ok, msg = False, f"Hata: {type(e).__name__}"
             finally:
                 captured, self._capture = self._capture or [], None
+            for k in self.SECRET_ARGS:  # parola: denetim kaydina girmez, bellekte tutulmaz
+                if k in item["args"]:
+                    item["args"][k] = "***"
             self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
                                     {"ok": ok, "args": item["args"], "message": msg})
             item["result"] = {"ok": ok, "message": msg,
@@ -735,9 +849,14 @@ class Engine:
             return False, "Bilinmeyen islem"
         label = {"approve": "sinyal onayi", "reject": "sinyal gecme", "close": "pozisyon kapatma",
                  "close_all": "tum pozisyonlari kapatma", "pause": "duraklatma", "resume": "surdurme",
-                 "auto_on": "oto islem ac", "auto_off": "oto islem kapat", "emergency": "ACIL DURDURMA"}[action]
+                 "auto_on": "oto islem ac", "auto_off": "oto islem kapat", "emergency": "ACIL DURDURMA",
+                 "unlock": "kasa kilidini acma", "lock": "kasayi kilitleme"}[action]
         self.notify(f"🖥 Panel islemi: <b>{esc(label)}</b>", silent=action not in ("approve", "close", "close_all",
-                                                                                 "emergency"))
+                                                                                 "emergency", "unlock", "lock"))
+        if action == "unlock":
+            return self.unlock(str(args["passphrase"]))
+        if action == "lock":
+            return self.lock()
         if action == "approve":
             return self.approve_pending(str(args["pid"]))
         if action == "reject":
@@ -980,16 +1099,24 @@ class Engine:
         self.tg.skip_pending()
         self.tg.set_commands(COMMANDS)
         startup = [f"🚀 <b>Bot basladi</b> · {self.broker.mode.upper()} · {esc(self.broker.name)}"]
-        if isinstance(self.broker, LiveBroker):
+        if self.locked:
+            startup.append("🔒 <b>Kasa KILITLI</b>: API anahtarlari sifreli. Panel → ⚙️ Sistem → Kasa'dan "
+                           "parolanizi girin. O zamana kadar yeni islem, stop bekcisi ve uzlastirma calismaz; "
+                           "acik pozisyonlarin stoplari borsada durur. (Parolayi Telegram'a YAZMAYIN.)")
+        elif isinstance(self.broker, LiveBroker):
             try:
                 startup.append(esc(self.broker.self_test()))
             except Exception as e:  # noqa: BLE001
                 startup.append(f"🚨 Borsa baglanti testi BASARISIZ: {esc(e)}")
+            self._warn_withdraw(startup)
         else:
             startup.append(f"Paper bakiye: {self.broker.equity():.2f} USDT")
         mode_txt = (f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
                     if self.cfg.auto_symbols and self.universe else esc(", ".join(self.cfg.symbols)))
         startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto islem {'acik' if self.auto else 'kapali'}")
+        if self.cfg.is_live and self.cfg.vault_file.exists() and self._env_has_keys():
+            startup.append("⚠️ .env dosyasinda hala duz metin borsa anahtari var. Kasa kullanilirken bunlar "
+                           "yok sayilir; silmek icin Termux'ta: python main.py kasa olustur")
         if self.cfg.dashboard_enabled:
             try:
                 from dashboard.server import Dashboard
@@ -1024,16 +1151,18 @@ class Engine:
                 self.process_commands()
                 if now_ms() >= self.next_cycle_ms:
                     self.next_cycle_ms = self.compute_next_cycle()
-                    self.run_cycle()
+                    if not self.locked:
+                        self.run_cycle()
                 since = time.time() - self._last_reconcile_try
-                if (not self.reconciled and since >= 60) or since >= 900:  # basarisizsa 1 dk, sonra 15 dk'da bir
-                    self.reconcile()
-                if time.time() - self.last_monitor >= self.cfg.monitor_interval_sec:
+                if not self.locked and ((not self.reconciled and since >= 60) or since >= 900):
+                    self.reconcile()  # basarisizsa 1 dk, sonra 15 dk'da bir
+                if not self.locked and time.time() - self.last_monitor >= self.cfg.monitor_interval_sec:
                     self.last_monitor = time.time()
                     self.monitor()
                 self.expire_pending()
                 self.publish_pending()
-                self.heartbeat()
+                if not self.locked:
+                    self.heartbeat()
                 if self.universe is not None:
                     self.universe.tick()  # arka planda tek adim (liste/ag/guvenlik taramasi)
                 self.drain_scanner_alerts()

@@ -111,3 +111,7 @@ h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600;
 .modal:not(.hidden) ~ .toast { top: 12px; bottom: auto; }
 .tabs button { position: relative; }
 .nbadge { position: absolute; top: 3px; right: 22%; background: var(--down); color: #fff; font-size: 10px; border-radius: 9px; padding: 0 5px; }
+.lockbar { display: block; width: 100%; border: 0; background: #5a1d1d; color: #ffd6d4; font-size: 13px; padding: 8px 12px; text-align: left; }
+.vault input[type=password] { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 16px; margin: 8px 0; }
+.vault p { margin: 6px 0; font-size: 13px; }
+.vault code { font-size: 12px; background: var(--bg); padding: 2px 4px; border-radius: 4px; }

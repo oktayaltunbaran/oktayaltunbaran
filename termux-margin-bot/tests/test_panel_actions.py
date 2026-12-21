@@ -97,6 +97,18 @@ class TestPostSecurity(unittest.TestCase):
             self.assertEqual(st, 400, body)
         self.assertEqual(len(self.api.calls), n)
 
+    def test_unlock_passphrase_validation(self):
+        n = len(self.api.calls)
+        for args in ({"passphrase": 12345678901234}, {"passphrase": "satir\nsonu-parola"}, {"passphrase": ""},
+                     {"passphrase": "x" * 300}, {"passphrase": "dogru-parola-12", "extra": 1}):
+            st, _ = self.post(self.ok_body(action="unlock", args=args))
+            self.assertEqual(st, 400, args)
+        self.assertEqual(len(self.api.calls), n)
+        st, _ = self.post(self.ok_body(action="unlock", args={"passphrase": "Türkçe parola ğüş 12"}))
+        self.assertEqual(st, 200)
+        self.assertEqual(self.api.calls[-1], ("unlock", {"passphrase": "Türkçe parola ğüş 12"}))
+        self.assertEqual(self.post(self.ok_body(action="lock"))[0], 200)
+
     def test_url_token_not_accepted_for_post(self):
         c = http.client.HTTPConnection("127.0.0.1", self.dash.port, timeout=10)
         c.request("POST", f"/api/action?t={self.dash.token}", body=json.dumps(self.ok_body()).encode(),

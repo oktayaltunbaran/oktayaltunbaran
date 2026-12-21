@@ -208,6 +208,29 @@ def _benign(e: Exception) -> bool:
     return any(b in s for b in _BENIGN)
 
 
+class VaultLocked(RuntimeError):
+    pass
+
+
+class LockedBroker:
+    """Canli mod, kasa henuz acilmadi: borsa cagrilari anahtar olmadan yapilamaz.
+    Acik pozisyonlarin stoplari borsada durur; kasa acilinca LiveBroker ile degistirilir."""
+    mode = "live"
+
+    def __init__(self, cfg: Settings):
+        self.cfg = cfg
+        self.exname = cfg.exec_exchange
+
+    @property
+    def name(self) -> str:
+        return f"{self.exname} (kasa kilitli)"
+
+    def __getattr__(self, item):
+        if item.startswith("__"):
+            raise AttributeError(item)
+        raise VaultLocked("Kasa kilitli: borsa islemi icin panelden (Sistem → Kasa) kilidi acin")
+
+
 class LiveBroker:
     mode = "live"
 
@@ -224,6 +247,25 @@ class LiveBroker:
         return f"{self.exname}{' (demo)' if self.cfg.use_testnet else ''}"
 
     # ---------- hazirlik ----------
+    def withdraw_enabled(self) -> Optional[bool]:
+        """Anahtarda CEKIM izni var mi? True/False; dogrulanamazsa None.
+        Bot cekim yapmaz; izin varsa anahtar calinirsa bakiye bosaltilabilir."""
+        try:
+            if self.exname == "binance":
+                r = self.ex.sapi_get_account_apirestrictions()
+                return bool((r or {}).get("enableWithdrawals"))
+            if self.exname == "bybit":
+                r = self.ex.private_get_v5_user_query_api()
+                perms = ((r or {}).get("result") or {}).get("permissions") or {}
+                return any("Withdraw" in (v or []) for v in perms.values())
+            if self.exname == "okx":
+                r = self.ex.private_get_account_config()
+                perm = ((((r or {}).get("data") or [{}])[0]) or {}).get("perm", "")
+                return "withdraw" in [x.strip() for x in str(perm).split(",")]
+        except Exception as e:  # noqa: BLE001
+            log.warning("cekim izni dogrulanamadi: %s", e)
+        return None
+
     def self_test(self) -> str:
         """Anahtar ve izin dogrulamasi (baslangicta)."""
         self.ex.load_markets()

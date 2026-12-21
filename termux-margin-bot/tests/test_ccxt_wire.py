@@ -173,3 +173,43 @@ class TestOkxWire(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWithdrawPermissionWire(unittest.TestCase):
+    """Kasa acilirken anahtarin CEKIM izni sorgulanir; izin varsa kilit acilmaz."""
+
+    CASES = {
+        "binance": ("/sapi/v1/account/apiRestrictions",
+                    lambda w: {"ipRestrict": False, "enableWithdrawals": w, "enableFutures": True, "enableReading": True}),
+        "bybit": ("/v5/user/query-api",
+                  lambda w: {"retCode": 0, "retMsg": "", "time": 1, "result": {"readOnly": 0, "permissions": {
+                      "ContractTrade": ["Order", "Position"], "Spot": ["SpotTrade"],
+                      "Wallet": ["AccountTransfer"] + (["Withdraw"] if w else [])}}}),
+        "okx": ("/api/v5/account/config",
+                lambda w: {"code": "0", "msg": "", "data": [{"uid": "1", "perm": "read_only,trade" + (",withdraw" if w else "")}]}),
+    }
+
+    def test_permission_endpoints(self):
+        for name, (endpoint, resp) in self.CASES.items():
+            for w in (True, False):
+                ex, log = patched(name)
+                base_fetch = ex.fetch
+
+                def fetch(url, method="GET", headers=None, body=None, _ep=endpoint, _w=w, _b=base_fetch):
+                    if _ep in url:
+                        log.append((method, url.partition("?")[0], "", body))
+                        return resp(_w)
+                    return _b(url, method, headers, body)
+
+                ex.fetch = fetch
+                b = broker_with(ex, name)
+                self.assertIs(b.withdraw_enabled(), w, name)
+                self.assertTrue(any(e[1].endswith(endpoint) and e[0] == "GET" for e in log), (name, log[-1]))
+
+    def test_unverifiable_returns_none(self):
+        ex, _ = patched("binance")
+
+        def boom(*a, **k):
+            raise RuntimeError("ag hatasi")
+        ex.fetch = boom
+        self.assertIsNone(broker_with(ex, "binance").withdraw_enabled())

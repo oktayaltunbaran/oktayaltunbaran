@@ -13,7 +13,7 @@ function el(tag, attrs, ...kids) {
     else if (k === "onclick") e.addEventListener("click", v);
     else e.setAttribute(k, v);
   }
-  for (const c of kids.flat()) {
+  for (const c of kids.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     e.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -79,6 +79,7 @@ async function loadStatus() {
       if (!state.sym) state.sym = d.symbols[0];
       sel.value = state.sym;
     }
+    $("lockbar").classList.toggle("hidden", d.vault !== "locked");
     if (state.tab === "system") renderSystem(s);
   } catch (e) {
     $("dot").className = "dot err";
@@ -665,10 +666,54 @@ function renderSystem(s) {
     ["Coin verisi", d.universe_error ? "⚠️ " + d.universe_error : "✅"], ["Panel açık", Math.round(d.dashboard_uptime_s / 60) + " dk"],
   ];
   box.append(el("div", { class: "kv" }, kv.map(([k, v]) => [el("div", { class: "k" }, k), el("div", { class: "v" }, v)])));
+  renderVault(d);
   const eb = clear($("errors"));
   if (!d.errors.length) eb.append(empty("Hata yok."));
   d.errors.slice().reverse().forEach((e) => eb.append(el("div", { class: "row" },
     el("div", { class: "grow" }, el("div", { class: "sym small" }, e.where), el("div", { class: "sub" }, e.msg)), el("div", { class: "num small muted" }, fmtTime(e.ts)))));
+}
+
+/* ------------------------------------------------------------ kasa */
+function renderVault(d) {
+  const key = d.vault + "|" + d.mode;
+  if (state.vaultKey === key) return;  // durum degismedikce yeniden cizme (yazilan parola silinmesin)
+  state.vaultKey = key;
+  const box = clear($("vault"));
+  box.className = "vault";
+  const p = (...c) => el("p", {}, ...c);
+  if (d.vault === "none") {
+    box.append(p("Kasa yok. ", d.mode === "live" ? "Anahtarlar .env dosyasında düz metin." : "Simülasyonda API anahtarı gerekmez."),
+      p("Canlıya geçmeden önce Termux'ta: ", el("code", {}, "python main.py kasa olustur")),
+      p(el("span", { class: "muted" }, "Anahtarlar AES-256-GCM ile şifrelenir; parola hiçbir yere kaydedilmez.")));
+  } else if (d.vault === "present") {
+    box.append(p("✅ Kasa var (şifreli). Simülasyon modunda kullanılmıyor."),
+      p(el("span", { class: "muted" }, "Canlı modda bot kilitli açılır; parolayı buradan girersiniz.")));
+  } else if (d.vault === "locked") {
+    const inp = el("input", { type: "password", id: "vault-pass", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Kasa parolası", maxlength: "256" });
+    const btn = el("button", { class: "btn primary" }, "🔓 Kilidi aç");
+    const go = async () => {
+      const v = inp.value;
+      inp.value = "";  // parola sayfada tutulmaz
+      if (!v) { toast("Parolayı yazın", true); return; }
+      const r = await act("unlock", { passphrase: v }, btn);
+      if (r && r.ok) { state.vaultKey = null; loadStatus(); }
+    };
+    btn.addEventListener("click", go);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    box.append(el("div", { class: "warnbox" }, "🔒 Kasa KİLİTLİ: yeni işlem, stop bekçisi ve uzlaştırma çalışmıyor. Açık pozisyonların stopları borsada duruyor."),
+      inp, el("div", { class: "actions" }, btn),
+      p(el("span", { class: "muted" }, "Parola yalnızca bu telefondaki bota gider, kaydedilmez. Telegram'a asla yazmayın. 3 hatalı denemeden sonra bekleme süresi uygulanır.")));
+  } else {
+    const btn = el("button", { class: "btn" }, "🔒 Kasayı kilitle");
+    btn.addEventListener("click", async () => {
+      if (await confirmSheet({ title: "Kasa kilitlensin mi?", danger: true, okText: "Kilitle",
+        body: ["• Anahtarlar bellekten silinir", "• Yeni işlem, stop bekçisi ve uzlaştırma durur", "• Açık pozisyonların stopları borsada kalır", "• Tekrar açmak için parola gerekir"] })) {
+        const r = await act("lock", {}, btn);
+        if (r && r.ok) { state.vaultKey = null; loadStatus(); }
+      }
+    });
+    box.append(p("🔓 Kasa açık — anahtarlar yalnızca bellekte, diskte şifreli."), el("div", { class: "actions" }, btn));
+  }
 }
 
 /* ------------------------------------------------------------ sekmeler */
@@ -682,6 +727,7 @@ function switchTab(tab) {
   state.timers.tab = setInterval(() => { if (!document.hidden) LOADERS[state.tab](); }, tab === "chart" ? 30000 : 20000);
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+$("lockbar").addEventListener("click", () => switchTab("system"));
 $("sym").addEventListener("change", (e) => { state.sym = e.target.value; loadChart(); });
 setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
 setInterval(() => { if (!document.hidden) { loadStatus(); loadPendingBadge(); } }, 15000);

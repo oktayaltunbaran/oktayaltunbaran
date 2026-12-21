@@ -1,6 +1,8 @@
 .env
 .env.bak
 data/
+*.enc
+*.tmp
 .venv/
 __pycache__/
 *.pyc
