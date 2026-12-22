@@ -66,6 +66,78 @@ def _filter_lines(r: Dict) -> Dict[str, List[str]]:
     return sec
 
 
+def _mc_line(name: str, x: Dict) -> str:
+    mc, real = x.get("mc") or {}, x.get("real") or {}
+    return (f"Portfoy MC {name}: medyan bitis {_f(mc.get('end_p50'), '.0f')}$ · alt sinira inme "
+            f"%{_f(100 * mc['p_halt'] if mc.get('p_halt') is not None else None, '.0f')} · %95 dusus "
+            f"{_f(mc.get('dd_p95'), '.0f')}$ · gercek sira bitis {_f(real.get('end'), '.0f')}$")
+
+
+def _exit_lines(r: Dict) -> Dict[str, List[str]]:
+    """R3 cikis deneyi (kind=cikis): esli fark varyant - taban."""
+    sec: Dict[str, List[str]] = {k: [] for k in SECTIONS}
+    s = (r.get("splits") or {}).get("dogrulama") or {}
+    sel = r.get("selection") or {}
+    tm = " / ".join(f"{k}: {_f(v)}R" for k, v in (sel.get("train_means") or {}).items())
+    sec["yontem"].append(f"Egitimde parametre ortalamalari {tm} -> secilen {sel.get('param')}")
+    if s:
+        k, a = s.get("kept") or {}, s.get("all") or {}
+        sec["sonuclar"].append(f"Dogrulama: varyant n={s.get('n_kept')} ort {_f(k.get('mean'))}R · KF {_f(k.get('pf'), '.2f')} "
+                               f"· en uzun kayip serisi {k.get('max_loss_streak', '-')}")
+        sec["taban"].append(f"Dogrulama: taban (Supertrend cikisi) ort {_f(a.get('mean'))}R (KF {_f(a.get('pf'), '.2f')}) -> "
+                            f"esli fark {_f(s.get('delta'))}R %95 {_ci(s.get('delta_ci'))} · bootstrap p={_f(s.get('boot_p'), '.3f')}"
+                            f" · KF artisi {_f(s.get('pf_gain'), '+.2f')}")
+        f2 = s.get("fee2") or {}
+        sec["risk"].append(f"Komisyon x2: fark {_f(f2.get('delta'))}R, varyant ort {_f(f2.get('kept_mean'))}R")
+    for g, x in (r.get("regimes") or {}).items():
+        sec["kanit"].append(f"{g}: n={x['n_all']} · fark {_f(x['delta'])}R")
+    if r.get("reasons"):
+        sec["kanit"].append("Cikis nedenleri: " + ", ".join(f"{k} {v}" for k, v in sorted(r["reasons"].items())))
+    pb = r.get("pbo") or {}
+    sec["yontem"].append(f"PBO (CSCV, {pb.get('splits')} bolme, {pb.get('configs')} yapilandirma): {_f(pb.get('pbo'), '.3f')}")
+    p = r.get("portfolio") or {}
+    for name, key in (("varyant", "variant"), ("taban", "base")):
+        if p.get(key):
+            sec["risk"].append(_mc_line(name, p[key]))
+    _check_lines(r, sec)
+    return sec
+
+
+def _meta_lines(r: Dict) -> Dict[str, List[str]]:
+    """R4 meta-etiketleme (kind=meta): filtre satirlari + model, kalibrasyon, kayma, portfoy."""
+    sec = _filter_lines(r)
+    m = r.get("model") or {}
+    cw, cv = m.get("calib_train_wf") or {}, r.get("calib_valid") or {}
+    sec["yontem"].append(f"Model: L2 lojistik, lambda {m.get('lambda')} (CV log-kayip {m.get('cv_logloss')}), "
+                         f"egitim n={m.get('n_train')}, PBO {_f((m.get('pbo') or {}).get('pbo'), '.3f')}")
+    for name, c in (("egitim (ileriye yuruyen)", cw), ("dogrulama", cv)):
+        if c:
+            sec["kanit"].append(f"Kalibrasyon {name}: AUC {_f(c.get('auc'), '.3f')} · Brier {_f(c.get('brier'), '.4f')} vs taban "
+                                f"oran {_f(c.get('brier_base'), '.4f')} · kutular " +
+                                " | ".join(f"{b['pred']:.2f}->{b['real']:.2f}" for b in c.get("bins", [])))
+    sec["kanit"].append(f"Negatif kontrol (karistirilmis etiket) dogrulama AUC {_f(r.get('negative_control_auc'), '.3f')}")
+    if m.get("coef"):
+        sec["kanit"].append("Katsayilar: " + ", ".join(f"{k} {v:+.3f}" for k, v in m["coef"].items()))
+    s2 = r.get("slip2") or {}
+    sec["risk"].append(f"Kayma x2: fark {_f(s2.get('delta'))}R, tutulan ort {_f(s2.get('kept_mean'))}R")
+    p = r.get("portfolio") or {}
+    for name in ("tutulan", "taban"):
+        if p.get(name):
+            sec["risk"].append(_mc_line(name, p[name]))
+    return sec
+
+
+def _check_lines(r: Dict, sec: Dict[str, List[str]]) -> None:
+    ch = r.get("checks", {})
+    for c in CHECKS:
+        v = ch.get(c, {})
+        sec["veri" if c in ("veri", "sizinti") else "yontem"].append(f"[{v.get('status', 'eksik')}] {c}: {v.get('detail', '')}")
+        if v.get("status") != "gecti":
+            sec["zayiflik"].append(f"Kontrol '{c}' gecmedi: {v.get('detail', 'eksik')}")
+    if "holm_p" in r:
+        sec["taban"].append(f"Holm duzeltilmis p={_f(r['holm_p'], '.3f')} (aile: {r.get('family', '-')})")
+
+
 def _reference_lines(r: Dict) -> List[str]:
     """E000 gibi referans olcum sonuclari: bolum basina iki sema + fark; bilinmeyen bicim JSON."""
     head = f"[{time.strftime('%Y-%m-%d', time.gmtime(r['ts']))} · {r.get('split')}] {r.get('source', '')}"
@@ -98,12 +170,13 @@ def build(exp: Dict) -> str:
                       "permutasyon testi (ayni boyutta rastgele secim), coklu deneyde Holm."]
     sec["taban"].append(f"Taban cizgileri: {exp['baseline']}")
     results = exp.get("results", [])
-    filt = [r for r in results if r.get("kind") == "filtre"]
+    filt = [r for r in results if r.get("kind") in ("filtre", "cikis", "meta")]
     if filt:
         last = filt[-1]
-        for k, v in _filter_lines(last).items():
+        lines = {"filtre": _filter_lines, "cikis": _exit_lines, "meta": _meta_lines}[last["kind"]](last)
+        for k, v in lines.items():
             sec[k] += v
-        fails = promising_failures(last)
+        fails = promising_failures(last) + list(last.get("extra_fails") or [])
         sec["sonuc"].append("Motor karari: PROMISING kapisindan GECER." if not fails else
                             "Motor karari: PROMISING kapisindan gecmez -> " + "; ".join(fails))
         for h in [r for r in results if r.get("kind") == "holdout"][-1:]:

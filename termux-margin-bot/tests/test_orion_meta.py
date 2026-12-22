@@ -115,3 +115,19 @@ class TestOnFixture(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestReportRendersNewKinds(unittest.TestCase):
+    def test_exit_and_meta_results_are_readable(self):
+        import json as _j
+        from orion.__main__ import REGISTRY
+        from orion.lab import report
+        from orion.lab.registry import Registry
+        reg = Registry(REGISTRY)
+        for eid, needle in (("E019", "Portfoy MC"), ("E023", "Kalibrasyon")):
+            txt = report.build(reg.get(eid))
+            self.assertNotIn('{"', txt, eid)                  # ham JSON basilmaz
+            self.assertIn(needle, txt)
+            self.assertIn("Motor karari: PROMISING kapisindan gecmez", txt)
+            self.assertIn("PBO", txt)
+            _j.dumps(txt)
