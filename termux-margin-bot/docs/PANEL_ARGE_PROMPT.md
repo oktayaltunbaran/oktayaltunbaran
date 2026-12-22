@@ -100,7 +100,7 @@ değiştiren her karar kullanıcınındır. Emin değilsen önce sor.
 | P0 teşhis | ⏳ giriş ekranı görüntüsü bekleniyor (kullanıcı /kapat için P1'e doğrudan geçti) |
 | P1 pozisyon kapatma | ✅ 22.12.2026: K1–K4 düzeltildi; 10 yeni test (önce kırmızı), 441 test OK; telefonda doğrulama bekleniyor |
 | P2 kalıcı giriş | ✅ 22.12.2026: kullanıcı "Kendi PIN'im" seçti; `python main.py panel-pin`, kilit ekranında PIN, 13 yeni test, 454 test OK, tarayıcıda uçtan uca denendi; telefonda doğrulama bekleniyor |
-| P3 uyum envanteri | — |
+| P3 uyum envanteri | ✅ 22.12.2026: `docs/PANEL_PARITY.md` — 21 satır, 8 fark (F1–F8; en önemlisi F2 evren dışı pozisyon fiyatı, F1 sayı biçimi); kod değişmedi |
 | P4 ortak çekirdek | — |
 | P5 arayüz | — |
 | P6 eşitlik bekçisi | — |
