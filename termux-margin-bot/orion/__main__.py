@@ -76,6 +76,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
     a3p = sub.add_parser("a3", help="A3 deneyleri E001 E002 E004 E006 (varsayilan yalnizca gosterir)")
+    a3p.add_argument("--t1", action="store_true", help="T1 trader deneyleri E010-E012 (metrics gerekir)")
     a3p.add_argument("--coin", default="ALL")
     a3p.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim, M$")
     a3p.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (yalnizca kaydi tutan makinede)")
@@ -163,20 +164,21 @@ def main(argv=None) -> int:
 
 
 def a3_cmd(conn, a) -> int:
-    from .lab import a3
+    from .lab import a3, t1
     t0 = time.time()
     coins = _coins(a.coin, conn)
-    res = a3.run(conn, coins, min_qv=a.likidite * 1e6, progress=lambda m: print(m, flush=True))
-    print(a3.text(res))
-    out = db_path().parent / "orion_a3.json"
+    mod, name = (t1, "t1") if a.t1 else (a3, "a3")
+    res = mod.run(conn, coins, min_qv=a.likidite * 1e6, progress=lambda m: print(m, flush=True))
+    print(mod.text(res))
+    out = db_path().parent / f"orion_{name}.json"
     out.write_text(json.dumps(res, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {out}")
     if a.kaydet:
         reg = Registry(REGISTRY)
-        for eid in a3.FAMILY:
+        for eid in mod.FAMILY:
             r = res[eid]
             if reg.get(eid)["status"] == "RESEARCHING":
-                reg.set_status(eid, "TESTING", "A3 motoru", actor="motor")
+                reg.set_status(eid, "TESTING", f"{name.upper()} motoru", actor="motor")
             reg.add_result(eid, r)
             st, why = r["decision"]
             if st != "TESTING":

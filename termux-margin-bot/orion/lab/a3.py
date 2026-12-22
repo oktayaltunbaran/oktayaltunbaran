@@ -32,13 +32,15 @@ from typing import Dict, List, Optional, Sequence
 from .. import TF_MS
 from ..features import behavior as B
 from . import baseline
+from . import labels as L
 from . import evaluate as E
 from . import stats as S
 from . import walkforward as W
 
 FAMILY = ("E001", "E002", "E004", "E006")
-ALPHA = {"E001": 0.05, "E002": 0.05, "E004": 0.05, "E006": 0.01}
-FEATURES = {"E001": ["taker_share"], "E002": ["rel_volume"], "E004": ["btc_st_dir"], "E006": ["bbw_pct"]}
+ALPHA = {"E001": 0.05, "E002": 0.05, "E004": 0.05, "E006": 0.01, "E010": 0.05, "E011": 0.05, "E012": 0.05}
+FEATURES = {"E001": ["taker_share"], "E002": ["rel_volume"], "E004": ["btc_st_dir"], "E006": ["bbw_pct"],
+            "E010": ["crowd_ls_pct"], "E011": ["top_ls_pct"], "E012": ["smart_vs_crowd"]}
 SQUEEZE_PCT = 10.0
 HORIZON = 12
 TERCILE = 1 / 3
@@ -131,13 +133,15 @@ def leak_errors(conn: sqlite3.Connection, n: int = 1500) -> List[str]:
         rows = rows[-n:]
         t0 = rows[0][0]
         errs += [f"{c}: {e}" for e in B.lookahead_check(rows, [r for r in btc if r[0] >= t0] or None,
-                                                         [x for x in f if x[0] >= t0], oi)]
+                                                         [x for x in f if x[0] >= t0], oi,
+                                                         mx=B.load_mx(conn, c, t0))]
     return errs
 
 
-def run_filters(recs: Sequence[dict], leak: List[str], no_funding: int, bad_excluded: int) -> Dict[str, Dict]:
+def run_filters(recs: Sequence[dict], leak: List[str], no_funding: int, bad_excluded: int,
+                specs: Optional[Dict[str, Dict]] = None) -> Dict[str, Dict]:
     out = {}
-    for eid, spec in rules(recs).items():
+    for eid, spec in (specs if specs is not None else rules(recs)).items():
         kw = dict(features=FEATURES[eid], bad_coins=[], leak_errors=leak, no_funding=no_funding,
                   bad_excluded=bad_excluded)
         res = E.evaluate_filter(recs, spec["keep"], scheme="fx", **kw)
@@ -309,14 +313,14 @@ def run(conn: sqlite3.Connection, coins: Sequence[str], min_qv: float = 20e6, pr
     for eid, r in results.items():
         r["decision"] = decide(eid, r)
         r["universe"] = f"{len(coins)} coin, likidite >= {min_qv / 1e6:g}M$"
-        r["label_version"] = "l2"
+        r["label_version"] = L.LABEL_VERSION
     return results
 
 
-def text(results: Dict[str, Dict]) -> str:
+def text(results: Dict[str, Dict], family: Sequence[str] = FAMILY, title: str = "A3 sonuclari") -> str:
     f = E._fmt
-    out = ["A3 sonuclari · birincil: sizin sema (FX) · karar dogrulamada · 2026 KILITLI", ""]
-    for eid in FAMILY:
+    out = [f"{title} · birincil: sizin sema (FX) · karar dogrulamada · 2026 KILITLI", ""]
+    for eid in family:
         r = results.get(eid)
         if not r:
             continue

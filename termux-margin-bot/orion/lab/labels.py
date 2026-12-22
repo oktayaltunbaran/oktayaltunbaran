@@ -39,7 +39,7 @@ from bot.strategy import Strategy
 from .. import TF_MS
 from ..features import behavior as B
 
-LABEL_VERSION = "l2"
+LABEL_VERSION = "l3"   # l3: olcu surumu f2 (trader konumlanmasi)
 WARMUP_BARS = 3000           # ~250 gun: EMA200 tohum etkisi e^-30 duzeyinde
 FUNDING_GAP_MS = 9 * 3_600_000   # en seyrek (8s) funding araligi + pay
 PENDING_DAYS = 90            # kismi hesapta geri bakilan bekleyen (acik / funding'i gelmemis) islem penceresi
@@ -63,6 +63,8 @@ COLS = ("symbol", "bar_ts", "side", "label_version", "feature_version", "entry_t
 
 def ensure(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    if "mx_n" not in {r[1] for r in conn.execute("PRAGMA table_info(label_runs)")}:
+        conn.execute("ALTER TABLE label_runs ADD COLUMN mx_n INTEGER")
     have = {r[1] for r in conn.execute("PRAGMA table_info(signals)")}
     for col in ("fx_funding", "st_funding"):  # l1 veritabanlari (telefon) icin
         if col not in have:
@@ -145,7 +147,7 @@ def funding_pnl(side: str, qty: float, entry_ts: int, exit_ts: Optional[int], fu
 
 
 def label_symbol(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, base: Optional[Settings] = None,
-                 btc: Optional[tuple] = None, from_bar: int = 0) -> List[Dict]:
+                 btc: Optional[tuple] = None, from_bar: int = 0, mx: Optional[Dict] = None) -> List[Dict]:
     """rows: orion kline satirlari (sirali). from_bar verilirse yalnizca bar_ts >= from_bar sinyalleri."""
     fx, st = schemes(base)
     strat = Strategy(fx)
@@ -153,7 +155,7 @@ def label_symbol(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, base
     if len(candles) < strat.min_bars + 2:
         return []
     ind = strat.compute(candles)
-    feats = B.compute(rows, btc_rows, funding, oi, btc=btc)
+    feats = B.compute(rows, btc_rows, funding, oi, btc=btc, mx=mx)
     fts = [f[0] for f in funding]
     open_at = {r[0]: r[1] for r in rows}
     out = []
@@ -213,26 +215,36 @@ def build(conn: sqlite3.Connection, symbols: Sequence[str], progress=lambda s: N
     btc_rows = B.load(conn, "BTC")[0]
     btc = B.btc_maps(btc_rows) if btc_rows else None
     done = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT symbol, label_version, last_bar FROM label_runs")}
+    mx_done = {r[0]: r[1] for r in conn.execute("SELECT symbol, mx_n FROM label_runs")}
+
+    def mx_count(sym: str, upto: int) -> int:
+        return conn.execute("SELECT COUNT(*) FROM metrics2h WHERE symbol=? AND bucket<=?", (sym, upto)).fetchone()[0]
     st = {"coins": 0, "partial": 0, "skipped": 0, "signals": 0}
     for k, sym in enumerate(symbols, 1):
         last = conn.execute("SELECT MAX(open_time) FROM klines WHERE symbol=?", (sym,)).fetchone()[0]
         if last is None:
             continue
         prev = done.get(sym)
-        if not full and prev == (LABEL_VERSION, last):
+        # etiketlenmis donemde metrics (trader verisi) sonradan indiyse eski sinyallerin olculeri eskidir -> bastan
+        mx_stale = bool(prev) and (mx_done.get(sym) or 0) != mx_count(sym, prev[1])
+        if not full and prev == (LABEL_VERSION, last) and not mx_stale:
             st["skipped"] += 1
             continue
         from_bar = 0
-        if not full and prev and prev[0] == LABEL_VERSION:
+        if not full and prev and prev[0] == LABEL_VERSION and not mx_stale:
             from_bar = _resume_point(conn, sym, prev[1])
-            rows, fund, oi = B.load(conn, sym, since_ms=from_bar - WARMUP_BARS * TF_MS)
+            since = from_bar - WARMUP_BARS * TF_MS
+            rows, fund, oi = B.load(conn, sym, since_ms=since)
+            mx = B.load_mx(conn, sym, since)
             st["partial"] += 1
         else:
             rows, fund, oi = B.load(conn, sym)
-        recs = label_symbol(rows, None, fund, oi, btc=btc, from_bar=from_bar)
+            mx = B.load_mx(conn, sym)
+        recs = label_symbol(rows, None, fund, oi, btc=btc, from_bar=from_bar, mx=mx)
         store(conn, sym, recs, from_bar)
         n = conn.execute("SELECT COUNT(*) FROM signals WHERE symbol=?", (sym,)).fetchone()[0]
-        conn.execute("INSERT OR REPLACE INTO label_runs VALUES (?,?,?,?)", (sym, LABEL_VERSION, last, n))
+        conn.execute("INSERT OR REPLACE INTO label_runs (symbol, label_version, last_bar, n, mx_n) VALUES (?,?,?,?,?)",
+                     (sym, LABEL_VERSION, last, n, mx_count(sym, last)))
         conn.commit()
         st["coins"] += 1
         st["signals"] += len(recs)

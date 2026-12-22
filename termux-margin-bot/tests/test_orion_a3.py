@@ -126,3 +126,31 @@ class TestEndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestT1(unittest.TestCase):
+    def rec(self, side, crowd, top, svc, start=None, sym="X"):
+        return {"symbol": sym, "bar_ts": start or W._ms(2022, 3), "side": side,
+                "features": {"crowd_ls_pct": crowd, "top_ls_pct": top, "smart_vs_crowd": svc}}
+
+    def test_rules_aligned_and_training_only(self):
+        from orion.lab import t1
+        tr = [self.rec("long", float(i), float(i), 0.1) for i in range(100)]
+        va = [self.rec("long", 99.0, 99.0, 0.1, start=W._ms(2025, 1)) for _ in range(50)]
+        spec = t1.rules(tr + va)
+        self.assertEqual(spec["E010"]["cut"], 80.0)
+        self.assertEqual(spec["E011"]["cut"], 50.0)
+        self.assertFalse(spec["E010"]["keep"](self.rec("long", 90.0, 0, 0)))     # kalabalik long'a yigilmis
+        self.assertTrue(spec["E010"]["keep"](self.rec("short", 90.0, 0, 0)))     # short icin hizali 10
+        self.assertFalse(spec["E011"]["keep"](self.rec("short", 0, 90.0, 0)))    # buyukler long: short'u desteklemez
+        self.assertFalse(spec["E012"]["keep"](self.rec("short", 0, 0, 0.3)))
+        self.assertTrue(spec["E012"]["keep"](self.rec("long", 0, 0, 0.3)))
+        self.assertIsNone(spec["E012"]["keep"](self.rec("long", 0, 0, None)))
+
+    def test_preregistered_in_repo(self):
+        from orion.__main__ import REGISTRY
+        from orion.lab.registry import Registry
+        exps = Registry(REGISTRY).experiments()
+        for eid in ("E010", "E011", "E012"):
+            self.assertIn(eid, exps)
+            self.assertIn("Holm", exps[eid]["success"])

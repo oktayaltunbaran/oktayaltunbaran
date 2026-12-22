@@ -1,6 +1,7 @@
 """ORION A1: sinyal hafizasi etiketleri, backtest ile tutarlilik, istatistik ve walk-forward kurallari."""
 
 import json
+import math
 import unittest
 
 from bot.backtest import run_backtest
@@ -181,6 +182,56 @@ class TestIncremental(unittest.TestCase):
         st = L.build(conn, ["ETH"])
         self.assertEqual(st["partial"], 0)         # surum degisti -> bastan
         self.assertGreater(st["signals"], 10)
+
+
+def mx_for(rows):
+    """Sentetik trader oranlari: her kova icin (top, crowd, taker)."""
+    return {r[0]: (1.0 + 0.5 * math.sin(i / 40), 1.2 + 0.3 * math.cos(i / 25), 0.9 + 0.2 * math.sin(i / 7))
+            for i, r in enumerate(rows)}
+
+
+class TestTraderFeatures(unittest.TestCase):
+    def test_values_and_no_lookahead(self):
+        from orion.features import behavior as B
+        rows = eth()[:1500]
+        mx = mx_for(rows)
+        f = B.compute(rows, mx=mx)
+        i = 1000
+        self.assertAlmostEqual(f[i]["top_ls"], mx[rows[i][0]][0])
+        self.assertAlmostEqual(f[i]["smart_vs_crowd"], math.log(mx[rows[i][0]][0] / mx[rows[i][0]][1]))
+        self.assertIsNotNone(f[i]["top_ls_pct"])
+        self.assertIsNone(f[100]["top_ls_pct"])                 # yuzdelik icin yeterli gecmis yok
+        self.assertEqual(B.lookahead_check(rows, mx=mx), [])
+        self.assertIsNone(B.compute(rows)[i]["top_ls"])         # metrics yoksa bos, uydurma yok
+
+    def test_leaky_trader_feature_is_caught(self):
+        """Bir sonraki kovanin trader verisini kullanan (sizdiran) hesap lookahead_check'e takilmali."""
+        from unittest import mock
+        from orion.features import behavior as B
+        rows = eth()[:1200]
+        real = B.compute
+
+        def leaky(r, b=None, f=(), o=None, btc=None, mx=None):
+            nxt = None if mx is None else {k - TF_MS: v for k, v in mx.items()}
+            return real(r, b, f, o, btc=btc, mx=nxt)
+
+        with mock.patch.object(B, "compute", leaky):
+            errs = B.lookahead_check(rows, mx=mx_for(rows))
+        self.assertTrue(any(e.startswith(("top_ls", "crowd_ls", "smart_vs_crowd", "taker_ls")) for e in errs), errs[:3])
+
+    def test_metrics_arriving_later_relabels_old_signals(self):
+        from orion.data import archive
+        conn = archive.connect(":memory:")
+        rows = eth()
+        archive.store(conn, "klines", "ETH", rows)
+        L.build(conn, ["ETH"])
+        self.assertIsNone(json.loads(conn.execute("SELECT features FROM signals LIMIT 1 OFFSET 20").fetchone()[0])["top_ls"])
+        conn.executemany("INSERT INTO metrics2h VALUES (?,?,?,?,?,?,?,?)",
+                         [("ETH", t, 1.0, 1.0, v[0], v[1], v[2], 1) for t, v in mx_for(rows).items()])
+        st = L.build(conn, ["ETH"])
+        self.assertEqual((st["coins"], st["partial"]), (1, 0))   # bastan
+        self.assertIsNotNone(json.loads(conn.execute("SELECT features FROM signals LIMIT 1 OFFSET 20").fetchone()[0])["top_ls"])
+        self.assertEqual(L.build(conn, ["ETH"])["skipped"], 1)
 
 
 class TestBaselineFunding(unittest.TestCase):

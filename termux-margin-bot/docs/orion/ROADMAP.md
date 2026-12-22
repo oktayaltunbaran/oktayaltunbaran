@@ -306,3 +306,24 @@ Kurallar `orion/lab/a3.py`'de sabit. Bu bölüm sonuçlar görülmeden commit ed
   - Kurallar bu gözlemlerden sonra değiştirilmedi. Tek değişiklik yukarıdaki veri kontrolü düzeltmesi.
 - **Yürütme:** Sunucuda; kayda `python -m orion a3 --kaydet` ile yazılır.
   Telefonda aynı komut `--kaydet` olmadan sonuçları yeniden üretir.
+
+## 13. T1 ön kaydı (22.12.2026, trader verisi indirilmeden ÖNCE)
+
+- **Kayıt:** E010–E012 kayda girdi; kurallar `orion/lab/t1.py`'de.
+- **Veri:** 25 çekirdek coin, Binance metrics 2021+.
+- **Ölçü sürümü f2, etiket l3:** trader ölçüleri eklendi, işlem sonuçları değişmedi.
+  - Sızıntı testi var: bir sonraki kovanın verisini kullanan hesap yakalanır.
+  - Metrics sonradan inerse coin baştan etiketlenir.
+- **Hizalı yüzdelik:**
+  - Long için yüzdelik, short için 100 − yüzdelik.
+  - Coinin önceki 540 mumuna göre hesaplanır.
+- **Filtreler:**
+  - E010: hizalı crowd_ls_pct ≥ eğitim %80 → ele.
+  - E011: hizalı top_ls_pct < eğitim medyanı → ele.
+  - E012: hizalı smart_vs_crowd < 0 → ele.
+- **Değerlendirme:**
+  - Birincil şema FX.
+  - Holm ailesi: E010–E012 (A3'ten ayrı).
+  - Kapı: A2.
+- **Taslaktan sapma:** TRADER_PROMPT.md taslağı E011 için ham oranı yazıyordu. Coinler arası
+  karşılaştırılabilirlik için yüzdelik kullanıldı. Bu karar veri görülmeden alındı.

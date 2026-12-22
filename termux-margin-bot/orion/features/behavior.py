@@ -18,6 +18,13 @@ Olcu (birim) — ilgili deney:
   funding            mum kapanisinda bilinen SON funding orani (%)           E003
   funding_pct        bu funding'in onceki 90 gundeki yuzdeligi               E003
   oi_chg_24h         OI'nin 24 saatlik % degisimi (metrics varsa)            E003
+  -- f2: trader konumlanmasi (Binance metrics; mum kovasinin SON 5 dk olcumu, kapanista bilinir) --
+  top_ls             en buyuk hesaplarin long/short POZISYON orani            E011
+  top_ls_pct         top_ls'nin onceki 540 mumdaki yuzdeligi                 E011
+  crowd_ls           tum hesaplarin long/short HESAP orani (kalabalik)        E010
+  crowd_ls_pct       crowd_ls'nin onceki 540 mumdaki yuzdeligi               E010
+  smart_vs_crowd     ln(top_ls) - ln(crowd_ls): buyukler kalabaliktan ne kadar daha long  E012
+  taker_ls           kovadaki taker alim/satim hacim oraninin ortalamasi
 
 Gecersiz veri (or. taker > hacim, sifir hacim) olcuyu None yapar; doldurulmaz.
 """
@@ -33,9 +40,10 @@ from bot import indicators as ind
 
 from .. import TF_MS
 
-FEATURE_VERSION = "f1"
+FEATURE_VERSION = "f2"
 NAMES = ("taker_share", "rel_volume", "quote_vol_30d", "st_dir", "ema200_slope", "btc_st_dir",
-         "btc_ema200_slope", "efficiency", "adx", "rv_pct", "bbw_pct", "funding", "funding_pct", "oi_chg_24h")
+         "btc_ema200_slope", "efficiency", "adx", "rv_pct", "bbw_pct", "funding", "funding_pct", "oi_chg_24h",
+         "top_ls", "top_ls_pct", "crowd_ls", "crowd_ls_pct", "smart_vs_crowd", "taker_ls")
 REL_VOL_N = 50
 PCT_WINDOW = 540            # 45 gun
 FUNDING_WINDOW_MS = 90 * 86_400_000
@@ -85,9 +93,11 @@ def btc_maps(btc_rows: Sequence[tuple]) -> Tuple[Dict[int, Optional[int]], Dict[
 
 def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
             funding: Sequence[Tuple[int, float]] = (), oi: Optional[Dict[int, float]] = None,
-            btc: Optional[Tuple[Dict, Dict]] = None) -> List[Dict]:
+            btc: Optional[Tuple[Dict, Dict]] = None,
+            mx: Optional[Dict[int, tuple]] = None) -> List[Dict]:
     """rows: zamana gore sirali kline satirlari. Donus: her mum icin {'t': open_time, <olcu>: deger}.
-    btc: onceden hesaplanmis `btc_maps` (verilirse btc_rows yok sayilir)."""
+    btc: onceden hesaplanmis `btc_maps` (verilirse btc_rows yok sayilir).
+    mx: metrics kovalari {acilis: (top_ls, crowd_ls, taker_ls)} (`load_mx`)."""
     n = len(rows)
     t = [r[0] for r in rows]
     h, lo, c = [r[2] for r in rows], [r[3] for r in rows], [r[4] for r in rows]
@@ -114,6 +124,15 @@ def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
     mid, up, dn = ind.bollinger(c, 20, 2.0)
     bbw = [(up[i] - dn[i]) / mid[i] if mid[i] else None for i in range(n)]  # type: ignore[operator]
     rv_pct, bbw_pct = _pct_rank_prior(rv, PCT_WINDOW), _pct_rank_prior(bbw, PCT_WINDOW)
+    mx = mx or {}
+
+    def _pos(x):
+        return x if x is not None and x > 0 else None
+
+    top = [_pos((mx.get(ti) or (None,))[0]) for ti in t]
+    crowd = [_pos((mx.get(ti) or (None, None))[1]) for ti in t]
+    taker = [_pos((mx.get(ti) or (None, None, None))[2]) for ti in t]
+    top_pct, crowd_pct = _pct_rank_prior(top, PCT_WINDOW), _pct_rank_prior(crowd, PCT_WINDOW)
 
     # funding: mum kapanisina (open + TF) kadar yayinlanmis son oran ve onceki 90 gundeki yuzdeligi
     fts = [f[0] for f in funding]
@@ -157,14 +176,18 @@ def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
         o_now = (oi or {}).get(t[i])
         o_old = (oi or {}).get(t[i] - 12 * TF_MS)
         d["oi_chg_24h"] = (o_now / o_old - 1) * 100 if o_now and o_old else None
+        d["top_ls"], d["crowd_ls"], d["taker_ls"] = top[i], crowd[i], taker[i]
+        d["top_ls_pct"], d["crowd_ls_pct"] = top_pct[i], crowd_pct[i]
+        d["smart_vs_crowd"] = math.log(top[i] / crowd[i]) if top[i] and crowd[i] else None
         out.append(d)
     return out
 
 
-def lookahead_check(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, cut_points=(0.3, 0.6, 0.9)) -> List[str]:
+def lookahead_check(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, cut_points=(0.3, 0.6, 0.9),
+                    mx: Optional[Dict[int, tuple]] = None) -> List[str]:
     """Her kesim noktasi i icin: i'den SONRAKI mumlari, BTC'yi, funding'i ve OI'yi bozup yeniden hesapla.
     i ve oncesindeki herhangi bir olcu degisirse bakis-ileri vardir. Bos liste = temiz."""
-    base = compute(rows, btc_rows, funding, oi)
+    base = compute(rows, btc_rows, funding, oi, mx=mx)
     errs = []
     for frac in cut_points:
         i = int(len(rows) * frac)
@@ -177,7 +200,9 @@ def lookahead_check(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, c
                                                                               *r[5:]) for r in btc_rows]
         bfund = [(ts, r if ts < cut else r * -50) for ts, r in funding]
         boi = None if oi is None else {k: (val if k + TF_MS <= cut else val * 7) for k, val in oi.items()}
-        got = compute(bad, bbtc, bfund, boi)
+        bmx = None if mx is None else {k: (v if k + TF_MS <= cut else tuple(x * 3 if x else x for x in v))
+                                       for k, v in mx.items()}
+        got = compute(bad, bbtc, bfund, boi, mx=bmx)
         for j in range(i + 1):
             for name in NAMES:
                 a, b = base[j][name], got[j][name]
@@ -200,6 +225,13 @@ def load(conn, symbol: str, tf: str = "2h", since_ms: int = 0):
     oi = {b: o for b, o in conn.execute("SELECT bucket, oi FROM metrics2h WHERE symbol=? AND oi IS NOT NULL "
                                         "AND bucket>=?", (symbol, f_from))}
     return rows, funding, (oi or None)
+
+
+def load_mx(conn, symbol: str, since_ms: int = 0) -> Optional[Dict[int, tuple]]:
+    """metrics2h kovalari -> {acilis: (top_ls, crowd_ls, taker_ls)}; metrics indirilmediyse None."""
+    mx = {b: (a, c, k) for b, a, c, k in conn.execute(
+        "SELECT bucket, top_ls, ls, taker_ls_mean FROM metrics2h WHERE symbol=? AND bucket>=?", (symbol, since_ms))}
+    return mx or None
 
 
 def summary(values: Sequence[Optional[float]]) -> Dict:
