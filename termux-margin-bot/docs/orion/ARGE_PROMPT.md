@@ -59,4 +59,4 @@ kullanıcınındır. Emin değilsen önce sor.
 | R2 yol etiketleri (l4) | ✅ kapı geçti (ROADMAP §19): 41.619 sinyalde yoldan çıkış = l3, uyuşmayan 0 |
 | R3 çıkış aileleri (E017–E021) | ✅ yapıldı (ROADMAP §20–21): hepsi FAILED, mevcut Supertrend çıkışı geçilemedi; PBO 0,115 |
 | R4 meta-etiketleme (E022–E023) | ✅ yapıldı (ROADMAP §22–23): ikisi de FAILED, öngörü gücü yok (AUC ≈ 0,52–0,56, PBO > 0,2); kullanıcı şeması için 2026 açılmadı |
-| R5 | başlamadı (ayrı onay) |
+| R5 gölge (E024) | ▶️ başladı (ROADMAP §24): `st_real` defteri telefonda veri topluyor; karar ≥ 30 işlem + ≥ 28 gün, tek bakış |

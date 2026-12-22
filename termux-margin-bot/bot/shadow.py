@@ -13,6 +13,13 @@ Kurallar (sonucu sisirmemek icin, backtest ile ayni):
 * Komisyon her iki bacakta FEE_RATE. Funding dahil degil (gercek paper'da da yok).
 * En fazla MAX_OPEN_POSITIONS acik golge islem, coin basina bir tane.
 * Golge islemler gercek bakiyeyi, risk kilitlerini ve emirleri ASLA etkilemez.
+
+Iki bagimsiz defter (`book` sutunu; slotlari, bakiyeleri ve baslangiclari ayri):
+* `st`      : tum sinyallerde Supertrend cikisi (ilk deney).
+* `st_real` : botun GERCEK Supertrend modu (ORION R5 / E024). Strateji risk modunda stop yuzdesi
+              MAX_SL_PCT'yi asan sinyali hic uretmez; bu defter de o sinyalleri yok sayar.
+              Durdurma kurali onceden yazili (docs/orion/ROADMAP.md §24): ilk kez >= 30 kapanan islem
+              ve >= 28 gun saglandiginda fark (golge - gercek paper, net $) <= 0 ise aday duser.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ log = logging.getLogger("bot.shadow")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shadow_trades (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    book        TEXT NOT NULL DEFAULT 'st',
     symbol      TEXT NOT NULL,
     side        TEXT NOT NULL,
     bar_ts      INTEGER NOT NULL,   -- sinyal mumunun acilisi (ms)
@@ -52,10 +60,23 @@ START_KEY = "shadow_start_ms"
 MIN_SAMPLE = 30
 NAME_REAL = "Sizin sema (gercek paper)"
 NAME_SHADOW = "Supertrend (golge)"
+NAME_REAL_ST = "Botun gercek Supertrend modu (golge, stop <= max)"
+BOOK_ST, BOOK_REAL = "st", "st_real"
+R5_MIN_N, R5_MIN_DAYS, R5_MAX_DAYS = 30, 28, 180
+DAY_MS = 86_400_000
+
+
+def start_key(book: str) -> str:
+    return START_KEY if book == BOOK_ST else f"{START_KEY}:{book}"
 
 
 def ensure(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA)
+    conn.executescript(SCHEMA.split("CREATE INDEX")[0])
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(shadow_trades)")]
+    if "book" not in cols:  # eski tablo: mevcut satirlar ilk deneyin (st) defteri
+        conn.execute("ALTER TABLE shadow_trades ADD COLUMN book TEXT NOT NULL DEFAULT 'st'")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_shadow_status ON shadow_trades(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_shadow_book ON shadow_trades(book, status)")
     conn.commit()
 
 
@@ -76,7 +97,10 @@ def shadow_cfg(cfg):
 class ShadowBook:
     def __init__(self, cfg, storage, strategy, price: Callable[[str], float],
                  market_info: Callable[[str], Any], candles_1m: Callable[[str, int], List[list]],
-                 now: Callable[[], float] = time.time):
+                 now: Callable[[], float] = time.time, book: str = BOOK_ST):
+        if book not in (BOOK_ST, BOOK_REAL):
+            raise ValueError(f"bilinmeyen golge defteri: {book}")
+        self.book = book
         self.cfg = cfg
         self.scfg = shadow_cfg(cfg)
         self.storage = storage
@@ -88,15 +112,17 @@ class ShadowBook:
         self.now = now
         self.last_check = 0.0
         ensure(self.conn)
-        if storage.get(START_KEY) is None:
-            storage.set(START_KEY, int(now() * 1000))
+        if storage.get(start_key(book)) is None:
+            storage.set(start_key(book), int(now() * 1000))
 
     # ------------------------------------------------------------ yardimcilar
     def _open(self) -> List[sqlite3.Row]:
-        return self.conn.execute("SELECT * FROM shadow_trades WHERE status='open' ORDER BY id").fetchall()
+        return self.conn.execute("SELECT * FROM shadow_trades WHERE status='open' AND book=? ORDER BY id",
+                                 (self.book,)).fetchall()
 
     def _equity(self) -> float:
-        row = self.conn.execute("SELECT COALESCE(SUM(pnl),0) FROM shadow_trades WHERE status='closed'").fetchone()
+        row = self.conn.execute("SELECT COALESCE(SUM(pnl),0) FROM shadow_trades WHERE status='closed' AND book=?",
+                                (self.book,)).fetchone()
         return float(self.cfg.paper_start_equity) + float(row[0])
 
     def _close(self, row: sqlite3.Row, exit_px: float, reason: str, ts_ms: int) -> None:
@@ -104,18 +130,24 @@ class ShadowBook:
         self.conn.execute("UPDATE shadow_trades SET status='closed', exit=?, exit_ts=?, reason=?, pnl=? WHERE id=?",
                           (exit_px, ts_ms, reason, pnl, row["id"]))
         self.conn.commit()
-        log.info("golge %s %s kapandi (%s): %+.2f", row["symbol"], row["side"], reason, pnl)
+        log.info("golge[%s] %s %s kapandi (%s): %+.2f", self.book, row["symbol"], row["side"], reason, pnl)
 
     # ------------------------------------------------------------ giris
     def on_signal(self, an) -> Optional[int]:
         s = an.signal
         if s is None:
             return None
+        if self.book == BOOK_REAL:
+            pct = getattr(s, "sl_pct", None)
+            if pct is None:
+                pct = s.sl_dist / an.close * 100
+            if pct > self.scfg.max_sl_pct:  # gercek ST modunda strateji bu sinyali uretmez
+                return None
         rows = self._open()
         if any(r["symbol"] == s.symbol for r in rows) or len(rows) >= self.cfg.max_open_positions:
             return None
-        just = self.conn.execute("SELECT 1 FROM shadow_trades WHERE symbol=? AND status='closed' AND exit_ts>=?",
-                                 (s.symbol, an.bar_ts)).fetchone()
+        just = self.conn.execute("SELECT 1 FROM shadow_trades WHERE symbol=? AND status='closed' AND exit_ts>=? "
+                                 "AND book=?", (s.symbol, an.bar_ts, self.book)).fetchone()
         if just:  # backtest gibi: ayni mumda cikilan coinde ters yone aninda donme yok
             return None
         try:
@@ -129,13 +161,13 @@ class ShadowBook:
             plan = size_position(self.scfg, s.side, entry, sl, 0.0, mi.contract_size, mi.amount_to_precision,
                                  mi.min_amount, mi.min_cost, free)
         except RiskReject as e:
-            log.info("golge %s atlandi: %s", s.symbol, e)
+            log.info("golge[%s] %s atlandi: %s", self.book, s.symbol, e)
             return None
         ts = int(self.now() * 1000)
         cur = self.conn.execute(
-            "INSERT INTO shadow_trades(symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status,checked_ms)"
-            " VALUES(?,?,?,?,?,?,?,?,'open',?)",
-            (s.symbol, s.side, an.bar_ts, ts, entry, plan.base_qty, sl, sl, ts))
+            "INSERT INTO shadow_trades(book,symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status,checked_ms)"
+            " VALUES(?,?,?,?,?,?,?,?,?,'open',?)",
+            (self.book, s.symbol, s.side, an.bar_ts, ts, entry, plan.base_qty, sl, sl, ts))
         self.conn.commit()
         return int(cur.lastrowid)
 
@@ -206,25 +238,63 @@ def _stats(pnls: List[float], n_open: int) -> Dict[str, Any]:
             "max_dd": round(mdd, 2), "max_loss_streak": best, "enough": n >= MIN_SAMPLE}
 
 
-def report(conn: sqlite3.Connection, mode: str = "paper") -> Dict[str, Any]:
-    """Iki semanin deney baslangicindan beri sonuclari. Tablo yoksa bos rapor."""
+def r5_decision(n: int, days: float, diff: Optional[float]) -> Optional[str]:
+    """On kayitli durdurma (E024): None = henuz karar yok; dustu / aday_insana / yetersiz."""
+    if n >= R5_MIN_N and days >= R5_MIN_DAYS:
+        return "dustu" if diff is None or diff <= 0 else "aday_insana"
+    if days >= R5_MAX_DAYS:
+        return "yetersiz"
+    return None
+
+
+def _kv_int(conn, key) -> Optional[int]:
+    row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+    return int(row[0]) if row and row[0] is not None else None
+
+
+def _real(conn, mode, start):
+    closed = conn.execute("SELECT pnl_usdt FROM trades WHERE status='closed' AND mode=? AND opened_at>=? "
+                          "ORDER BY closed_at", (mode, start)).fetchall()
+    n_open = conn.execute("SELECT COUNT(*) FROM trades WHERE status='open' AND mode=? AND opened_at>=?",
+                          (mode, start)).fetchone()[0]
+    return _stats([float(r[0] or 0) for r in closed], int(n_open))
+
+
+def _book(conn, book):
+    closed = conn.execute("SELECT pnl FROM shadow_trades WHERE status='closed' AND book=? ORDER BY exit_ts, id",
+                          (book,)).fetchall()
+    n_open = conn.execute("SELECT COUNT(*) FROM shadow_trades WHERE status='open' AND book=?", (book,)).fetchone()[0]
+    return _stats([float(r[0] or 0) for r in closed], int(n_open))
+
+
+def report(conn: sqlite3.Connection, mode: str = "paper", now_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Defterlerin baslangicindan beri sonuclari + R5 (E024) durumu. Tablo yoksa bos rapor."""
     try:
-        row = conn.execute("SELECT value FROM kv WHERE key=?", (START_KEY,)).fetchone()
-        start = int(row[0]) if row else None
+        start = _kv_int(conn, START_KEY)
         if start is None:
             return {"active": False, "since": None, "rows": []}
-        real = conn.execute("SELECT pnl_usdt FROM trades WHERE status='closed' AND mode=? AND opened_at>=? "
-                            "ORDER BY closed_at", (mode, start)).fetchall()
-        real_open = conn.execute("SELECT COUNT(*) FROM trades WHERE status='open' AND mode=? AND opened_at>=?",
-                                 (mode, start)).fetchone()[0]
-        sh = conn.execute("SELECT pnl FROM shadow_trades WHERE status='closed' ORDER BY exit_ts, id").fetchall()
-        sh_open = conn.execute("SELECT COUNT(*) FROM shadow_trades WHERE status='open'").fetchone()[0]
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(shadow_trades)")]
+        if "book" not in cols:  # bot henuz yeni surumle baslamadi: eski tek defter
+            sh = conn.execute("SELECT pnl FROM shadow_trades WHERE status='closed' ORDER BY exit_ts, id").fetchall()
+            sh_open = conn.execute("SELECT COUNT(*) FROM shadow_trades WHERE status='open'").fetchone()[0]
+            return {"active": True, "since": start, "rows": [
+                {"name": NAME_REAL, **_real(conn, mode, start)},
+                {"name": NAME_SHADOW, **_stats([float(r[0] or 0) for r in sh], int(sh_open))}], "r5": None}
+        rows = [{"name": NAME_REAL, **_real(conn, mode, start)}, {"name": NAME_SHADOW, **_book(conn, BOOK_ST)}]
+        r5 = None
+        s5 = _kv_int(conn, start_key(BOOK_REAL))
+        if s5 is not None:
+            real5, sh5 = _real(conn, mode, s5), _book(conn, BOOK_REAL)
+            rows.append({"name": NAME_REAL_ST, **sh5})
+            now = int(time.time() * 1000) if now_ms is None else now_ms
+            days = (now - s5) / DAY_MS
+            diff = round(sh5["net"] - real5["net"], 2)
+            r5 = {"since": s5, "days": round(days, 1), "real": real5, "shadow": sh5, "diff": diff,
+                  "min_n": R5_MIN_N, "min_days": R5_MIN_DAYS, "max_days": R5_MAX_DAYS,
+                  "decision": r5_decision(sh5["n"], days, diff)}
     except sqlite3.OperationalError:
         return {"active": False, "since": None, "rows": []}
-    return {"active": True, "since": start, "rows": [
-        {"name": NAME_REAL, **_stats([float(r[0] or 0) for r in real], int(real_open))},
-        {"name": NAME_SHADOW, **_stats([float(r[0] or 0) for r in sh], int(sh_open))},
-    ]}
+    return {"active": True, "since": start, "rows": rows, "r5": r5}
 
 
 def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None, live: bool = False) -> str:
@@ -246,6 +316,13 @@ def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None, live: bool = 
         lines.append(f"{esc(r['name'])}: n={r['n']} · kazanma %{r['win_pct']:.0f} · net {r['net']:+.2f}$ · "
                      f"KF {pf} · en buyuk dusus {r['max_dd']:.2f}$ · en uzun kayip serisi {r['max_loss_streak']}"
                      f" · acik {r['open']}{warn}")
+    r5 = rep.get("r5")
+    if r5:
+        verdict = {None: "karar icin bekleniyor", "dustu": "ADAY DUSTU (fark <= 0)",
+                   "aday_insana": "fark > 0: karar sizin (ayar degismez)", "yetersiz": "180 gunde yeterli islem yok"}
+        lines.append(f"R5 (E024) gercek ST modu - sizin sema: fark {r5['diff']:+.2f}$ · golge kapanan "
+                     f"{r5['shadow']['n']}/{r5['min_n']} · {r5['days']:.0f}/{r5['min_days']} gun · "
+                     f"{verdict.get(r5['decision'], r5['decision'])}")
     lines.append(f"<i>Golge islemler bakiyeyi etkilemez. {MIN_SAMPLE} islemden azi istatistik degildir; "
                  "gecmis sonuc gelecegi garanti etmez.</i>")
     return "\n".join(lines)

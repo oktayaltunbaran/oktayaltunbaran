@@ -1,7 +1,7 @@
 /* Servis calisani: uygulama kabugunu (HTML/CSS/JS/simge) onbellege alir; bot kapaliyken
    bile uygulama acilir ve "baglanti yok" der. /api/ istekleri ASLA onbellekten verilmez:
    eski piyasa verisi canli veri gibi gosterilmez. Kabuk icin once ag, sonra onbellek. */
-const VERSION = "shell-v7";
+const VERSION = "shell-v8";
 const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icons/icon-192.png",
   "/vendor/lightweight-charts.standalone.production.js"];
 

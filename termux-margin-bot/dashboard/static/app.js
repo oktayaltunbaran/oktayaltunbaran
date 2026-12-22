@@ -725,7 +725,9 @@ async function loadScorecard() {
   } catch (e) { clear($("scorecard")).append(empty("Hata: " + e.message)); }
 }
 
-const EX_NAMES = { "Sizin sema (gercek paper)": "Sizin şemanız (gerçek simülasyon)", "Supertrend (golge)": "Supertrend (gölge)" };
+const EX_NAMES = { "Sizin sema (gercek paper)": "Sizin şemanız (gerçek simülasyon)", "Supertrend (golge)": "Supertrend (gölge)",
+  "Botun gercek Supertrend modu (golge, stop <= max)": "Botun gerçek Supertrend modu (gölge, stop ≤ %6)" };
+const R5_VERDICT = { dustu: "aday düştü (fark ≤ 0)", aday_insana: "fark > 0: karar sizin (ayar değişmez)", yetersiz: "180 günde yeterli işlem yok" };
 async function loadExperiment() {
   const box = clear($("experiment"));
   try {
@@ -746,6 +748,12 @@ async function loadExperiment() {
           el("div", { class: "sub wrap" }, sub)),
         el("div", { class: "num small " + cls(x.net) }, x.n ? fmtUsd(x.net) : "—")));
     });
+    if (d.r5) {
+      const v = d.r5.decision ? R5_VERDICT[d.r5.decision] || d.r5.decision : "karar için bekleniyor";
+      box.append(el("div", { class: "sub wrap" }, "R5 testi (gerçek ST modu − sizin şema, " + fmtTime(d.r5.since) + "'den beri): fark " +
+        fmtUsd(d.r5.diff) + " · gölge kapanan " + d.r5.shadow.n + "/" + d.r5.min_n + " · " + Math.floor(d.r5.days) + "/" +
+        d.r5.min_days + " gün · " + v));
+    }
   } catch (e) { box.append(empty("Hata: " + e.message)); }
 }
 

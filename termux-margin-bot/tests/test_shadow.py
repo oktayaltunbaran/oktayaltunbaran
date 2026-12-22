@@ -21,9 +21,9 @@ def user_cfg(**kw):
     return c
 
 
-def sig(sym="AAA/USDT", side="long", sl_dist=2.0, bar=10 * H2):
+def sig(sym="AAA/USDT", side="long", sl_dist=2.0, bar=10 * H2, sl_pct=None):
     return NS(symbol=sym, bar_ts=bar, close=100.0, st_dir=1 if side == "long" else -1, st_line=97.0, atr=1.0,
-              signal=NS(symbol=sym, side=side, sl_dist=sl_dist))
+              signal=NS(symbol=sym, side=side, sl_dist=sl_dist, sl_pct=sl_dist if sl_pct is None else sl_pct))
 
 
 def bar(sym="AAA/USDT", d=1, close=101.0, st_line=98.0, bar_ts=11 * H2):
@@ -31,16 +31,16 @@ def bar(sym="AAA/USDT", d=1, close=101.0, st_line=98.0, bar_ts=11 * H2):
 
 
 class Book:
-    def __init__(self, **kw):
+    def __init__(self, book="st", storage=None, **kw):
         self.cfg = user_cfg(**kw)
-        self.st = Storage(self.cfg.data_dir / "bot.sqlite3")
+        self.st = storage or Storage(self.cfg.data_dir / "bot.sqlite3")
         self.px = {"AAA/USDT": 100.0}
         self.candles = []
         self.t = 1_000_000.0
         mi = NS(contract_size=1.0, amount_to_precision=lambda x: round(x, 6), min_amount=None, min_cost=5.0)
         self.b = shadow.ShadowBook(self.cfg, self.st, Strategy(self.cfg), price=lambda s: self.px.get(s, 100.0),
                                    market_info=lambda s: mi, candles_1m=lambda s, since: self.candles,
-                                   now=lambda: self.t)
+                                   now=lambda: self.t, book=book)
 
     def rows(self, status=None):
         q = "SELECT * FROM shadow_trades" + (" WHERE status=?" if status else "") + " ORDER BY id"
@@ -124,6 +124,90 @@ class TestShadowBook(unittest.TestCase):
         self.assertEqual(k.rows(), [])
 
 
+class TestRealStMode(unittest.TestCase):
+    """R5 (E024): botun gercek Supertrend modu ayri golge defter; stop > MAX_SL_PCT sinyal yok sayilir."""
+
+    def test_wide_stop_skipped_only_in_real_book(self):
+        k = Book(book=shadow.BOOK_REAL)
+        k.b.on_signal(sig(sl_dist=7.0, sl_pct=7.0))            # %7 > %6: gercek ST modunda sinyal olusmaz
+        self.assertEqual(k.rows(), [])
+        k.b.on_signal(sig(sym="BBB/USDT", sl_dist=5.0, sl_pct=5.0))
+        self.assertEqual([(r["symbol"], r["book"]) for r in k.rows()], [("BBB/USDT", shadow.BOOK_REAL)])
+        a = Book()
+        a.b.on_signal(sig(sl_dist=7.0, sl_pct=7.0))            # eski defter tum sinyalleri izler
+        self.assertEqual([r["book"] for r in a.rows()], ["st"])
+
+    def test_books_are_independent(self):
+        a = Book(max_open_positions=1)
+        r = shadow.ShadowBook(a.cfg, a.st, Strategy(a.cfg), price=lambda s: 100.0, market_info=a.b.market_info,
+                              candles_1m=lambda s, since: [], now=lambda: a.t, book=shadow.BOOK_REAL)
+        a.b.on_signal(sig(sym="WIDE/USDT", sl_dist=7.0, sl_pct=7.0))   # st defterinin tek slotu dolar
+        r.on_signal(sig(sym="WIDE/USDT", sl_dist=7.0, sl_pct=7.0))
+        a.b.on_signal(sig(sym="OK/USDT", sl_dist=2.0))
+        r.on_signal(sig(sym="OK/USDT", sl_dist=2.0))
+        got = sorted((x["book"], x["symbol"]) for x in a.rows("open"))
+        self.assertEqual(got, [("st", "WIDE/USDT"), (shadow.BOOK_REAL, "OK/USDT")])
+        # stop ve 2s yonetimi yalnizca kendi defterinin islemini kapatir
+        a.candles = [[a.t * 1000, 100, 100, 97.0, 98, 1]]
+        a.b.last_check = r.last_check = 0
+        r.candles_1m = lambda s, since: a.candles
+        r.check_stops()
+        self.assertEqual(sorted((x["book"], x["status"]) for x in a.rows()),
+                         [("st", "open"), (shadow.BOOK_REAL, "closed")])
+        self.assertNotEqual(a.st.get(shadow.START_KEY), None)
+        self.assertNotEqual(a.st.get(shadow.start_key(shadow.BOOK_REAL)), None)
+
+    def test_old_table_migrated(self):
+        import sqlite3
+        cfg = user_cfg()
+        conn = sqlite3.connect(cfg.data_dir / "bot.sqlite3")
+        conn.executescript(shadow.SCHEMA.replace("    book        TEXT NOT NULL DEFAULT 'st',\n", "").split("CREATE INDEX")[0])
+        conn.execute("INSERT INTO shadow_trades(symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status) "
+                     "VALUES('X/USDT','long',0,1,1,1,1,1,'open')")
+        conn.commit()
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(shadow_trades)")]
+        self.assertNotIn("book", cols)
+        shadow.ensure(conn)
+        self.assertEqual(conn.execute("SELECT book FROM shadow_trades").fetchall(), [("st",)])
+        shadow.ensure(conn)                                     # ikinci kez sorunsuz
+
+    def test_r5_report_and_decision(self):
+        k = Book()
+        self.assertIsNone(shadow.report(k.st.conn)["r5"])      # gercek ST defteri baslamadan R5 yok
+        Book(book=shadow.BOOK_REAL, storage=k.st)
+        start = k.st.get(shadow.start_key(shadow.BOOK_REAL))
+        conn = k.st.conn
+        for pnl in (-21.0, 60.0):
+            conn.execute("INSERT INTO trades(mode,exchange,symbol,side,qty,contract_size,entry_price,initial_sl,sl,tp,"
+                         "risk_usdt,notional_usdt,opened_at,opened_bar_ts,status,closed_at,pnl_usdt) "
+                         "VALUES('paper','binance','X/USDT','long',1,1,1,1,1,1,1,1,?,0,'closed',?,?)",
+                         (start + 1, start + 5, pnl))
+        for p in [10.0] * 30:
+            conn.execute("INSERT INTO shadow_trades(book,symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status,"
+                         "exit_ts,pnl) VALUES(?,'X/USDT','long',0,?,1,1,1,1,'closed',?,?)",
+                         (shadow.BOOK_REAL, start + 1, start + 9, p))
+        conn.execute("INSERT INTO shadow_trades(book,symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status,exit_ts,"
+                     "pnl) VALUES('st','X/USDT','long',0,1,1,1,1,1,'closed',1,-500)")
+        conn.commit()
+        day = 86_400_000
+        rep = shadow.report(conn, now_ms=start + 10 * day)
+        names = [r["name"] for r in rep["rows"]]
+        self.assertEqual(names, [shadow.NAME_REAL, shadow.NAME_SHADOW, shadow.NAME_REAL_ST])
+        r5 = rep["r5"]
+        self.assertEqual((r5["real"]["n"], r5["real"]["net"], r5["shadow"]["n"], r5["shadow"]["net"]), (2, 39.0, 30, 300.0))
+        self.assertEqual(r5["diff"], 261.0)
+        self.assertEqual(r5["decision"], None)                  # 28 gun dolmadi: karar yok
+        self.assertEqual(shadow.r5_decision(30, 28, 261.0), "aday_insana")
+        self.assertEqual(shadow.r5_decision(30, 28, 0.0), "dustu")
+        self.assertEqual(shadow.r5_decision(29, 200, 5.0), "yetersiz")
+        self.assertIsNone(shadow.r5_decision(29, 100, 5.0))
+        self.assertEqual(shadow.report(conn, now_ms=start + 28 * day)["r5"]["decision"], "aday_insana")
+        txt = shadow.report_text(shadow.report(conn, now_ms=start + 10 * day), ts_str=str)
+        self.assertIn(shadow.NAME_REAL_ST, txt)
+        self.assertIn("R5", txt)
+        self.assertIn("30/30", txt)
+
+
 class TestReport(unittest.TestCase):
     def test_side_by_side(self):
         k = Book()
@@ -163,6 +247,10 @@ class TestPanel(unittest.TestCase):
         self.assertEqual(d["kind"], "simulated")
         self.assertTrue(d["data"]["active"])
         self.assertEqual([r["open"] for r in d["data"]["rows"]], [0, 1])
+        Book(book=shadow.BOOK_REAL, storage=k.st)
+        d = DashboardAPI(k.cfg, None, db_path=k.cfg.data_dir / "bot.sqlite3").experiment()
+        self.assertEqual([r["open"] for r in d["data"]["rows"]], [0, 1, 0])
+        self.assertEqual(d["data"]["r5"]["min_n"], 30)
         k.cfg.mode = "live"
         self.assertTrue(DashboardAPI(k.cfg, None, db_path=k.cfg.data_dir / "bot.sqlite3").experiment()["data"]["live"])
 
@@ -180,14 +268,26 @@ class TestEngineIntegration(unittest.TestCase):
         self.assertIsNotNone(h.eng.shadow)
         h.eng.run_cycle()
         real = h.st.open_trades()
-        sh = h.st.conn.execute("SELECT * FROM shadow_trades WHERE status='open'").fetchall()
+        sh = h.st.conn.execute("SELECT * FROM shadow_trades WHERE status='open' ORDER BY book").fetchall()
         self.assertEqual(len(real), 1)
-        self.assertEqual([(r["symbol"], r["side"]) for r in sh], [(real[0].symbol, real[0].side)])
+        # stop <= %6: ayni sinyal iki defterde de (st = tum sinyaller, st_real = gercek ST modu)
+        self.assertEqual([(r["book"], r["symbol"], r["side"]) for r in sh],
+                         [(b, real[0].symbol, real[0].side) for b in ("st", shadow.BOOK_REAL)])
         self.assertEqual(h.broker.equity(), 3000.0)  # golge bakiyeye dokunmaz
         h.eng.on_update({"message": {"chat": {"id": h.cfg.telegram_chat_id}, "text": "/karne"}})
         txt = h.tg.sent[-1]["text"]
         self.assertIn("Sema deneyi", txt)
         self.assertIn("Supertrend (golge)", txt)
+
+    def test_engine_runs_both_books(self):
+        h = self.harness()
+        self.assertIsNotNone(h.eng.shadow_real)
+        self.assertEqual(h.eng.shadow_real.book, shadow.BOOK_REAL)
+        h.eng.shadow_real.on_signal = lambda an: (_ for _ in ()).throw(RuntimeError("bozuk"))
+        h.eng.run_cycle()                                       # biri bozulsa da digeri ve gercek islem surer
+        self.assertEqual(len(h.st.open_trades()), 1)
+        self.assertEqual(len(h.st.conn.execute("SELECT * FROM shadow_trades WHERE book='st'").fetchall()), 1)
+        self.assertIsNone(self.harness(risk_mode="risk").eng.shadow_real)
 
     def test_shadow_failure_never_blocks_real_trade(self):
         h = self.harness()
@@ -204,3 +304,55 @@ class TestEngineIntegration(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOrionR5(unittest.TestCase):
+    """orion golge: salt okunur okuma + tek bakis kaydi (E024)."""
+
+    def setup(self, pnls_shadow, pnls_real, days):
+        import shutil
+        from orion.lab.registry import Registry
+        from orion.__main__ import REGISTRY
+        k = Book()
+        Book(book=shadow.BOOK_REAL, storage=k.st)
+        start = k.st.get(shadow.start_key(shadow.BOOK_REAL))
+        conn = k.st.conn
+        for p in pnls_real:
+            conn.execute("INSERT INTO trades(mode,exchange,symbol,side,qty,contract_size,entry_price,initial_sl,sl,tp,"
+                         "risk_usdt,notional_usdt,opened_at,opened_bar_ts,status,closed_at,pnl_usdt) "
+                         "VALUES('paper','binance','X/USDT','long',1,1,1,1,1,1,1,1,?,0,'closed',?,?)", (start + 1, start + 5, p))
+        for p in pnls_shadow:
+            conn.execute("INSERT INTO shadow_trades(book,symbol,side,bar_ts,entry_ts,entry,qty,sl,initial_sl,status,"
+                         "exit_ts,pnl) VALUES(?,'X/USDT','long',0,?,1,1,1,1,'closed',?,?)",
+                         (shadow.BOOK_REAL, start + 1, start + 9, p))
+        conn.commit()
+        reg_path = k.cfg.data_dir / "registry.jsonl"
+        shutil.copy(REGISTRY, reg_path)
+        return k, Registry(reg_path), start + days * shadow.DAY_MS
+
+    def test_read_only_and_single_look(self):
+        from orion.lab import shadow5
+        k, reg, now = self.setup([-5.0] * 30, [10.0], 30)
+        path = k.cfg.data_dir / "bot.sqlite3"
+        r5 = shadow5.read(path, now_ms=now)
+        self.assertEqual((r5["decision"], r5["diff"]), ("dustu", -160.0))
+        self.assertIn("ADAY DUSTU", shadow5.text(r5))
+        self.assertIn("FAILED", shadow5.record(reg, r5))
+        self.assertEqual(reg.get("E024")["status"], "FAILED")
+        self.assertIn("yeniden yazilmaz", shadow5.record(reg, r5))
+        import sqlite3
+        ro = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        with self.assertRaises(sqlite3.OperationalError):
+            ro.execute("DELETE FROM shadow_trades")
+
+    def test_not_ready_and_positive_goes_to_human(self):
+        from orion.lab import shadow5
+        k, reg, now = self.setup([5.0] * 30, [-10.0], 10)
+        r5 = shadow5.read(k.cfg.data_dir / "bot.sqlite3", now_ms=now)
+        self.assertIn("kayda yazilmadi", shadow5.record(reg, r5))
+        r5 = shadow5.read(k.cfg.data_dir / "bot.sqlite3", now_ms=now + 20 * shadow.DAY_MS)
+        self.assertEqual(r5["decision"], "aday_insana")
+        self.assertIn("karar insanin", shadow5.record(reg, r5))
+        self.assertEqual(reg.get("E024")["status"], "TESTING")
+        self.assertIn("zaten kayitli", shadow5.record(reg, r5))
+        self.assertIsNone(shadow5.read(k.cfg.data_dir / "yok.sqlite3"))

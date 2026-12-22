@@ -60,6 +60,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   - Gölge: risk = `SL_LOSS_USDT`, nominal ≤ marjin × kaldıraç, en fazla `MAX_OPEN_POSITIONS`.
   - Rapor: `/karne` ikinci bölüm + panel Tarayıcı sekmesi ⚖️ kartı (`/api/experiment`).
   - Gölge hatası `_shadow_call` ile yalnızca loglanır; gerçek işlem asla durmaz.
+  - İki bağımsız defter (`shadow_trades.book`): `st` = tüm sinyallerde ST çıkışı; `st_real` = botun gerçek
+    ST modu (stop > `MAX_SL_PCT` sinyal yok sayılır), ORION R5 / E024. Kural tek bakış (ROADMAP §24):
+    ≥ 30 kapanan + ≥ 28 gün → fark ≤ 0 düşer, > 0 karar kullanıcının. `python -m orion golge` salt okunur.
 
 ## 2b. ORION araştırma katmanı (`orion/`)
 
@@ -91,7 +94,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   %95 boş; modele girmez. FX şeması için 2026 hâlâ açılmadı (temiz).
 - Dikkat: sinyal hafızasının `st_*` etiketleri = sabit şemanın sinyallerine Supertrend çıkışı. Botun gerçek
   ST modunda strateji stop > `MAX_SL_PCT` sinyalleri engeller (sinyallerin ~%90'ı); simülatör bunu uygular.
-- Durum: Faz 1–3 + A1 + A2 + A3 + T1 + T2 (toplayıcı telefonda saatlik) tamam. A3/T1 hepsi FAILED (§14). Takip E013–E015 (§16): E013 (E010 filtresi + Supertrend çıkışı) PROMISING, 2026 tuttu ama güven aralığı sıfırı kapsıyor; gölge test yalnız insan onayıyla. E014/E015 FAILED. R1 + E016 (§17–18), R2 (§19), R3 (§20–21: E017–E021 hepsi FAILED), R4 (§22–23: E022–E023 FAILED) tamam: sizin şema telefon ayarlarıyla Monte Carlo yollarının %100'ünde 2000$ sınırına iner; botun gerçek ST modu pozitif ama görülmüş veride. Tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
+- Durum: Faz 1–3 + A1 + A2 + A3 + T1 + T2 (toplayıcı telefonda saatlik) tamam. A3/T1 hepsi FAILED (§14). Takip E013–E015 (§16): E013 (E010 filtresi + Supertrend çıkışı) PROMISING, 2026 tuttu ama güven aralığı sıfırı kapsıyor; gölge test yalnız insan onayıyla. E014/E015 FAILED. R1 + E016 (§17–18), R2 (§19), R3 (§20–21: E017–E021 hepsi FAILED), R4 (§22–23: E022–E023 FAILED) tamam, R5 (§24: E024 gölge, telefonda veri bekliyor) başladı: sizin şema telefon ayarlarıyla Monte Carlo yollarının %100'ünde 2000$ sınırına iner; botun gerçek ST modu pozitif ama görülmüş veride. Tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 

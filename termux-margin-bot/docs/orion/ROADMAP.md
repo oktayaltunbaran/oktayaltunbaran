@@ -739,3 +739,10 @@ Bakış-ileri testi temiz; hatalı mum yüzünden dışarıda 5 sinyal; funding'
 **İstatistik notu:** n = 30 bir **öldürme anahtarıdır, kanıt değildir.** fark > 0 bile olsa güven aralığı geniş olacak; rapor bunu yazar.
 
 **Kayıt:** `python -m orion golge [--bot-db data/bot.sqlite3] [--kaydet]`. Yalnızca okur (salt okunur SQLite). Emir göndermez, ayar değiştirmez.
+
+**Uygulama (22.12.2026):**
+- `bot/shadow.py`: `book` sütunu. Eski tabloya otomatik eklenir; eski satırlar `st` defterine geçer.
+- `BOOK_REAL = "st_real"` ve `r5_decision`.
+- Motorda iki defter. Biri hata verirse öteki ve gerçek işlem sürer.
+- `orion/lab/shadow5.py`: salt okunur okuma ve tek bakış kaydı. E024 kayıtta TESTING, sonuç bekleniyor.
+- Telefonda başlaması için: `bash termux/update.sh` ve `sv restart marginbot`.

@@ -83,13 +83,18 @@ class Engine:
         if isinstance(self.broker, PaperBroker):
             self.broker.venue_of = self.venue  # simulasyon: coin hangi borsadaysa fiyat oradan
         # Sema deneyi: yalnizca paper + sabit sema; Supertrend cikisi bakiyeye dokunmadan izlenir
-        self.shadow = None
+        # R5 (E024): ayri defterde botun GERCEK Supertrend modu (stop > MAX_SL_PCT sinyali yok sayilir)
+        self.shadow = self.shadow_real = None
         from . import shadow as _shadow
         if isinstance(self.broker, PaperBroker) and _shadow.enabled_for(cfg):
             b = self.broker
-            self.shadow = _shadow.ShadowBook(
-                cfg, self.storage, self.strategy, price=b.last_price, market_info=b.market_info,
-                candles_1m=lambda sym, since: b.ex_for(sym).fetch_ohlcv(perp_symbol(sym), "1m", since=since, limit=500))
+
+            def book(name):
+                return _shadow.ShadowBook(
+                    cfg, self.storage, self.strategy, price=b.last_price, market_info=b.market_info, book=name,
+                    candles_1m=lambda sym, since: b.ex_for(sym).fetch_ohlcv(perp_symbol(sym), "1m", since=since, limit=500))
+            self.shadow = book(_shadow.BOOK_ST)
+            self.shadow_real = book(_shadow.BOOK_REAL)
         self.pending: Dict[str, Dict[str, Any]] = {}
         self.pending_close: Dict[str, float] = {}  # tek kullanimlik kapatma onaylari
         # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
@@ -359,12 +364,13 @@ class Engine:
 
     def _shadow_call(self, method: str, *args) -> None:
         """Golge sema hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
-        if self.shadow is None:
-            return
-        try:
-            getattr(self.shadow, method)(*args)
-        except Exception as e:  # noqa: BLE001
-            log.warning("golge sema (%s): %s", method, e)
+        for book in (self.shadow, self.shadow_real):
+            if book is None:
+                continue
+            try:
+                getattr(book, method)(*args)
+            except Exception as e:  # noqa: BLE001 - bir defterin hatasi digerini de durdurmaz
+                log.warning("golge sema %s (%s): %s", book.book, method, e)
 
     def _closed_during(self, symbol: str, bar_open_ms: int) -> bool:
         return any(t.symbol == symbol for t in self.storage.closed_trades(bar_open_ms, mode=self.broker.mode))

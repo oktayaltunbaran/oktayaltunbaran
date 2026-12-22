@@ -87,6 +87,9 @@ def main(argv=None) -> int:
     rp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
     rp.add_argument("--egitim", action="store_true", help="yalnizca egitim: secim + PBO (dogrulamaya bakmaz)")
     rp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    gp = sub.add_parser("golge", help="R5 (E024): botun gercek ST modu golgesi vs gercek paper (salt okunur)")
+    gp.add_argument("--bot-db", default=str(ROOT / "data" / "bot.sqlite3"), help="botun veritabani")
+    gp.add_argument("--kaydet", action="store_true", help="durdurma kosulu saglandiysa sonucu kayda yaz (tek bakis)")
     mp = sub.add_parser("r4", help="R4: meta-etiketleme E022-E023 (on kayit ROADMAP §22)")
     mp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     mp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
@@ -125,6 +128,8 @@ def main(argv=None) -> int:
     yr.add_argument("baslik", help="soru|hipotez|kanit|veri|yontem|taban|sonuclar|risk|zayiflik|sonuc|sonraki|durum")
     yr.add_argument("metin")
     a = ap.parse_args(argv)
+    if a.cmd == "golge":  # yalnizca botun veritabanini okur; ORION arsivine dokunmaz
+        return golge_cmd(a)
 
     if a.cmd == "deneyler":
         print(summary_text(Registry(REGISTRY).experiments(), a.id))
@@ -204,6 +209,18 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def golge_cmd(a) -> int:
+    from .lab import shadow5
+    reg = Registry(REGISTRY)
+    r5 = shadow5.read(Path(a.bot_db))
+    print(shadow5.text(r5))
+    if not a.kaydet or r5 is None:
+        return 0
+    res = shadow5.record(reg, r5)
+    print(res)
+    return 0
 
 
 def r4_cmd(conn, a) -> int:

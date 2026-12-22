@@ -324,6 +324,15 @@ Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorların�
   bacakta, funding yok (backtest ile aynı kurallar). Rapor: işlem sayısı, kazanma %, net K/Z,
   kâr faktörü, en büyük düşüş, en uzun kayıp serisi, açık işlem. Gölge hata verse de gerçek
   işlem etkilenmez; canlı modda kapalıdır. Bot ilk açıldığında deney başlar (`shadow_start_ms`).
+- **R5 gölge testi (E024)**: ikinci, bağımsız bir gölge defter (`book=st_real`) botun **gerçek
+  Supertrend modunu** izler. Stopu `MAX_SL_PCT`'yi (%6) aşan sinyal gerçek ST modunda hiç oluşmadığı
+  için bu defter onları yok sayar. Kendi 9 slotu ve 3.000$ gölge bakiyesi vardır; ilk defterle
+  birbirini etkilemez. Kural önceden yazılı (`docs/orion/ROADMAP.md` §24), tek bakışlık:
+  - İlk kez 30 kapanan gölge işlem ve 28 gün dolunca fark = gölge net − gerçek paper net hesaplanır.
+  - Fark ≤ 0 ise aday düşer; > 0 ise karar sizindir, ayar değişmez.
+  - 180 günde 30 işlem olmazsa yetersiz örnek.
+  - Durum `/karne`, panel ⚖️ kartı ve `python -m orion golge [--kaydet]` (botun veritabanını salt
+    okunur açar) ile görülür.
 
 > Tarayıcı bulguları **işlem sinyali değildir**; botun işlem kararı yalnızca test edilmiş
 > stratejiden gelir. "Olası" etiketli dedektörler örüntü hipotezidir; bu dedektörlerin
@@ -355,6 +364,7 @@ python -m orion portfoy [--sema fx,st] [--mc 500] [--min-bakiye 2000] [--komisyo
 python -m orion yol [--kontrol] [--ozet]       # R2: mum mum fiyat yolu + MFE/MAE; özet yalnız eğitim dönemi
 python -m orion r3 [--egitim] [--kaydet]       # R3: çıkış aileleri E017–E021 (seçim eğitimde, karar doğrulamada)
 python -m orion r4 [--egitim] [--kaydet]       # R4: meta-etiketleme E022–E023 (L2 lojistik, yalnız eğitimde kurulur)
+python -m orion golge [--kaydet]               # R5: gerçek ST modu gölgesi vs gerçek paper (E024, salt okunur, tek bakış)
 python -m orion deneyler [E001]                # deney kaydı (silinmez)
 ```
 
@@ -740,7 +750,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-423 test (ağ gerektirmez):
+430 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -759,7 +769,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_panel_actions` | Panelden işlem: çerezsiz/URL anahtarlı/yanlış Origin/CSRF'siz/yanlış içerik türü/büyük gövde/bilinmeyen işlem/hatalı argüman/tekrar nonce/hız limiti reddi; onay → pozisyon (aynı kod yolu, denetim kaydı, Telegram bildirimi), geç, süresi dolmuş onay, kapat, tümünü kapat, acil durdurma (pozisyonlu/pozisyonsuz), duraklat/devam |
 | `test_vault` | Kasa: şifreleme/çözme, dosya izni 600, düz metin sızmaması, yanlış parola, kurcalama ve parametre zayıflatma tespiti, zayıf parola reddi, deneme freni, `.env` temizliği, CLI akışları (oluştur/taşı/test/parola/ekle/sil), kilitli canlı mod, panelden kilit açma (parola denetim kaydına ve Telegram'a girmez), çekim izinli anahtarın reddi, borsa hatasında kilitli kalma |
 | `test_scorecard` | Bulgu karnesi: kayıt, 4 saatlik tekrar engeli, zamanında/geç ölçüm (geç = kaçırıldı, istatistiğe girmez), yönlü getiri, BTC kıyası, skor kademeleri, karışık yön, eski kayıt temizliği, tarama entegrasyonu, `/karne` ve panel uç noktası |
-| `test_shadow` | Şema deneyi: gölge giriş (aynı 21$ risk, 1500$ tavan, kayma), coin başına bir + 9 sınırı, iz süren stop yalnızca lehte, ST dönüşünde kapanış ve aynı mumda ters giriş yok, 1 dk mumlarla SL / iz-stop, ağ hatası yutulur, boş marjin yoksa giriş yok, yan yana rapor (düşüş, kayıp serisi, az örnek), gölge hatası gerçek işlemi durdurmaz, canlıda kapalı, `/karne` ve panel uç noktası |
+| `test_shadow` | Şema deneyi: gölge giriş (aynı 21$ risk, 1500$ tavan, kayma), coin başına bir + 9 sınırı, iz süren stop yalnızca lehte, ST dönüşünde kapanış ve aynı mumda ters giriş yok, 1 dk mumlarla SL / iz-stop, ağ hatası yutulur, boş marjin yoksa giriş yok, yan yana rapor (düşüş, kayıp serisi, az örnek), gölge hatası gerçek işlemi durdurmaz, canlıda kapalı, `/karne` ve panel uç noktası; R5 gerçek ST modu defteri (stop > %6 yok sayılır, defterler slot/bakiye/stop yönetiminde bağımsız, eski tabloya `book` sütunu eklenir, iki defter motorda birlikte çalışır ve biri bozulsa diğeri ve gerçek işlem sürer, tek bakış durdurma kuralı, `orion golge` salt okunur okur ve bir kez kaydeder) |
 | `test_orion_data` | ORION Faz 2: mum/funding/metrics ayrıştırma (başlık, tekrar, sırasız, mikro saniye), metrics 2s kovaya indirgeme (kapanışta bilinen son OI), zip ve alan adı korumaları, dosya planı, kaldığı yerden devam + yakın tarihli eksik dosyayı yeniden deneme, günlük dosyayla boşluk onarımı, kalite raporu (boşluk, sıçrama, geçersiz OHLC, taker > hacim, eski veri), yalnızca eklenebilir deney kaydı (durum geçişleri, gerekçe zorunluluğu, dokunulmaz testi bir kez açma) |
 | `test_orion_features` | ORION Faz 3: arşiv listesi sayfalama ve süzme (vadeli/USDC hariç, listeden çıkmışlar dahil), sözleşme sınıfı (Binance önce, sonra elle liste, 451 engelinde güvenli geri dönüş), yalnızca var olan dosyaları planlama, izinli adresler, 14 davranış ölçüsünün değerleri, geçersiz veride boş değer, eski funding kullanılmaz, yüzdelik yalnızca geçmişten, bakış-ileri testi temiz ve sızdıran ölçüyü yakalıyor |
 | `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; funding işareti/kapsamı (bilinmeyen = NULL), kısmi etiketleme = tam etiketleme, eski l1 veritabanı yükseltmesi; istatistik (özet, blok bootstrap, permütasyon, Holm); trader ölçüleri (f2) değerleri, sızdıran hesabın yakalanması, metrics sonradan inince yeniden etiketleme; walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
