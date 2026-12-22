@@ -55,5 +55,5 @@ kullanıcınındır. Emin değilsen önce sor.
 
 | Aşama | Durum |
 |---|---|
-| R1 portföy simülatörü | çalışılıyor |
+| R1 portföy simülatörü | ✅ kapı geçti (ROADMAP §17), E016 referans ölçümü §18 |
 | R2–R5 | başlamadı (her biri ayrı onay) |

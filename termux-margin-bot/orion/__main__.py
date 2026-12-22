@@ -200,6 +200,8 @@ def portfoy_cmd(conn, a) -> int:
     print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {out}")
     if a.kaydet:
         reg = Registry(REGISTRY)
+        if reg.get(a.kaydet)["status"] == "RESEARCHING":
+            reg.set_status(a.kaydet, "TESTING", "R1 portfoy motoru", actor="motor")
         reg.add_result(a.kaydet, {"kind": "portfoy", "split": ",".join(sorted({r["split"] for r in runs})) +
                                   " (2026 kilitli)", "source": "python -m orion portfoy", "runs": runs,
                                   "label_version": "l3"})

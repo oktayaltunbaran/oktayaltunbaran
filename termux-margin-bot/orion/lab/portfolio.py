@@ -370,7 +370,7 @@ def _pct(xs: List[float], q: float) -> Optional[float]:
 def monte_carlo(sigs: Sequence[Sig], pol: Policy, lo: int, hi: int, reps: int = 500, block: int = 30,
                 seed: int = 13, paths: Optional[Paths] = None, progress=lambda s: None) -> Dict:
     import random
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311 - istatistiksel yeniden ornekleme, guvenlik degil
     ends, dds, halts, ns = [], [], 0, []
     for k in range(reps):
         r = simulate(day_block_resample(sigs, lo, hi, block, rng), pol, paths)

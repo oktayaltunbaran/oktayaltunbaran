@@ -146,5 +146,24 @@ class TestEngineRules(unittest.TestCase):
         self.assertEqual([round(e) for _, e in r.curve], [3000, 3100, 2850, 2900])
 
 
+
+class TestMonteCarlo(unittest.TestCase):
+    def test_day_blocks_keep_same_day_together_and_are_reproducible(self):
+        import random
+        sigs = [sig(f"C{d}{k}", T0 + d * DAY + k * H2, pnl=float(d)) for d in range(40) for k in range(3)]
+        a = P.day_block_resample(sigs, T0, T0 + 40 * DAY, 10, random.Random(1))
+        b = P.day_block_resample(sigs, T0, T0 + 40 * DAY, 10, random.Random(1))
+        self.assertEqual([(s.symbol, s.off) for s in a], [(s.symbol, s.off) for s in b])
+        self.assertEqual(len(a), len(sigs))
+        days = {}
+        for s in a:                                   # ayni kaynak gunun 3 sinyali ayni gune tasinir
+            days.setdefault(P._day(s.bar_ts + s.off), set()).add(s.symbol[:-1])
+        self.assertTrue(all(len(v) == 1 for v in days.values()))
+        self.assertTrue(all(P._day(s.bar_ts + s.off) < T0 + 40 * DAY for s in a))
+        m = P.monte_carlo(sigs, POL, T0, T0 + 40 * DAY, reps=5, block=10)
+        self.assertEqual(m["reps"], 5)
+        self.assertEqual(m, P.monte_carlo(sigs, POL, T0, T0 + 40 * DAY, reps=5, block=10))
+
+
 if __name__ == "__main__":
     unittest.main()

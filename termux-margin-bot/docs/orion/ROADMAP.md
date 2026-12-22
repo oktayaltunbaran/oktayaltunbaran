@@ -452,3 +452,33 @@ Motor kurallarının testleri:
 - **Önceden listelenen duyarlılıklar:** en düşük bakiye 20$ (gerçek iflas), komisyon ×2, likidite 5M$ (telefon evreni), seri sonrası hemen / hiç devam.
 - **Veri bütçesi:** Doğrulama dönemi R1 duman testinde (10 tekrar) ön kayıttan önce görüldü. Hipotez seçimi yapılmadı.
 - **Bakiye tanımı:** Bakiye gerçekleşen K/Z'dir. Açık pozisyonların kâğıt zararı düşüşe dahil değil, bu yüzden düşüş bir alt sınırdır.
+
+## 18. E016 sonuçları: portföy düzeyinde risk (22.12.2026)
+
+Ayarlar: başlangıç 3000$, en düşük bakiye 2000$, likidite ≥ 20M$, funding dahil. Monte Carlo: 500 tekrar, 30 günlük bloklar.
+
+| Bölüm | Şema | İşlem | Gerçek sıra: bitiş / en büyük düşüş | MC bitiş %5 / %50 / %95 | Zarar olasılığı | Alt sınıra inip durma |
+|---|---|---|---|---|---|---|
+| Eğitim | Sizin (FX %20/%7) | 88 | 1997$ / 1003$ (3 haftada durdu) | 1871 / 1956 / 1995 | %100 | **%100** |
+| Eğitim | ST (botun gerçek modu) | 1030 | 5550$ / 753$ | 1946 / 4975 / 8547 | %21 | %20 |
+| Doğrulama | Sizin (FX) | 361 | 1874$ / 2104$ | 1866 / 1956 / 1994 | %100 | **%100** |
+| Doğrulama | ST | 603 | 4552$ / 436$ | 3144 / 4462 / 5834 | %4 | %1 |
+
+Duyarlılık (önceden listelendi):
+
+| Değişiklik | Kullanıcı şeması | ST |
+|---|---|---|
+| En düşük bakiye 20$ | MC medyan bitiş ≈ 21–22$: bakiye neredeyse tamamen eriyor (iki bölümde) | Değişmez |
+| Komisyon ×2 | Değişmez (%100 durma) | Medyan 4324 / 4094; zarar olasılığı %30 / %10 |
+| Likidite 5M$ | %100 durma | Eğitim zayıflar (medyan 3768, zarar %41), doğrulama güçlenir (medyan 5302) |
+| Seri sonrası `hemen` | Değişmez (%100 durma) | Eğitim medyan 4721 / %23 durma; doğrulama 4376 / %1 durma |
+| Seri sonrası `yok` | Bot ilk 6'lık seride kalıcı durur (eğitim 19, doğrulama 53 işlem). MC zarar olasılığı %79 | ST de erken durur: eğitim 50, doğrulama 196 işlem |
+
+`yok` satırındaki doğrulama FX +852$ küçük örneklem şansıdır; MC zarar olasılığı %79.
+
+Okuma:
+- **Kullanıcı şeması:** Telefondaki ayarlarla bot her iki dönemde ve 500 yolun tamamında 2000$ sınırına inip durur. Sınır kaldırılırsa bakiye neredeyse tamamen erir.
+- **Botun gerçek ST modu:** Sinyallerin ~%10'unu açar (stop ≤ %6). İki dönemde de pozitif. Ancak eğitimde yolların %20'sinde sınıra iner; düşüşün %95'lik değeri ~2000$.
+- **Bu bir öneri değil.** ST sonuçları görülmüş veride; 2026 ST için kirli. Temiz test yalnızca ileriye doğru gölge (R5).
+- Düşüşler alt sınırdır: açık pozisyonların kâğıt zararı dahil değil.
+- **Veri bütçesi:** Eğitim ve doğrulama bu ölçümde tekrar kullanıldı (referans, hipotez değil). 2026'ya bakılmadı.
