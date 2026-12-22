@@ -186,8 +186,11 @@ class TestPinCli(unittest.TestCase):
 
     def run_cli(self, args, answers):
         from bot.__main__ import cmd_panel_pin
+        import contextlib
+        import io
         it = iter(answers)
-        return cmd_panel_pin(args, ask=lambda _p: next(it), base=self.base)
+        with contextlib.redirect_stdout(io.StringIO()):  # test ciktisi update.sh ozetini gizlemesin
+            return cmd_panel_pin(args, ask=lambda _p: next(it), base=self.base)
 
     def test_set_and_clear(self):
         self.assertEqual(self.run_cli([], ["482913", "482913"]), 0)
