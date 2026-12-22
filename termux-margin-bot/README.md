@@ -645,7 +645,7 @@ sv-enable marginbot && sv up marginbot
 |---|---|
 | Durum | `sv status marginbot` |
 | Durdur / başlat | `sv down marginbot` / `sv up marginbot` |
-| Yeniden başlat | `sv restart marginbot` |
+| Yeniden başlat | `sv -w 30 restart marginbot` (süren bir ağ isteği bitene kadar 30 sn bekler; `timeout` yazarsa `sv status marginbot` ile süreç numarasının değiştiğini kontrol edin) |
 | Canlı log | `tail -f $PREFIX/var/log/sv/marginbot/current` |
 | Ayrıntılı log | `tail -f data/logs/bot.log` |
 | `.env`'yi yeni sürüm ayarlarına taşı | `.venv/bin/python -m bot ayar-guncelle` (token, anahtar, mod korunur; yedek `.env.bak`) |
@@ -750,7 +750,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-430 test (ağ gerektirmez):
+431 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -786,7 +786,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_venues` | Binance+OKX+Bybit birleşimi (çarpanlı ad tek coin, toplam hacim, borsa seçimi, canlıda yalnızca işlem borsası), bir borsa düşünce devam, önbellek, mum/simülasyon doğru borsadan, `SYMBOLS=ALL`, `MIN_PRICE_SOURCES` |
 | `test_defaults` | Kod varsayılanı = kullanıcı şeması (VOL100, 300$ × 5x, +%20/−%7 ROI, 9 pozisyon, 3000$), `.env.example` ile aynı, dolar stop tek başına çalışır, TOP/sabit liste hacim modunu kapatır |
 | `test_smoke` | Duman testi: tüm Telegram komutları gerçek cevap veriyor; PWA'nın 5 sekmesinin kullandığı tüm `/api/` uçları gerçek HTTP sunucusundan veri dönüyor; kullanıcı şemasıyla paper döngüsü (sinyal → 1500$ pozisyon → TP +60$) hatasız |
-| `test_stability` | Ayarlar sekmesi borsa yenilemesini beklemez (<1 sn), aynı veri için tek istek, panel 15 sn'de isteği iptal edip hatayı yazar; bozuk/uzun HTML mesajlar Telegram'da kaybolmaz (düz metne düşer, satırdan bölünür) |
+| `test_stability` | Ayarlar sekmesi borsa yenilemesini beklemez (<1 sn), aynı veri için tek istek, panel 15 sn'de isteği iptal edip hatayı yazar; bozuk/uzun HTML mesajlar Telegram'da kaybolmaz (düz metne düşer, satırdan bölünür); kapatma isteği (TERM) yüzlerce coinlik turu beklemeden bir sonraki coinde durdurur, kapanırken işlem açılmaz, bulunan sinyal yeniden başlatmada kaybolmaz |
 | `test_dashboard` | Panel: anahtar zorunluluğu, çerez girişi, DNS rebinding engeli, dizin dışına çıkma engeli, güvenlik başlıkları, tüm uç noktaların veri doğruluğu (K/Z, isabet, kâr faktörü, VWAP) |
 | `test_data_backtest` | 1000 mumluk sayfalı veri çekimi, snapshot matematiği, backtest muhasebesi ve canlı analizle tutarlılık |
 

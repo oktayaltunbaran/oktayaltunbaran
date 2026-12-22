@@ -270,6 +270,15 @@ class Engine:
         syms = self.symbols()
         net_fail = 0
         for i, sym in enumerate(syms):
+            if not self.running:
+                # Kapatma istendi (sv restart / TERM): yuzlerce coinlik turu bitirmeyi bekleme; bu turda
+                # bulunan ama acilmamis sinyallerin "islendi" isaretini sil ki yeniden baslatmada (hala
+                # tazeyse) tekrar degerlendirilsin. Kapanirken yeni islem acilmaz.
+                for an, _, _ in cand:
+                    self.storage.set(f"last_bar:{an.symbol}", None)
+                self.live = {**self.live, "cycle_progress": None}
+                log.info("tur %d/%d coinde durduruldu (kapatma istegi)", i, len(syms))
+                return
             self.live = {**self.live, "cycle_progress": (i, len(syms))}
             self.poll_quick()
             if net_fail >= 8:
@@ -327,6 +336,11 @@ class Engine:
             elif an.signal and not fresh:
                 log.info("%s sinyali bayat (mum %ss once kapandi), atlandi", sym, age // 1000)
 
+        if not self.running:  # son coinde gelen kapatma: yine islem acma, sinyali koru
+            for an, _, _ in cand:
+                self.storage.set(f"last_bar:{an.symbol}", None)
+            self.live = {**self.live, "cycle_progress": None}
+            return
         self.live = {**self.live, "analyses": analyses or self.live.get("analyses", {}),
                      "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start, "cycle_progress": None}
         if cfg.cycle_report and summary:

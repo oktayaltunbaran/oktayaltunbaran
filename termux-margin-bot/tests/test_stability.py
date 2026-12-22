@@ -119,3 +119,31 @@ class TestTelegramDelivery(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStopDuringCycle(unittest.TestCase):
+    """sv restart (TERM) 7 sn bekler: yuzlerce coinlik tur bitene kadar beklenirse ayar degisikligi
+    uygulanmaz ("timeout: run: marginbot ... got TERM"). Tur bir sonraki coinde durmali, yeni islem
+    acilmamali, bu turda bulunan sinyal yeniden baslatmada kaybolmamali."""
+
+    def test_stop_interrupts_cycle_without_trading_and_keeps_signal(self):
+        from tests.test_supertrend import StHarness
+        h = StHarness(symbols=("A/USDT", "B/USDT", "C/USDT"))
+        seen = []
+        orig = h.eng.analyze_symbol
+
+        def analyze(sym, **kw):
+            seen.append(sym)
+            out = orig(sym, **kw)
+            if not kw.get("record_oi"):
+                h.eng.stop()             # TERM: ilk coinin analizi sirasinda geldi
+            return out
+        h.eng.analyze_symbol = analyze
+        h.eng.run_cycle()
+        self.assertEqual(sorted(set(seen)), ["A/USDT"])          # kalan coinler beklenmedi
+        self.assertEqual(h.st.open_trades(), [])                  # kapanirken islem acilmaz
+        self.assertIsNone(h.st.get("last_bar:A/USDT"))            # sinyal yeniden baslatmada tekrar islenir
+        h.eng.analyze_symbol = orig
+        h.eng.running = True
+        h.eng.run_cycle()
+        self.assertEqual(sorted(t.symbol for t in h.st.open_trades()), ["A/USDT", "B/USDT", "C/USDT"])  # A kaybolmadi
