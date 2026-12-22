@@ -82,6 +82,11 @@ def main(argv=None) -> int:
     yp.add_argument("--tam", action="store_true", help="tum yollari bastan hesapla")
     yp.add_argument("--kontrol", action="store_true", help="yalnizca kapi: yoldan cikislar = l3 etiketleri")
     yp.add_argument("--ozet", action="store_true", help="MFE/MAE ozeti (YALNIZCA egitim donemi)")
+    rp = sub.add_parser("r3", help="R3: cikis ailesi deneyi E017-E021 (on kayit ROADMAP §20)")
+    rp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    rp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
+    rp.add_argument("--egitim", action="store_true", help="yalnizca egitim: secim + PBO (dogrulamaya bakmaz)")
+    rp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
     pp = sub.add_parser("portfoy", help="R1: portfoy simulasyonu (9 pozisyon, kilitler, Monte Carlo)")
     pp.add_argument("--sema", default="fx,st", help="fx (sizin sema), st (Supertrend) ya da ikisi")
     pp.add_argument("--bolum", default="egitim,dogrulama", help="egitim, dogrulama (2026 kilitli)")
@@ -182,6 +187,8 @@ def main(argv=None) -> int:
         return portfoy_cmd(conn, a)
     if a.cmd == "yol":
         return yol_cmd(conn, a)
+    if a.cmd == "r3":
+        return r3_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -190,6 +197,42 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def r3_cmd(conn, a) -> int:
+    from .lab import r3
+    t0 = time.time()
+    if a.egitim:
+        col = r3.collect(conn, a.likidite * 1e6, progress=lambda m: print(m, flush=True))
+        train = [r for r in col["recs"] if r["split"] == "egitim"]
+        c = {k: v for k, v in col["counts"].items() if k != "examples"}
+        print(f"sayilar: {c}")
+        for eid, s in r3.select(train).items():
+            print(eid, "egitim ortalamalari", {k: round(v, 4) for k, v in s["train_means"].items()}, "-> secilen", s["param"])
+        print("PBO:", r3.pbo(train))
+        print(f"egitim n={len(train)} · {time.time() - t0:.0f} sn · dogrulamaya bakilmadi")
+        return 0
+    reg = Registry(REGISTRY)
+    for eid in r3.FAMILY:
+        if reg.get(eid)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"{eid} {reg.get(eid)['status']}: R3 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    out = r3.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(r3.text(out))
+    path = db_path().parent / "orion_r3.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in r3.FAMILY:
+        r = out["results"][eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", "R3 motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
+        reg.set_status(eid, st, why, actor="motor")
+        print(f"{eid}: kayda yazildi -> {st}")
+    return 0
 
 
 def yol_cmd(conn, a) -> int:

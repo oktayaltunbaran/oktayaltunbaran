@@ -353,6 +353,7 @@ python -m orion topla --durum                  # kaç gün veri birikti, toplay�
 python -m orion portfoy [--sema fx,st] [--mc 500] [--min-bakiye 2000] [--komisyon 2] [--likidite 5]
                                                # R1: 9 pozisyon + kilitlerle bakiye, düşüş, alt sınıra inme olasılığı
 python -m orion yol [--kontrol] [--ozet]       # R2: mum mum fiyat yolu + MFE/MAE; özet yalnız eğitim dönemi
+python -m orion r3 [--egitim] [--kaydet]       # R3: çıkış aileleri E017–E021 (seçim eğitimde, karar doğrulamada)
 python -m orion deneyler [E001]                # deney kaydı (silinmez)
 ```
 
@@ -738,7 +739,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-397 test (ağ gerektirmez):
+412 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -763,6 +764,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; funding işareti/kapsamı (bilinmeyen = NULL), kısmi etiketleme = tam etiketleme, eski l1 veritabanı yükseltmesi; istatistik (özet, blok bootstrap, permütasyon, Holm); trader ölçüleri (f2) değerleri, sızdıran hesabın yakalanması, metrics sonradan inince yeniden etiketleme; walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
 | `test_orion_gate` | ORION A2: öz değerlendirme kapısı (gerçek etki 6 kontrolden geçer; rastgele filtre, eksik kalite/sızıntı testi, bilinmeyen ölçü, dokunulmaz veri, komisyon ×2, küçük örneklem geçemez), takip deneyinde 2026 onayı zorunlu ve raporda görünür, oynaklık eşiği yalnız eğitimden, durum modeli (PROMISING motor kapısı, gölge/paper atlanamaz, onay yalnız insan, son durum değişmez), ajan yorumunda rakam yasak, 12 başlıklı rapor, komisyonun net K/Z'den geri çözülmesi |
 | `test_orion_a3` | ORION A3/T1: eşikler yalnız eğitimden, hizalı ölçüler, hatalı mum yalnız onu kullanan sinyali düşürür, E006 örnekleme (boşluk, likidite, 2026 kilidi), işaret çevirme testi, Holm + motor kararı, gerçek ETH verisiyle uçtan uca, T1 ön kaydı, takip deneyleri (Holm ailesi, birincil şemanın raporda yazılması, 2026 ölçüsü eksikse dokunulmaz testin açılmaması) |
+| `test_orion_exits` | ORION R3: beş çıkış ailesi (sabit hedef, kısmi kâr, ATR iz, başabaş, zaman) mum kuralları; aynı mumda stop önce; stop taşıma sonraki mumdan; taban çıkışı = l3 etiketi ve bakış-ileri testi gerçek yolda; funding bacak başına; PBO (baskın yapılandırma 0, gürültü yüksek); eşitlikte orta değer seçimi; bootstrap p; kapı çıkış sonucunda PBO/portföy koşullarını ister; portföy çok bacaklı çıkışı küçültmede doğru hesaplar |
 | `test_orion_paths` | ORION R2: yol etiketlerinden yeniden oynatılan çıkışlar l3 etiketleriyle birebir aynı (iki şema), bozuk yol yakalanır (negatif kontrol), artımlı hesap yalnız veri bitimiyle kesilen yolları uzatır, yol uzunluğu ve MFE/MAE doğru, bakış-ileri testi (sonraki mumlar bozulunca önceki yol değişmez) |
 | `test_orion_portfolio` | ORION R1: portföy simülatörü tek pozisyonda gerçek ETH verisinde bot backtest'iyle birebir aynı (iki şema, düşük bakiyede küçülen boyut ve yeni stoplar), Supertrend modunda stratejinin engellediği sinyaller aday değil, 9 slot + ADX sırası, aynı coin / kapanış mumu kuralı, günlük kayıp, seri kilidi ve `/devam` politikaları, en düşük bakiye, reddedilen sinyalin slotu, funding, düşüş eğrisi, gün-blok Monte Carlo (aynı gün birlikte, tekrarlanabilir) |
 | `test_orion_traders` | ORION T2: Binance/OKX/Bybit yanıt ayrıştırma (resmî örnek biçimleri), güvenilmez değerlerin atılması (NaN, negatif, uç, gelecek tarih), borsada olmayan coin ≠ geçici hata, yalnız izinli herkese açık adresler (emir uçları asla), 429'da bekleyip yeniden deneme, tekrar yazmama, toplayıcı durunca uyarı |

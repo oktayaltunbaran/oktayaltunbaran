@@ -90,7 +90,8 @@ def excursions(path: Sequence[tuple], entry: float, side: str, upto: Dict[str, O
 
 
 def build_symbol(rows: Sequence[tuple], sigs: Sequence[tuple], base=None) -> List[Dict]:
-    """rows: orion kline satirlari; sigs: (bar_ts, side, entry_ts, entry, sl_dist, fx_exit_ts, st_exit_ts)."""
+    """rows: orion kline satirlari; sigs: (bar_ts, side, entry_ts, entry, sl_dist, fx_exit_ts, st_exit_ts[, (fx_red, st_red)]).
+    Risk motorunun reddettigi (RED) cikisin zamani yoktur; yol bu yuzden "veri" (kesik) sayilmaz."""
     fx, _st = L.schemes(base)
     strat = Strategy(fx)
     candles = [[r[0], r[1], r[2], r[3], r[4], r[5]] for r in rows]
@@ -99,7 +100,9 @@ def build_symbol(rows: Sequence[tuple], sigs: Sequence[tuple], base=None) -> Lis
     ind = strat.compute(candles)
     idx = {c[0]: i for i, c in enumerate(candles)}
     out = []
-    for bar_ts, side, ets, entry, sld, fxe, ste in sigs:
+    for sig in sigs:
+        bar_ts, side, ets, entry, sld, fxe, ste = sig[:7]
+        red = sig[7] if len(sig) > 7 else (False, False)
         j0 = idx.get(ets)
         if j0 is None:
             continue
@@ -113,7 +116,7 @@ def build_symbol(rows: Sequence[tuple], sigs: Sequence[tuple], base=None) -> Lis
             vals += [c[2], c[3], c[4], _stop_code(strat, ind, j, side), ind["atr"][j] if ind["atr"][j] is not None else math.nan]
         path = [tuple(vals[i:i + FIELDS]) for i in range(0, len(vals), FIELDS)]
         n = len(path)
-        complete = (fxe is not None and ste is not None) and n >= want + 1
+        complete = (fxe is not None or red[0]) and (ste is not None or red[1]) and n >= want + 1
         fx_j = None if fxe is None else (fxe - TF_MS - ets) // TF_MS
         st_j = None if ste is None else (ste - TF_MS - ets) // TF_MS
         upto = {"fx": fx_j, "st": st_j, **{f"h{h}": (h - 1 if n >= h else None) for h in HORIZONS}}
@@ -134,15 +137,15 @@ def build(conn: sqlite3.Connection, symbols: Sequence[str], min_qv: float = 20e6
         have = {} if full else dict(conn.execute(
             "SELECT bar_ts, end_reason FROM paths WHERE symbol=? AND path_version=?", (sym, PATH_VERSION)))
         todo = []
-        for bt, side, ets, entry, sld, fxe, ste, feats in conn.execute(
-                "SELECT bar_ts, side, entry_ts, entry, sl_dist, fx_exit_ts, st_exit_ts, features FROM signals "
+        for bt, side, ets, entry, sld, fxe, ste, fxr, str_, feats in conn.execute(
+                "SELECT bar_ts, side, entry_ts, entry, sl_dist, fx_exit_ts, st_exit_ts, fx_reason, st_reason, features FROM signals "
                 "WHERE symbol=? AND entry IS NOT NULL ORDER BY bar_ts", (sym,)):
             q = json.loads(feats).get("quote_vol_30d")
             if min_qv and (q is None or q < min_qv):
                 continue
             if have.get(bt) == "tam":
                 continue
-            todo.append((bt, side, ets, entry, sld, fxe, ste))
+            todo.append((bt, side, ets, entry, sld, fxe, ste, (fxr == L.REJECTED, str_ == L.REJECTED)))
         if not todo:
             st["skipped"] += 1
             continue

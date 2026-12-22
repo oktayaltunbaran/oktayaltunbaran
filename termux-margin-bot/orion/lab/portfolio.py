@@ -68,6 +68,7 @@ class Sig:
     pnl: Optional[float]
     funding: Optional[float]
     off: int = 0                  # bootstrap zaman kaydirmasi (yol aramasi orijinal zamanla)
+    legs: Optional[Tuple[Tuple[float, float], ...]] = None   # R3 cok bacakli cikis: (fiyat, miktar payi)
 
 
 @dataclass
@@ -301,12 +302,15 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                     fund = paths.funding(s.symbol, s.side, qty, s.entry_ts, exit_ts) if (
                         exit_ts is not None and pol.funding) else None
                 else:                  # ST: cikis yolu miktardan bagimsiz
-                    if xp is not None:
+                    if s.legs:
+                        pnl = sum(realized_pnl(s.side, s.entry, px, qty * fr, cfg.fee_rate)[0] for px, fr in s.legs)
+                    elif xp is not None:
                         pnl, _ = realized_pnl(s.side, s.entry, xp, qty, cfg.fee_rate)
                     fund = None if s.funding is None else s.funding * qty / q0
             if pnl is not None:
                 if pol.fee_mult != 1.0:
-                    pnl -= (pol.fee_mult - 1.0) * (s.entry + xp) * qty * cfg.fee_rate
+                    legs = s.legs or ((xp, 1.0),)
+                    pnl -= (pol.fee_mult - 1.0) * sum((s.entry + px) * qty * fr for px, fr in legs) * cfg.fee_rate
                 if pol.funding:
                     if fund is None:
                         res.no_funding += 1

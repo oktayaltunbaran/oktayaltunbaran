@@ -570,3 +570,46 @@ Kullanıcı aile listesini onayladı. Görülen veri: yalnızca eğitim dönemi 
 **2026:** Bu deneyde kullanılmaz. Temiz test yalnızca ileriye dönük gölge (R5).
 
 **İkincil (karara girmez):** Aynı aileler tüm likit sinyallerde (stop > %6 dahil), çıkış karşılaştırması olarak.
+
+## 21. R3 sonuçları: E017–E021 (22.12.2026) — hepsi FAILED
+
+Kod: `orion/lab/exits.py` (aileler), `orion/lab/r3.py` (koşucu), `python -m orion r3 [--egitim] [--kaydet]`.
+
+Çalıştırma sırası ön kayıtla aynıydı:
+1. Eğitim seçimi ve PBO (`--egitim`, doğrulamaya bakmadan).
+2. Doğrulama tek kez açıldı ve doğrudan kayda yazıldı.
+
+**Kontroller:**
+- Taban çıkışı l3 etiketiyle birebir aynı (uyuşmayan 0).
+- Her çıkış, yol çıkış mumunda kesildiğinde de aynı (bakış-ileri, değişen 0).
+- Hatalı mum yüzünden dışarıda 15 sinyal (%0,44); funding'i bilinmeyen 79 sinyal dışarıda.
+
+**Örneklem:** eğitim 2.410, doğrulama 970 sinyal (stop ≤ %6, likidite ≥ 20M$).
+
+**PBO:** 0,115 (252 bölme, 15 yapılandırma; sınır < 0,2). Seçim süreci aşırı uyum göstermedi, ama hiçbir aile tabanı geçmedi.
+
+**Doğrulama:** Taban +0,156R (KF 1,43). Telefon ayarlarıyla Monte Carlo medyan bitişi 4.462$, alt sınıra inme olasılığı %1.
+
+| Deney | Seçilen | Varyant | Eşli fark [%95] | Portföy MC medyan / alt sınır | Karar |
+|---|---|---|---|---|---|
+| E017 sabit hedef | 3 R | +0,033R | −0,123 [−0,240, −0,012] | 3.082$ / %30 | FAILED |
+| E018 kısmi kâr | 2 R | +0,117R | −0,039 [−0,085, +0,000] | 4.173$ / %1 | FAILED |
+| E019 ATR iz | k = 4 | +0,161R | +0,005 [−0,091, +0,086] | 4.864$ / %0 | FAILED (taban, KF) |
+| E020 başabaş | 0,5 R | +0,123R | −0,033 [−0,082, +0,009] | 4.281$ / %0 | FAILED |
+| E021 zaman | 240 mum | +0,156R | 0 (hiç tetiklenmedi) | 4.462$ / %1 | FAILED |
+
+**Yorum:**
+- Botun mevcut Supertrend çıkışı test edilen hiçbir aileden anlamlı biçimde kötü değil.
+- Sabit hedef (E017) belirgin biçimde kötü: büyük kazançları kesiyor ve portföyde alt sınıra inme olasılığı %1'den %30'a çıkıyor.
+- E019'un portföy sonucu biraz iyi görünse de eşli testte kanıt yok (p 0,48). Ona göre ayar değiştirilmemeli.
+- Eğitimde E017 ve E020 en iyi görünüyordu, doğrulamada tutmadı. Bu, eğitim döneminde seçimin neden ayrı sınanması gerektiğini gösteriyor.
+
+**İkincil (karara girmez):** Tüm likit sinyallerde (stop > %6 dahil, risk motorunun reddettikleri hariç), doğrulama n = 9.330:
+- Taban +0,057R; E017 +0,095R; E019 +0,085R.
+- Geniş stoplu sinyallerde sabit hedef daha iyi görünüyor. Ama bot bu sinyalleri risk modunda zaten açmıyor; bu bir çıkış karşılaştırmasıdır, ön kayıtlı bir hipotez değil.
+
+**Düzeltme:**
+- Kayıttaki "veri bitimiyle kesilen 10.400" ifadesi yanlış etiketlenmişti. Bunlar ikincil kümede risk motorunun reddettiği (RED) sinyallerin yollarıydı.
+- `paths.build_symbol` artık RED çıkışı "kesik" saymıyor (testli). Kümeler yeniden sayıldı, birebir aynı çıktı; sonuç değişmez. Gerçek kesik yol 15 (yalnızca ikincilde).
+
+**Veri bütçesi:** E017–E021 için doğrulama artık kirli. 2026 kullanılmadı.

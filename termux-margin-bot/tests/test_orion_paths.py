@@ -63,6 +63,14 @@ class TestPaths(unittest.TestCase):
                 best = max(d * ((x[0] if d == 1 else x[1]) / entry - 1) for x in p[:12])
                 self.assertAlmostEqual(e["h12"]["mfe"], best, places=12)
 
+    def test_risk_rejected_exit_does_not_mark_path_as_cut(self):
+        rows = eth()
+        s = self.conn.execute("SELECT bar_ts, side, entry_ts, entry, sl_dist, fx_exit_ts FROM signals "
+                              "ORDER BY bar_ts LIMIT 1").fetchone()
+        rec = PT.build_symbol(rows, [(*s, None, (False, True))])[0]     # ST: risk motoru reddetti (RED)
+        self.assertEqual(rec["end_reason"], "tam")
+        self.assertIsNone(rec["exc"]["st"])
+
     def test_no_lookahead(self):
         rows = eth()
         sigs = [r[:7] for r in self.conn.execute(

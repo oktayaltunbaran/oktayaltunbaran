@@ -57,4 +57,5 @@ kullanıcınındır. Emin değilsen önce sor.
 |---|---|
 | R1 portföy simülatörü | ✅ kapı geçti (ROADMAP §17), E016 referans ölçümü §18 |
 | R2 yol etiketleri (l4) | ✅ kapı geçti (ROADMAP §19): 41.619 sinyalde yoldan çıkış = l3, uyuşmayan 0 |
-| R3–R5 | başlamadı (her biri ayrı onay) |
+| R3 çıkış aileleri (E017–E021) | ✅ yapıldı (ROADMAP §20–21): hepsi FAILED, mevcut Supertrend çıkışı geçilemedi; PBO 0,115 |
+| R4–R5 | başlamadı (her biri ayrı onay) |
