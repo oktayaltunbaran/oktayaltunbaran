@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-455 test (ağ gerektirmez):
+466 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -773,6 +773,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_execution` | LiveBroker: emir sırası, SL başarısızsa acil kapatma, cross marjin reddi, likidasyon kontrolü, stop taşıma sırası, yetim emir temizliği |
 | `test_close` | /kapat: pozisyon bazında tuşlar + tümünü kapat, tek kullanımlık onay, süre basıştan, analiz turu sırasında hemen işlenir, mod filtresi, kısmi hatada özet (kısıtlamaya takılmaz), panel aynı fonksiyon; canlıda kapatma sonrası borsada pozisyon sıfır mı kontrolü (`test_execution`) |
 | `test_panel_pin` | Panel PIN'i: zayıf PIN reddi, diskte yalnız karma (0600), yeniden başlatmada geçerli, 5 hatadan sonra artan bekleme (doğru PIN de reddedilir, yeniden başlatma sıfırlamaz), POST /login: Host/Origin/gövde kontrolü, 1 yıllık HttpOnly çerez, Telegram bildirimi; `panel-pin` komutu (eşleşmeyen/zayıf PIN reddi, silme) |
+| `test_parity` | Telegram = panel = veritabanı: Türkçe sayı biçimi Python (`bot/fmt.py`) ve panel JS (`dashboard/static/fmt.js`) 400+ değerde birebir aynı; `/pozisyon` metnindeki her sayı = panel API; evrenden düşen coinde fiyat; mod süzgeci; `/rapor` = panel istatistiği (1000 sınırı yok); risk sayacı = risk motoru; ayar metni; kayıpsız kâr faktörü; canlı bakiye zamanı |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |

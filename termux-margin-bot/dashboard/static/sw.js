@@ -1,8 +1,8 @@
 /* Servis calisani: uygulama kabugunu (HTML/CSS/JS/simge) onbellege alir; bot kapaliyken
    bile uygulama acilir ve "baglanti yok" der. /api/ istekleri ASLA onbellekten verilmez:
    eski piyasa verisi canli veri gibi gosterilmez. Kabuk icin once ag, sonra onbellek. */
-const VERSION = "shell-v9";
-const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icons/icon-192.png",
+const VERSION = "shell-v10";
+const SHELL = ["/", "/fmt.js", "/app.js", "/style.css", "/manifest.webmanifest", "/icons/icon-192.png",
   "/vendor/lightweight-charts.standalone.production.js", "/img/orion-bg.jpg", "/img/orion-hero.jpg"];
 
 self.addEventListener("install", (e) => {

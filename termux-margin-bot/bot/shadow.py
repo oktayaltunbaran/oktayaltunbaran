@@ -66,6 +66,11 @@ R5_MIN_N, R5_MIN_DAYS, R5_MAX_DAYS = 30, 28, 180
 DAY_MS = 86_400_000
 
 
+def _num(v, d, sign=False):
+    from bot.fmt import num  # Turkce bicim (panel ile ayni, P4)
+    return num(v, d, sign)
+
+
 def start_key(book: str) -> str:
     return START_KEY if book == BOOK_ST else f"{START_KEY}:{book}"
 
@@ -311,17 +316,17 @@ def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None, live: bool = 
         if not r["n"]:
             lines.append(f"{esc(r['name'])}: kapanan islem yok · acik {r['open']}")
             continue
-        pf = f"{r['pf']:.2f}" if r["pf"] is not None else "-"
+        pf = f"{_num(r['pf'], 2)}" if r["pf"] is not None else "-"
         warn = "" if r["enough"] else " ⚠️ az ornek"
-        lines.append(f"{esc(r['name'])}: n={r['n']} · kazanma %{r['win_pct']:.0f} · net {r['net']:+.2f}$ · "
-                     f"KF {pf} · en buyuk dusus {r['max_dd']:.2f}$ · en uzun kayip serisi {r['max_loss_streak']}"
+        lines.append(f"{esc(r['name'])}: n={r['n']} · kazanma %{_num(r['win_pct'], 0)} · net {_num(r['net'], 2, True)}$ · "
+                     f"KF {pf} · en buyuk dusus {_num(r['max_dd'], 2)}$ · en uzun kayip serisi {r['max_loss_streak']}"
                      f" · acik {r['open']}{warn}")
     r5 = rep.get("r5")
     if r5:
         verdict = {None: "karar icin bekleniyor", "dustu": "ADAY DUSTU (fark <= 0)",
                    "aday_insana": "fark > 0: karar sizin (ayar degismez)", "yetersiz": "180 gunde yeterli islem yok"}
-        lines.append(f"R5 (E024) gercek ST modu - sizin sema: fark {r5['diff']:+.2f}$ · golge kapanan "
-                     f"{r5['shadow']['n']}/{r5['min_n']} · {r5['days']:.0f}/{r5['min_days']} gun · "
+        lines.append(f"R5 (E024) gercek ST modu - sizin sema: fark {_num(r5['diff'], 2, True)}$ · golge kapanan "
+                     f"{r5['shadow']['n']}/{r5['min_n']} · {_num(r5['days'], 0)}/{r5['min_days']} gun · "
                      f"{verdict.get(r5['decision'], r5['decision'])}")
     lines.append(f"<i>Golge islemler bakiyeyi etkilemez. {MIN_SAMPLE} islemden azi istatistik degildir; "
                  "gecmis sonuc gelecegi garanti etmez.</i>")

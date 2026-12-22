@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable, List, Optional
 
 from .exchanges import MarketSnapshot
@@ -12,27 +14,73 @@ from .strategy import Analysis
 from .telegram_api import esc
 
 
+# ---------------------------------------------------------------- Turkce sayi bicimi
+# Kural (panelde dashboard/static/fmt.js ile BIREBIR ayni; tests/test_parity.py iki tarafi karsilastirir):
+#   ondalik ayirici "," · binlik "." · yuvarlama: yarim sifirdan uzaga (JS toFixed ile ayni)
+#   fiyat: >= 1000 -> 2 ondalik · >= 1 -> en fazla 4 ondalik · < 1 -> 6 anlamli basamak (en fazla 12 ondalik)
+
+
+def _fixed(v: float, d: int) -> str:
+    q = Decimal(v).quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP) if d > 0 else \
+        Decimal(v).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    txt = f"{abs(q):f}"
+    ip, _, fp = txt.partition(".")
+    groups = []
+    while len(ip) > 3:
+        groups.insert(0, ip[-3:])
+        ip = ip[:-3]
+    groups.insert(0, ip)
+    out = ".".join(groups) + ("," + fp if fp else "")
+    return ("-" + out) if q < 0 else out
+
+
+def num(v: Optional[float], d: int = 2, sign: bool = False) -> str:
+    """Sabit ondalikli Turkce sayi: num(1234.5) = '1.234,50'; sign=True pozitife '+' ekler."""
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return "—"
+    out = _fixed(float(v), d)
+    if out.lstrip("-").replace(".", "").replace(",", "").strip("0") == "":
+        return out.lstrip("-")  # -0,00 yok
+    return ("+" + out) if sign and v > 0 else out
+
+
+def _strip(t: str) -> str:
+    return t.rstrip("0").rstrip(",") if "," in t else t
+
+
 def px(v: Optional[float]) -> str:
-    if v is None:
+    if v is None or (isinstance(v, float) and math.isnan(v)):
         return "—"
     a = abs(v)
     if a >= 1000:
-        return f"{v:,.2f}"
+        return num(v, 2)
     if a >= 1:
-        return f"{v:.4f}".rstrip("0").rstrip(".")
-    return f"{v:.6g}"
+        return _strip(num(v, 4))
+    if a == 0:
+        return "0"
+    d = min(12, 5 - math.floor(math.log10(a)))
+    return _strip(num(v, d))
 
 
 def pct(v: Optional[float], digits: int = 2, sign: bool = True) -> str:
     if v is None:
         return "—"
-    return f"{v:+.{digits}f}%" if sign else f"{v:.{digits}f}%"
+    return num(v, digits, sign) + "%"
 
 
 def usd(v: Optional[float]) -> str:
-    if v is None:
-        return "—"
-    return f"{v:+.2f}" if v < 0 or v > 0 else "0.00"
+    """Isaretli tutar: '+8,04' · '-21,00' · '0,00'."""
+    return num(v, 2, sign=True)
+
+
+def money(v: Optional[float]) -> str:
+    """Isaretsiz tutar: '3.000,00'."""
+    return num(v, 2)
+
+
+def g(v: Optional[float]) -> str:
+    """Gereksiz ondaligi atan kisa sayi (ayarlar icin): 300 -> '300', 7.5 -> '7,5'."""
+    return _strip(num(v, 4)) if v is not None else "—"
 
 
 def ts_str(ms: int) -> str:
@@ -100,7 +148,7 @@ def plan_block(pl) -> list:
     lines = [
         f"📍 <b>Islem plani (tahmini)</b> · {side_label(pl.side)}",
         f"Giris bolgesi <code>{px(pl.zone_low)} – {px(pl.zone_high)}</code>",
-        f"  (simdiki fiyatin %{abs(pl.distance_pct):.2f} {where})",
+        f"  (simdiki fiyatin %{num(abs(pl.distance_pct))} {where})",
         f"Stop  <code>{px(pl.sl)}</code> ({pct(sl_pct)})",
         f"Hedef <code>{px(pl.tp)}</code> ({pct(tp_pct)})",
         f"Iptal: 2s kapanis EMA200 ({px(pl.invalidation)}) {inv}",
@@ -141,9 +189,9 @@ def signal_text(
     lines += [
         f"Likid. ≈ <code>{px(plan.liq_est)}</code>",
         "",
-        f"Nominal {plan.notional:.2f} USDT · Marjin {plan.margin:.2f} USDT ({cfg.leverage}x izole)",
-        f"Stopta kayip ≈ <b>{plan.loss_at_sl:.2f} USDT</b>"
-        + (f" · Hedefte kar ≈ {plan.notional * (abs(tp_pct) / 100 - 2 * cfg.fee_rate):.2f} USDT" if plan.tp > 0 else ""),
+        f"Nominal {money(plan.notional)} USDT · Marjin {money(plan.margin)} USDT ({cfg.leverage}x izole)",
+        f"Stopta kayip ≈ <b>{money(plan.loss_at_sl)} USDT</b>"
+        + (f" · Hedefte kar ≈ {money(plan.notional * (abs(tp_pct) / 100 - 2 * cfg.fee_rate))} USDT" if plan.tp > 0 else ""),
     ]
     if plan.capped_by_leverage:
         lines.append("<i>Nominal, kaldirac/bakiye tavanina gore sinirlandi.</i>")
@@ -167,7 +215,7 @@ def trade_open_text(t: Trade, broker_name: str) -> str:
             f"Giris <code>{px(t.entry_price)}</code> · Miktar {t.base_qty:g}",
             f"Stop <code>{px(t.sl)}</code> · "
             + (f"Hedef <code>{px(t.tp)}</code>" if t.tp > 0 else "Cikis: Supertrend donusu (iz suren stop)"),
-            f"Likid. <code>{px(t.liq_price)}</code> · Nominal {t.notional_usdt:.2f} USDT",
+            f"Likid. <code>{px(t.liq_price)}</code> · Nominal {money(t.notional_usdt)} USDT",
             "Stop borsada (sunucu tarafli) tanimli.",
         ]
     )
@@ -184,35 +232,25 @@ def trade_close_text(t: Trade) -> str:
             f"{icon} <b>Pozisyon kapandi</b> · {esc(t.exit_reason)} · {side_label(t.side)} {esc(t.symbol)}",
             f"Giris {px(t.entry_price)} → Cikis {px(t.exit_price)}",
             f"Net K/Z <b>{usd(t.pnl_usdt)} USDT</b>"
-            + (f" ({r_mult:+.2f}R)" if r_mult is not None else "")
-            + f" · Komisyon ≈ {t.fees_usdt or 0:.2f}",
+            + (f" ({num(r_mult, 2, True)}R)" if r_mult is not None else "")
+            + f" · Komisyon ≈ {money(t.fees_usdt or 0)}",
         ]
     )
 
 
 def stats_text(trades: Iterable[Trade], title: str) -> str:
-    ts = list(trades)
-    if not ts:
+    from .views import stats  # panel ile ayni hesap
+    st = stats(list(trades))
+    if not st["trades"]:
         return f"<b>{esc(title)}</b>\nKapanmis islem yok."
-    pnls = [t.pnl_usdt or 0.0 for t in ts]
-    wins = [p for p in pnls if p > 0]
-    losses = [p for p in pnls if p <= 0]
-    gp, gl = sum(wins), -sum(losses)
-    pf = (gp / gl) if gl > 0 else float("inf")
-    eq = 0.0
-    peak = 0.0
-    mdd = 0.0
-    for p in pnls:
-        eq += p
-        peak = max(peak, eq)
-        mdd = max(mdd, peak - eq)
+    pf = "— (kayip yok)" if st["profit_factor"] is None else num(st["profit_factor"])
     return "\n".join(
         [
             f"<b>{esc(title)}</b>",
-            f"Islem {len(ts)} · Kazanan {len(wins)} · Kaybeden {len(losses)} · Isabet %{len(wins) / len(ts) * 100:.0f}",
-            f"Net K/Z <b>{sum(pnls):+.2f} USDT</b> · Kar faktoru {pf:.2f}",
-            f"Ort. kazanc {gp / len(wins) if wins else 0:.2f} · Ort. kayip {-gl / len(losses) if losses else 0:.2f}",
-            f"Maks. dusus {mdd:.2f} USDT",
+            f"Islem {st['trades']} · Kazanan {st['wins']} · Kaybeden {st['losses']} · Isabet %{num(st['win_rate'], 0)}",
+            f"Net K/Z <b>{usd(st['net'])} USDT</b> · Kar faktoru {pf}",
+            f"Ort. kazanc {money(st['avg_win'] or 0)} · Ort. kayip {num(st['avg_loss'] or 0)}",
+            f"Maks. dusus {money(st['max_dd'])} USDT",
         ]
     )
 
@@ -229,7 +267,7 @@ def st_plan_block(pl) -> list:
         "",
         f"<b>Sonraki islem:</b> {side_label(pl.side)}",
         f"Tetik  : 2s mum <code>{px(pl.trigger)}</code> {where} kapanirsa "
-        f"(fiyattan %{abs(pl.distance_pct):.2f} uzakta)",
+        f"(fiyattan %{num(abs(pl.distance_pct))} uzakta)",
         "Giris  : tetik mumunun kapanisi (piyasa emri)",
         f"Stop   : ≈ <code>{px(pl.sl)}</code> ({pct(sl_pct)}) · borsada durur",
         "Stop takibi: her 2s kapanista yeni Supertrend cizgisine (yalnizca lehte) tasinir",

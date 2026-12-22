@@ -49,6 +49,11 @@ H_MS = 3_600_000
 BTC = "BTC/USDT"
 
 
+def _num(v, d, sign=False):
+    from bot.fmt import num  # Turkce bicim (panel ile ayni, P4)
+    return num(v, d, sign)
+
+
 def tolerance_ms(hours: int) -> int:
     """Hedef zamandan en fazla bu kadar gec olculebilir (4s -> 1s, 24s -> 3s)."""
     return (1 if hours <= 4 else 3) * H_MS
@@ -181,18 +186,18 @@ def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None) -> str:
                      "ilk olcumler 4 saat sonra gelir.")
         return "\n".join(lines)
     since = ts_str(rep["since"]) if ts_str and rep.get("since") else "-"
-    lines.append(f"{rep['total']} bulgu · ilk kayit {esc(since)} · islem maliyeti ~%{rep['cost_pct']:.2f}")
+    lines.append(f"{rep['total']} bulgu · ilk kayit {esc(since)} · islem maliyeti ~%{_num(rep['cost_pct'], 2)}")
     for h, hz in rep["horizons"].items():
         lines.append(f"\n<b>{h} sonra</b> (bekleyen {hz['pending']}, kacirilan {hz['missed']})")
         for name, s in hz["groups"].items():
             if not s["n"]:
                 continue
             warn = "" if s["enough"] else " ⚠️ az ornek"
-            btc = f" · BTC ayni yon %{s['btc_avg_pct']:+.2f}" if s.get("btc_avg_pct") is not None else ""
-            lines.append(f"{esc(name)}: n={s['n']} · dogru yon %{s['hit_pct']:.0f} · maliyeti asan %{s['beat_cost_pct']:.0f}"
-                         f" · ort. %{s['avg_pct']:+.2f} (net %{s['net_avg_pct']:+.2f}){btc}{warn}")
+            btc = f" · BTC ayni yon %{_num(s['btc_avg_pct'], 2, True)}" if s.get("btc_avg_pct") is not None else ""
+            lines.append(f"{esc(name)}: n={s['n']} · dogru yon %{_num(s['hit_pct'], 0)} · maliyeti asan %{_num(s['beat_cost_pct'], 0)}"
+                         f" · ort. %{_num(s['avg_pct'], 2, True)} (net %{_num(s['net_avg_pct'], 2, True)}){btc}{warn}")
         if hz["mixed"]["n"]:
-            lines.append(f"⚪ karisik: n={hz['mixed']['n']} · ort. mutlak hareket %{hz['mixed']['avg_abs_pct']:.2f}")
+            lines.append(f"⚪ karisik: n={hz['mixed']['n']} · ort. mutlak hareket %{_num(hz['mixed']['avg_abs_pct'], 2)}")
     lines.append(f"<i>{MIN_SAMPLE} ornekten azi istatistik degildir. Dogru yon %50 civari = yazi-tura. "
                  "BTC ayni yonde benzer gidiyorsa basari tarayicinin degil piyasanindir. "
                  "Gecmis sonuc gelecegi garanti etmez.</i>")

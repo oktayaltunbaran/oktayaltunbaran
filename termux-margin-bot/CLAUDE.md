@@ -114,7 +114,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Görünüm (kullanıcı isteği 22.12.2026): ana sayfa üst görseli `dashboard/static/img/orion-hero.jpg`, uygulama içi
   arka plan `img/orion-bg.jpg` (kullanıcının kendi tasarımı). Tasarımdaki örnek rakamlar/"AI Insight Live"/Whale
   Tracker gösterilmez: yalnız gerçek veri, olmayan özellik "Yakında" (`tests/test_stability.TestOrionTheme`).
-- P3 tamam: `docs/PANEL_PARITY.md` (Telegram × panel × DB, farklar F1–F8). P4 bu listeyi `bot/views.py` ile kapatır.
+- P3 tamam: `docs/PANEL_PARITY.md` (Telegram × panel × DB, farklar F1–F8).
+- P4 tamam: gösterilen sayılar `bot/views.py` (stats, loss_streak, day_pnl, position_rows, scheme_text) ile tek yerde
+  hesaplanır; risk motoru da aynı fonksiyonu kullanır. **Sayı biçimi Türkçe** (kullanıcı kararı): `bot/fmt.py` ile
+  `dashboard/static/fmt.js` birebir aynı kural; birini değiştirirsen ötekini de değiştir (`tests/test_parity.py`).
+  Panelde `toFixed`/`toLocaleString` ile gösterim yapma; `TRF.*` kullan (SVG koordinatı ve sunucuya giden değer hariç).
 
 ## 3. Değişmez kurallar
 

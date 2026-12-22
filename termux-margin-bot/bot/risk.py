@@ -211,15 +211,11 @@ def check_guards(
         return GuardState(
             False, f"Bakiye {equity:.2f} < MIN_EQUITY_USDT {cfg.min_equity_usdt:g}: islem durduruldu"
         )
-    day_pnl = sum(t.pnl_usdt or 0.0 for t in closed_today)
+    from .views import day_pnl as _day_pnl, loss_streak  # panel ile ayni hesap (P4)
+    day_pnl = _day_pnl(closed_today)
     if day_pnl <= -cfg.max_daily_loss_usdt:
         return GuardState(False, f"Gunluk kayip limiti doldu ({day_pnl:.2f} USDT). UTC 00:00'da sifirlanir")
-    streak = 0
-    for t in reversed(recent_closed):
-        if (t.pnl_usdt or 0.0) < 0:
-            streak += 1
-        else:
-            break
+    streak = loss_streak(recent_closed)
     if streak >= cfg.max_consecutive_losses:
         return GuardState(False, f"Ust uste {streak} kayip: bot otomatik duraklatildi (/devam)")
     return GuardState(True)

@@ -59,3 +59,18 @@ Tarih: 22.12.2026 · Görev: `docs/PANEL_ARGE_PROMPT.md` v2, P3. Bu belgeyle kod
 
 - Her satırda "aynı / farklı (neden)" yazılı. ✅
 - Fark listesi kullanıcıya sunuldu; P4'e geçiş kullanıcı onayıyla. ⏳
+
+## 5. P4 sonucu (22.12.2026)
+
+Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,00229285` · `+8,04` · `22.12 04:32 UTC`).
+
+| Kod | Durum | Nasıl |
+|---|---|---|
+| F1 | ✅ | `bot/fmt.py` (`num/px/usd/money/pct/ts_str`) = `dashboard/static/fmt.js` (`TRF`); yarım sıfırdan uzağa yuvarlama; <1 fiyatta 6 anlamlı basamak. 400+ değerde Python = JS testi. Karne ve şema deneyi metinleri de Türkçe. |
+| F2 | ✅ | Panel fiyat listesine açık pozisyonların coinleri eklendi. |
+| F3 | ✅ | `/pozisyon`, `/durum`, `/kapat`, panel: yalnız geçerli mod; diğer mod ayrı satırda belirtilir. |
+| F4 | ✅ | `views.stats`, `views.loss_streak`, `views.day_pnl`: Telegram, panel ve risk motoru aynı fonksiyon. Panel sorguları mod süzgeçli, satır sınırı yok. |
+| F5 | ✅ | Kayıp yoksa kâr faktörü iki yerde de "— (kayıp yok)". |
+| F6 | ✅ | `equity_ts`. Panel 2 dk'dan eski canlı bakiyede "BAYAT (zaman)" gösterir. |
+| F7 | ✅ | `views.scheme_text` iki yerde aynı metin. |
+| F8 | ✅ | Pozisyonda "hedefte +21% ROI, brüt" (işlemin kendi hedef fiyatından). Ayarlarda "açık pozisyonlar açıldıkları andaki hedefle kapanır". |

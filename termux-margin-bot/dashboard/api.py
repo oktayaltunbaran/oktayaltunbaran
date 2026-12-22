@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from bot import indicators as ta
+from bot import views
 from bot.demo import DemoAccount, DemoError
 from bot.exchanges import closed_candles, perp_symbol, resolve_perp
 from bot.risk import utc_day_start_ms
@@ -109,7 +110,11 @@ class DashboardAPI:
         "open": "status='open'",
         "closed": "status='closed'",
         "closed_since": "status='closed' AND closed_at>=?",
+        "closed_mode": "status='closed' AND mode=?",
+        "closed_since_mode": "status='closed' AND closed_at>=? AND mode=?",
+        "open_mode": "status='open' AND mode=?",
     }
+    ALL = 10 ** 9  # istatistik/risk: tum satirlar (Telegram ve risk motoru gibi; P4 F4)
 
     def _trades(self, which: str, args: tuple = (), limit: int = 500) -> List[Trade]:
         where = self._WHERE[which]  # bilinmeyen kalip -> KeyError (dinamik SQL yok)
@@ -192,12 +197,15 @@ class DashboardAPI:
             "vault": (e.vault_status() if hasattr(e, "vault_status")
                       else ("present" if c.vault_file.exists() else "none")),
             "fixed": {"margin": c.fixed_margin_usdt, "leverage": c.leverage, "tp_roi_pct": c.tp_roi_pct,
-                      "sl_loss_usdt": c.sl_loss_usdt} if c.fixed else None,
+                      "sl_loss_usdt": c.sl_loss_usdt, "sl_roi_pct": c.sl_roi_pct} if c.fixed else None,
+            "scheme": views.scheme_text(c),
         }
         return wrap(data, "real", "bot")
 
     def prices(self) -> Dict[str, Any]:
         syms = self._symbols()
+        # Acik pozisyonlarin coinleri her zaman (evrenden dusse bile; P4 F2)
+        syms += [t.symbol for t in self._trades("open_mode", (self._mode(),)) if t.symbol not in syms]
 
         def fetch():
             # Tek istek: borsanin TUM vadeli fiyatlari (yuzlerce coin icin tek tek istek panel'i kilitliyordu).
@@ -228,7 +236,7 @@ class DashboardAPI:
             return rows
 
         try:
-            rows = self._cached("prices", 10, fetch)
+            rows = self._cached("prices:" + ",".join(syms), 10, fetch)
             return wrap(rows, "real", f"{self.cfg.exec_exchange} vadeli")
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")
@@ -571,6 +579,8 @@ class DashboardAPI:
             "realized": hist["net"], "unrealized": sum(upnl_known) if upnl_known else (0.0 if not pos else None),
             "day": hist["day"], "week": hist["week"], "month": hist["month"],
             "open_positions": len(pos), "available_is_estimate": mode != "paper",
+            # paper: DB'deki deger her zaman guncel; canli: son olcum zamani (bayatsa panel rozet gosterir; F6)
+            "equity_ts": now_ms() if mode == "paper" else self._live().get("equity_ts"),
         }
         return wrap(data, "simulated" if mode == "paper" else "real", mode)
 
@@ -649,45 +659,28 @@ class DashboardAPI:
 
     def positions(self) -> Dict[str, Any]:
         mode = self._mode()
-        trades = [t for t in self._trades("open") if t.mode == mode]
+        trades = self._trades("open_mode", (mode,))
+        trades.sort(key=lambda t: t.id or 0)
         prices = {p["symbol"]: p["last"] for p in (self.prices()["data"] or []) if p.get("last")}
-        rows = []
-        for t in trades:
-            mark = prices.get(t.symbol)
-            upnl = t.direction * (mark - t.entry_price) * t.base_qty if mark else None
-            rows.append({
-                "id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "mark": mark,
-                "sl": t.sl, "tp": t.tp or None, "liq": t.liq_price, "qty": t.base_qty, "notional": t.notional_usdt,
-                "upnl": upnl, "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
-            })
+        rows = views.position_rows(trades, prices.get, self.cfg.leverage)
         return wrap(rows, "simulated" if mode == "paper" else "real", mode)
 
     def history(self) -> Dict[str, Any]:
         mode = self._mode()
-        closed = [t for t in self._trades("closed", (), 1000) if t.mode == mode]
-        closed.sort(key=lambda t: t.closed_at or 0)
+        closed = self._trades("closed_mode", (mode,), self.ALL)
+        closed.sort(key=lambda t: (t.closed_at or 0, t.id or 0))
         now = now_ms()
         day0 = utc_day_start_ms(now)
 
         def pnl_since(ms):
             return sum(t.pnl_usdt or 0 for t in closed if (t.closed_at or 0) >= ms)
 
-        pnls = [t.pnl_usdt or 0 for t in closed]
-        wins = [p for p in pnls if p > 0]
-        losses = [-p for p in pnls if p <= 0]
-        eq, peak, mdd, curve = 0.0, 0.0, 0.0, []
+        eq, curve = 0.0, []
         for t in closed:
             eq += t.pnl_usdt or 0
-            peak = max(peak, eq)
-            mdd = max(mdd, peak - eq)
             curve.append({"t": t.closed_at, "v": round(eq, 4)})
-        stats = {
-            "trades": len(closed), "wins": len(wins), "win_rate": (len(wins) / len(closed) * 100) if closed else None,
-            "profit_factor": (sum(wins) / sum(losses)) if losses and sum(losses) > 0 else None,
-            "net": sum(pnls), "max_dd": mdd, "avg_win": (sum(wins) / len(wins)) if wins else None,
-            "avg_loss": (-sum(losses) / len(losses)) if losses else None,
-            "day": pnl_since(day0), "week": pnl_since(now - 7 * 86_400_000), "month": pnl_since(now - 30 * 86_400_000),
-        }
+        stats = {**views.stats(closed), "day": pnl_since(day0), "week": pnl_since(now - 7 * 86_400_000),
+                 "month": pnl_since(now - 30 * 86_400_000)}
         rows = [{"id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "exit": t.exit_price,
                  "pnl": t.pnl_usdt, "fees": t.fees_usdt, "reason": t.exit_reason, "opened_at": t.opened_at,
                  "closed_at": t.closed_at} for t in reversed(closed[-100:])]
@@ -697,17 +690,10 @@ class DashboardAPI:
     def risk(self) -> Dict[str, Any]:
         c = self.cfg
         mode = self._mode()
-        day = [t for t in self._trades("closed_since", (utc_day_start_ms(),)) if t.mode == mode]
+        day = self._trades("closed_since_mode", (utc_day_start_ms(), mode), self.ALL)
         reset = int(self._kv("streak_reset_ms", 0) or 0)
-        recent = sorted([t for t in self._trades("closed_since", (reset,)) if t.mode == mode],
-                        key=lambda t: t.closed_at or 0)
-        streak = 0
-        for t in reversed(recent):
-            if (t.pnl_usdt or 0) < 0:
-                streak += 1
-            else:
-                break
-        open_t = [t for t in self._trades("open") if t.mode == mode]
+        streak = views.loss_streak(self._trades("closed_since_mode", (reset, mode), self.ALL))  # = risk motoru
+        open_t = self._trades("open_mode", (mode,), self.ALL)
         equity = None
         if mode == "paper":
             equity = self._kv("paper_equity", c.paper_start_equity)
@@ -715,7 +701,7 @@ class DashboardAPI:
             equity = self._live().get("equity")
         data = {
             "equity": equity, "min_equity": c.min_equity_usdt,
-            "day_pnl": sum(t.pnl_usdt or 0 for t in day), "max_daily_loss": c.max_daily_loss_usdt,
+            "day_pnl": views.day_pnl(day), "max_daily_loss": c.max_daily_loss_usdt,
             "loss_streak": streak, "max_streak": c.max_consecutive_losses,
             "open_positions": len(open_t), "max_positions": c.max_open_positions,
             "open_risk": sum(t.risk_usdt for t in open_t),

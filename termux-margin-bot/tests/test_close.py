@@ -4,6 +4,7 @@ import time
 import unittest
 from unittest import mock
 
+from bot import fmt
 from bot.storage import Trade
 from tests.test_supertrend import StHarness
 
@@ -69,7 +70,7 @@ class TestCloseMenu(unittest.TestCase):
         net = sum(t.pnl_usdt for t in h.st.closed_trades())
         last = h.tg.texts()
         self.assertIn("3/3", last)
-        self.assertIn(f"{net:+.2f}", last)
+        self.assertIn(fmt.usd(net), last)                                # Turkce bicim (P4)
         self.assertTrue(any(mid == 7 for mid, _ in h.tg.edits))          # menu tuslari kaldirildi
         press(h, datas[3])
         self.assertEqual(len(h.st.closed_trades()), 3)

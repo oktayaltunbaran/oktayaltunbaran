@@ -21,7 +21,7 @@ import ccxt
 
 from dashboard.api import analysis_to_dict
 
-from . import fmt
+from . import fmt, views
 from .coins import RISKY, UNKNOWN, CoinUniverse
 from .config import ExchangeKeys, Settings
 from .exchanges import MarketData, MarketSnapshot, closed_candles, perp_symbol, resolve_perp
@@ -160,7 +160,7 @@ class Engine:
         recent = self.storage.closed_trades(reset, mode=self.broker.mode)
         try:
             eq = self.broker.equity()
-            self.live = {**self.live, "equity": eq}
+            self.live = {**self.live, "equity": eq, "equity_ts": now_ms()}
         except Exception as e:  # noqa: BLE001
             log.warning("equity: %s", e)
             eq = None
@@ -719,8 +719,8 @@ class Engine:
             "<b>Durum</b>",
             f"Mod: <b>{self.broker.mode.upper()}</b> · {esc(self.broker.name)}",
             f"Oto islem: {'ACIK' if self.auto else 'KAPALI (onayli)'} · {'⏸ DURAKLATILDI' if self.paused else '▶️ aktif'}",
-            f"Bakiye: {eq:.2f} USDT" if eq is not None else "Bakiye: okunamadi",
-            f"Acik pozisyon: {len(ot)}",
+            f"Bakiye: {fmt.money(eq)} USDT" if eq is not None else "Bakiye: okunamadi",
+            f"Acik pozisyon: {len([t for t in ot if t.mode == self.broker.mode])}" + self._other_mode_note(),
             f"Risk: {'✅ islem acilabilir' if guard.allowed else '⛔ ' + esc(guard.reason)}",
             f"Sonraki analiz: {fmt.ts_str(self.next_cycle_ms)}",
             self._symbols_line(),
@@ -729,7 +729,7 @@ class Engine:
         if prog:
             lines.append(f"Tarama suruyor: {prog[0]}/{prog[1]} coin")
         day = self.storage.closed_trades(utc_day_start_ms(), mode=self.broker.mode)
-        lines.append(f"Bugun: {len(day)} islem, {sum(t.pnl_usdt or 0 for t in day):+.2f} USDT")
+        lines.append(f"Bugun: {len(day)} islem, {fmt.usd(views.day_pnl(day))} USDT")
         self.notify("\n".join(lines))
 
     def _symbols_line(self) -> str:
@@ -759,25 +759,29 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 self.notify(f"{esc(sym)}: analiz yapilamadi ({esc(type(e).__name__)}: {esc(str(e)[:200])})")
 
+    def _other_mode_note(self) -> str:
+        other = [t for t in self.storage.open_trades() if t.mode != self.broker.mode]
+        return (f"\nℹ️ Ayrica {len(other)} adet {esc(other[0].mode)} pozisyonu var (bu modda "
+                f"{esc(self.broker.mode)} gosterilmez/kapatilamaz).") if other else ""
+
     def cmd_pozisyon(self, args):
-        ot = self.storage.open_trades()
-        if not ot:
-            self.notify("Acik pozisyon yok.")
+        rows = views.position_rows(self._closable(), self.broker.last_price, self.cfg.leverage)
+        note = self._other_mode_note()
+        if not rows:
+            self.notify("Acik pozisyon yok." + note)
             return
-        for t in ot:
-            try:
-                mark = self.broker.last_price(t.symbol)
-            except Exception:  # noqa: BLE001
-                mark = None
-            upnl = t.direction * (mark - t.entry_price) * t.base_qty if mark else None
+        for r in rows:
+            tgt = (f"Hedef {fmt.px(r['tp'])}" + (f" (hedefte {fmt.num(r['tp_roi'], 0, True)}% ROI, brut)"
+                                                  if r["tp_roi"] is not None else "")) if r["tp"] else "Cikis: Supertrend donusu"
             self.notify("\n".join([
-                f"{fmt.side_label(t.side)} <b>{esc(t.symbol)}</b> · {esc(t.mode)}",
-                f"Giris {fmt.px(t.entry_price)} · Simdi {fmt.px(mark)}",
-                f"Stop {fmt.px(t.sl)}{' (BE)' if t.breakeven_done else ''} · "
-                + (f"Hedef {fmt.px(t.tp)}" if t.tp > 0 else "Cikis: Supertrend donusu") + f" · Liq {fmt.px(t.liq_price)}",
-                f"Gerceklesmemis K/Z: <b>{fmt.usd(upnl)} USDT</b> (komisyon haric)",
-                f"Acilis {fmt.ts_str(t.opened_at)}",
+                f"{fmt.side_label(r['side'])} <b>{esc(r['symbol'])}</b> · {esc(r['mode'])}",
+                f"Giris {fmt.px(r['entry'])} · Simdi {fmt.px(r['mark'])}",
+                f"Stop {fmt.px(r['sl'])}{' (BE)' if r['breakeven'] else ''} · {tgt} · Liq {fmt.px(r['liq'])}",
+                f"Gerceklesmemis K/Z: <b>{fmt.usd(r['upnl'])} USDT</b> (komisyon haric)",
+                f"Acilis {fmt.ts_str(r['opened_at'])}",
             ]))
+        if note:
+            self.notify(note.strip())
 
     def _closable(self) -> List[Trade]:
         """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
@@ -1225,10 +1229,8 @@ class Engine:
             f"Strateji: <b>{c.strategy}</b> · giris: Supertrend({c.st_len},{c.st_mult:g}) donusu + EMA{c.ema_slow} yonu",
         ]
         if c.fixed:
-            sl_txt = f"-%{c.sl_roi_pct:g} ROI (~{c.sl_loss_usdt:g}$ net)" if c.sl_roi_pct > 0 else f"-{c.sl_loss_usdt:g}$ net"
-            lines.append(f"Sabit sema: {c.fixed_margin_usdt:g}$ x {c.leverage} = {c.fixed_margin_usdt * c.leverage:g}$ nominal · "
-                         f"hedef +%{c.tp_roi_pct:g} ROI (~{c.fixed_margin_usdt * c.tp_roi_pct / 100:g}$ net) · stop {sl_txt} "
-                         "(borsada stop-market)")
+            lines.append(f"Sabit sema: {esc(views.scheme_text(c))} (borsada stop-market; acik pozisyonlar "
+                         "acildiklari andaki hedefle kapanir)")
         elif c.trailing:
             lines.append(f"Risk bazli: islem basi risk {c.risk_per_trade_usdt:g}$ · marjin {c.margin_usdt:g}$ x {c.leverage} · "
                          f"stop ST∓{c.st_stop_atr:g}ATR (%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · cikis: ST donusu")
@@ -1313,9 +1315,9 @@ class Engine:
         ot = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         self.notify(
             f"💓 Bot calisiyor · {self.broker.mode.upper()} · bakiye "
-            + (f"{eq:.2f}" if eq is not None else "?")
+            + (fmt.money(eq) if eq is not None else "?")
             + f" USDT · acik pozisyon {len(ot)} · dun {len(prev)} islem, "
-            f"{sum(t.pnl_usdt or 0 for t in prev):+.2f} USDT",
+            f"{fmt.usd(views.day_pnl(prev))} USDT",
             silent=True,
         )
 
@@ -1339,7 +1341,7 @@ class Engine:
                 startup.append(f"🚨 Borsa baglanti testi BASARISIZ: {esc(e)}")
             self._warn_withdraw(startup)
         else:
-            startup.append(f"Paper bakiye: {self.broker.equity():.2f} USDT")
+            startup.append(f"Paper bakiye: {fmt.money(self.broker.equity())} USDT")
             if getattr(self.broker, "reset_note", None):
                 startup.append("ℹ️ " + esc(self.broker.reset_note))
         if self.cfg.auto_symbols and self.cfg.volume_symbols:
