@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-474 test (ağ gerektirmez):
+488 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -775,6 +775,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_panel_pin` | Panel PIN'i: zayıf PIN reddi, diskte yalnız karma (0600), yeniden başlatmada geçerli, 5 hatadan sonra artan bekleme (doğru PIN de reddedilir, yeniden başlatma sıfırlamaz), POST /login: Host/Origin/gövde kontrolü, 1 yıllık HttpOnly çerez, Telegram bildirimi; `panel-pin` komutu (eşleşmeyen/zayıf PIN reddi, silme) |
 | `test_parity` | Telegram = panel = veritabanı: Türkçe sayı biçimi Python (`bot/fmt.py`) ve panel JS (`dashboard/static/fmt.js`) 400+ değerde birebir aynı; `/pozisyon` metnindeki her sayı = panel API; evrenden düşen coinde fiyat; mod süzgeci; `/rapor` = panel istatistiği (1000 sınırı yok); risk sayacı = risk motoru; ayar metni; kayıpsız kâr faktörü; canlı bakiye zamanı |
 | `test_panel_ui` | Panel arayüzü (P5): tüm kontroller ≥ 44 px dokunma alanı, acil durdurma onay kutusu etiketinin tamamı dokunulabilir, Portföy'de botun pozisyonları demo hesaptan önce, veri yaşı ("12 sn önce", 2 dk'dan eskiyse sarı), ayarlarda tekrar eden etiket yok |
+| `test_panel_diag` | Eşitlik bekçisi (P6): Telegram kod yolu = panel API (9 sayı), farkı yakalar, salt okunur; JS hata günlüğü: anahtar/token/e-posta ayıklanır, çerez + Origin + CSRF + boyut + ayrı hız sınırı (işlem bütçesini yemez) |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |

@@ -119,6 +119,14 @@ class Storage:
         self.conn.executescript(SCHEMA)
         self.conn.commit()
 
+    @classmethod
+    def reader(cls, conn: sqlite3.Connection) -> "Storage":
+        """Salt okunur kopya: motorun sorgu yontemleri (open_trades, closed_trades, get) baska bir baglantiyla.
+        Panel esitlik bekcisi Telegram'in kod yolunu bununla calistirir; yazma/sema islemi yapmaz."""
+        st = cls.__new__(cls)
+        st.path, st.conn = None, conn
+        return st
+
     def close(self) -> None:
         self.conn.close()
 

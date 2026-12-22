@@ -8,7 +8,7 @@ Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
 | **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 31 dosya | **0 bulgu** |
 | **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
 | **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
-| **Pytest/unittest** | 474 test (panel arayüzü P5 + ana ekran simgesi: 8, Telegram–panel eşliği P4: 11, ORION görünümü: 1, panel PIN P2: 13, pozisyon kapatma P1: 10, ORION R5 gölge defteri: 7, ORION R4 meta-etiketleme: 11, ORION R3 çıkış aileleri: 14, ORION R2 yol etiketleri: 6, ORION R1 portföy simülatörü: 14, ORION T2 trader toplayıcısı: 6, ORION A3/T1/takip deneyleri: 13, ORION öz değerlendirme kapısı + durum modeli + rapor: 16, ORION sinyal hafızası + funding + kısmi etiketleme + istatistik: 17, ORION evren + davranış ölçüleri + ağ dayanıklılığı: 13, ORION veri + deney kaydı: 19, şema deneyi: 14, duman: 6, kararlılık: 6, varsayılanlar: 6, çoklu borsa: 12, demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
+| **Pytest/unittest** | 488 test (eşitlik bekçisi + JS hata günlüğü P6: 14, panel arayüzü P5 + ana ekran simgesi: 8, Telegram–panel eşliği P4: 11, ORION görünümü: 1, panel PIN P2: 13, pozisyon kapatma P1: 10, ORION R5 gölge defteri: 7, ORION R4 meta-etiketleme: 11, ORION R3 çıkış aileleri: 14, ORION R2 yol etiketleri: 6, ORION R1 portföy simülatörü: 14, ORION T2 trader toplayıcısı: 6, ORION A3/T1/takip deneyleri: 13, ORION öz değerlendirme kapısı + durum modeli + rapor: 16, ORION sinyal hafızası + funding + kısmi etiketleme + istatistik: 17, ORION evren + davranış ölçüleri + ağ dayanıklılığı: 13, ORION veri + deney kaydı: 19, şema deneyi: 14, duman: 6, kararlılık: 6, varsayılanlar: 6, çoklu borsa: 12, demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
 
 Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
 kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub
@@ -45,6 +45,12 @@ içinde gerçek HTTP istekleriyle test edildi.
   doğrulaması, tek kullanımlık nonce, 20 işlem/dk; işlemler ana döngüde Telegram ile aynı
   kod yolundan geçer; her işlem denetim kaydına yazılır ve Telegram'a bildirilir; tehlikeli
   işlemlerde (tümünü kapat) "KAPAT" yazma onayı.
+- Panel JS hata günlüğü (`POST /api/clientlog`, P6): `/api/action` ile aynı çerez + Origin + CSRF kontrolü,
+  ≤ 1 KB, yalnız `{msg, src, line}`, ayrı hız sınırı (10/dk; işlem bütçesini tüketmez). Metin kaydedilmeden önce
+  ayıklanır: URL sorgu dizgisi (`?t=` dahil), 20+ karakterlik anahtar benzeri dizgiler ve e-postalar `[gizli]`;
+  dosya adı yalnız taban ad. Yalnız bellekte (son 30) + bot logu; işlem tetiklemez.
+- Eşitlik bekçisi (`GET /api/diag`): Telegram'ın sorgu yolunu panelin salt okunur bağlantısıyla çalıştırır
+  (`Storage.reader`); yazma, bildirim veya işlem yok.
 - API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; loglarda maskeleme.
 - **Şifreli kasa** (`data/credentials.enc`, 0600): scrypt (N=2¹⁵, r=8, p=1, 16 bayt tuz) →
   AES-256-GCM (12 bayt rastgele nonce); başlık (biçim, sürüm, KDF parametreleri) AAD olarak

@@ -225,3 +225,4 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .chip.btn { min-width: var(--tap); justify-content: center; }
 .hint a { display: inline-block; padding: 14px 0; }
 .seg button { min-width: var(--tap); }
+.okbox { background: rgba(38,166,154,.12); border: 1px solid var(--up); color: #9fe3d9; border-radius: 8px; padding: 8px; font-size: 13px; margin: 8px 0; }

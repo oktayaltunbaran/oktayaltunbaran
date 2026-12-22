@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from bot import indicators as ta
-from bot import views
+from bot import fmt, views
 from bot.demo import DemoAccount, DemoError
 from bot.exchanges import closed_candles, perp_symbol, resolve_perp
 from bot.risk import utc_day_start_ms
@@ -546,6 +546,61 @@ class DashboardAPI:
             finally:
                 conn.close()
         return wrap(rep, "computed", "tarayici kayitlari + borsa fiyatlari")
+
+    # ------------------------------------------------------------------ P6 esitlik bekcisi
+    PARITY_KINDS = ("int", "usd", "money", "num0", "pf")
+
+    @staticmethod
+    def parity_text(kind: str, v: Any) -> str:
+        """Telegram metnindeki bicim (bot/fmt.py); panel JS ayni kurali TRF ile uygular (fmt.js)."""
+        if kind == "int":
+            return "—" if v is None else str(int(v))
+        if kind == "pf":
+            return "— (kayip yok)" if v is None else fmt.num(v)
+        if kind == "num0":
+            return fmt.num(v, 0)
+        return fmt.usd(v) if kind == "usd" else fmt.money(v)
+
+    def diag(self) -> Dict[str, Any]:
+        """'Telegram ile ayni mi?': Telegram'in kod yolu (bot Storage sorgulari + views + fmt) ile panel API'sinin
+        sayilarini yan yana koyar. Yalniz okur; islem, bildirim veya yazma yapmaz."""
+        mode = self._mode()
+        conn = self._db()
+        if conn is None:
+            return wrap({"parity": [], "all_same": None, "mode": mode}, "computed", "veritabani yok")
+        try:
+            st = Storage.reader(conn)
+            open_n = len([t for t in st.open_trades() if t.mode == mode])          # /durum, /pozisyon
+            s = views.stats(st.closed_trades(0, mode=mode))                         # /rapor
+            day = views.day_pnl(st.closed_trades(utc_day_start_ms(), mode=mode))    # /durum "Bugun"
+            reset = int(st.get("streak_reset_ms", 0) or 0)
+            streak = views.loss_streak(st.closed_trades(reset, mode=mode))         # risk motoru (guards)
+            eq = float(st.get("paper_equity", self.cfg.paper_start_equity)) if mode == "paper" else None
+        finally:
+            conn.close()
+        hs = self.history()["data"]["stats"]
+        rk = self.risk()["data"]
+        pos = self.positions()["data"]
+        rows = [
+            ("open_positions", "Açık pozisyon", "int", open_n, len(pos)),
+            ("trades", "Kapanan işlem", "int", s["trades"], hs["trades"]),
+            ("net", "Net K/Z (USDT)", "usd", s["net"], hs["net"]),
+            ("win_rate", "İsabet %", "num0", s["win_rate"], hs["win_rate"]),
+            ("profit_factor", "Kâr faktörü", "pf", s["profit_factor"], hs["profit_factor"]),
+            ("max_dd", "Maks. düşüş (USDT)", "money", s["max_dd"], hs["max_dd"]),
+            ("day_pnl", "Bugünkü K/Z (USDT)", "usd", day, rk["day_pnl"]),
+            ("loss_streak", "Üst üste kayıp", "int", streak, rk["loss_streak"]),
+        ]
+        if mode == "paper":
+            rows.append(("equity", "Bakiye (USDT)", "money", eq, rk["equity"]))
+        items = []
+        for key, label, kind, tg, pn in rows:
+            t, p = self.parity_text(kind, tg), self.parity_text(kind, pn)
+            items.append({"key": key, "label": label, "kind": kind, "telegram": t, "panel": pn, "panel_text": p,
+                          "same": t == p})
+        note = None if mode == "paper" else "Canlı bakiye Telegram'da borsadan anlık okunur; burada karşılaştırılmaz."
+        return wrap({"parity": items, "all_same": all(i["same"] for i in items), "mode": mode, "note": note},
+                    "computed", "telegram kod yolu × panel API")
 
     def experiment(self) -> Dict[str, Any]:
         """Sema deneyi: gercek paper (kullanici semasi) ve golge Supertrend, ayni sinyaller."""

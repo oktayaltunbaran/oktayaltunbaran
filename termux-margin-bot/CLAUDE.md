@@ -119,11 +119,14 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   hesaplanır; risk motoru da aynı fonksiyonu kullanır. **Sayı biçimi Türkçe** (kullanıcı kararı): `bot/fmt.py` ile
   `dashboard/static/fmt.js` birebir aynı kural; birini değiştirirsen ötekini de değiştir (`tests/test_parity.py`).
   Panelde `toFixed`/`toLocaleString` ile gösterim yapma; `TRF.*` kullan (SVG koordinatı ve sunucuya giden değer hariç).
-- P5 (onay bekliyor): her kontrol ≥ 44 px (`--tap`, `tests/test_panel_ui.py`); kart başlığındaki zaman `TRF.age`
+- P5 tamam (kullanıcı P6'ya geçti): her kontrol ≥ 44 px (`--tap`, `tests/test_panel_ui.py`); kart başlığındaki zaman `TRF.age`
   ("12 sn önce", 5 sn'de bir yenilenir, 2 dk'dan eski sarı). Portföy sırası: açık pozisyonlar, portföy, risk,
   performans, geçmiş, en sonda demo hesap. Yeni kontrol eklerken 44 px kuralına uy.
 - Ana ekran simgesi ve adı (kullanıcı isteği 22.12.2026): `icons/*.png` kullanıcının ORION görselinin logosundan
   (yörünge + mumlar + PROJECT ORION), manifest adı ve kısa adı "ORION" (kullanıcı: "Terminal" değil), sayfa ve kilit ekranı başlığı ORION. Simge değişirse sw sürümü artar.
+- P6 tamam: Ayarlar → "🩺 Telegram ile aynı mı?" (`DashboardAPI.diag`, `Storage.reader` ile Telegram'ın sorgu yolu ×
+  panel API; yeni gösterilen sayı eklenirse buraya da ekle). Panel JS hataları `POST /api/clientlog`
+  (`server.scrub` ile ayıklanır, bellekte son 30 + bot logu). Panel Ar-Ge v2 (P1–P6) bitti; P0 kullanıcı atladı.
 
 ## 3. Değişmez kurallar
 

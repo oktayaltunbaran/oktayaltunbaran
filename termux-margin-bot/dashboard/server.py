@@ -24,6 +24,7 @@ import re
 import secrets
 import threading
 import time
+from collections import deque
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -60,6 +61,22 @@ def load_token(data_dir: Path) -> str:
 def csrf_for(token: str) -> str:
     """Oturum anahtarindan turetilen CSRF anahtari (yalnizca ayni kokenden okunabilen /api/status ile verilir)."""
     return hmac.new(token.encode(), b"csrf-v1", hashlib.sha256).hexdigest()
+
+
+CLIENTLOG_MAX_BODY = 1024
+CLIENTLOG_PER_MIN = 10
+_SECRETISH = re.compile(r"[A-Za-z0-9_\-]{20,}")   # oturum anahtari, API anahtari, token benzeri her sey
+_QUERY = re.compile(r"\?[^\s'\"]*")               # URL sorgu dizgisi (?t=... dahil)
+_EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[A-Za-z]{2,}")
+
+
+def scrub(text: str, limit: int = 300) -> str:
+    """Panel JS hata metnini kaydetmeden once ayiklar: sorgu dizgisi, uzun anahtar benzeri dizgi, e-posta."""
+    t = "".join(ch for ch in str(text) if ch >= " " and ch != "\x7f")
+    t = _QUERY.sub("?[gizli]", t)
+    t = _EMAIL.sub("[gizli]", t)
+    t = _SECRETISH.sub("[gizli]", t)
+    return t[:limit]
 
 
 ACTION_RULES = {  # izinli islemler ve arguman dogrulamalari
@@ -138,13 +155,19 @@ def lock_page(pin_set: bool, msg: str = "") -> bytes:
 
 
 def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinStore] = None,
-                 notify=None):
+                 notify=None, client_errors: Optional[deque] = None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{h}" for h in allowed_hosts}
     csrf = csrf_for(token)
     limiter = RateLimiter(20)
+    log_limiter = RateLimiter(CLIENTLOG_PER_MIN)  # JS hata gunlugu islem butcesini tuketmez
+    client_errors = client_errors if client_errors is not None else deque(maxlen=30)
     seen_nonces: dict = {}
     nonce_lock = threading.Lock()
+
+    def _with_errors(r):
+        r["data"]["client_errors"] = list(client_errors)[::-1]
+        return r
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "MarginBotPanel"
@@ -281,6 +304,8 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 return self._json(403, {"error": "CSRF dogrulamasi basarisiz; sayfayi yenileyin"})
             if not (self.headers.get("Content-Type", "").startswith("application/json")):
                 return self._json(415, {"error": "JSON bekleniyor"})
+            if urlparse(self.path).path == "/api/clientlog":
+                return self._clientlog()
             if urlparse(self.path).path != "/api/action":
                 return self._json(404, {"error": "bulunamadi"})
             try:
@@ -326,6 +351,31 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 log.exception("panel islemi %s", action)
                 return self._json(500, {"error": f"{type(e).__name__}: {str(e)[:200]}"})
 
+        def _clientlog(self):
+            """Panel JS hatasi: yalniz kayit (islem yok). Govde {msg, src, line}; ayiklanir, sinirli tutulur."""
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                n = -1
+            if not (0 < n <= CLIENTLOG_MAX_BODY):
+                return self._json(413, {"error": "gecersiz govde boyutu"})
+            try:
+                body = json.loads(self.rfile.read(n))
+            except ValueError:
+                return self._json(400, {"error": "gecersiz JSON"})
+            if (not isinstance(body, dict) or set(body) - {"msg", "src", "line"} or not isinstance(body.get("msg"), str)
+                    or not isinstance(body.get("src", ""), str) or not isinstance(body.get("line", 0), int)):
+                return self._json(400, {"error": "gecersiz istek"})
+            if not log_limiter.allow():
+                return self._json(429, {"error": "cok fazla hata kaydi"})
+            src = urlparse(body.get("src") or "").path.rsplit("/", 1)[-1]
+            src = src if re.match(r"^[A-Za-z0-9_.-]{1,40}$", src) else "?"
+            e = {"ts": int(time.time() * 1000), "msg": scrub(body["msg"]), "src": src,
+                 "line": max(0, min(int(body.get("line") or 0), 10 ** 7))}
+            client_errors.append(e)
+            log.warning("panel JS hatasi: %s (%s:%s)", e["msg"], e["src"], e["line"])
+            return self._json(200, {"ok": True})
+
         def _api(self, name: str, qs: dict):
             q = {k: v[0] for k, v in qs.items()}
             routes = {
@@ -342,6 +392,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 "scanner": lambda: api.scanner(),
                 "scorecard": lambda: api.scorecard(),
                 "experiment": lambda: api.experiment(),
+                "diag": lambda: _with_errors(api.diag()),
                 "demo": lambda: api.demo_state(),
                 "pending": lambda: api.pending(),
                 "candles": lambda: api.candles(q.get("symbol", "BTC/USDT"), q.get("tf", "2h"),
@@ -381,19 +432,23 @@ class Dashboard:
         q = getattr(engine, "panel_notices", None)
         self.notify = notify or (q.put if q is not None else None)
         self.api = api or DashboardAPI(cfg, engine)
+        self.client_errors: deque = deque(maxlen=30)  # panel JS hatalari (ayiklanmis, yalniz bellekte + log)
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
+
+    def api_errors(self) -> list:
+        return list(self.client_errors)
 
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/?t={self.token}"
 
     def start(self) -> "Dashboard":
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port, self.pins, self.notify))
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors))
         self.httpd.daemon_threads = True
         if self.port == 0:
             self.port = self.httpd.server_address[1]
-            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port, self.pins, self.notify)
+            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="dashboard", daemon=True)
         self.thread.start()
         if not self.cfg.is_live:  # demo hesap izleyicisi: stop/hedef/likidasyon

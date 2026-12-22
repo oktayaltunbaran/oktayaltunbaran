@@ -89,4 +89,4 @@ class TestAppIcon(unittest.TestCase):
     def test_sw_serves_new_icon(self):
         """Simge degisince kabuk surumu artar; telefon eski simgeyi onbellekten gostermez."""
         sw = (STATIC / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('"shell-v12"', sw)
+        self.assertIn('"shell-v13"', sw)

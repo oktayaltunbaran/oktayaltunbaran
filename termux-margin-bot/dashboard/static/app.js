@@ -6,6 +6,28 @@ const $ = (id) => document.getElementById(id);
 const KIND = { real: "GERÇEK", computed: "HESAPLANAN", estimate: "TAHMİN", simulated: "SİMÜLASYON" };
 const state = { tab: "home", prevTab: "markets", symbols: [], sym: null, tf: "2h", chart: null, curve: null, timers: {},
   online: true, lastOk: null, mk: { prices: null, universe: null, filter: "all" } };
+/* P6: JS hatalari sunucuya (yalniz mesaj + dosya adi + satir; sunucu ayrica ayiklar). Sayfa basina en fazla
+   MAX_CLIENT_ERRORS, ayni mesaj bir kez; CSRF gelene kadar bekletilir. Islem tetiklemez. */
+const MAX_CLIENT_ERRORS = 5;
+const clientErr = { sent: new Set(), queue: [], n: 0 };
+function reportError(msg, src, line) {
+  const m = String(msg || "bilinmeyen hata").slice(0, 300);
+  if (clientErr.sent.has(m) || clientErr.n >= MAX_CLIENT_ERRORS) return;
+  clientErr.sent.add(m); clientErr.n += 1;
+  clientErr.queue.push({ msg: m, src: String(src || "").slice(0, 200), line: Number.isInteger(line) ? line : 0 });
+  flushErrors();
+}
+function flushErrors() {
+  if (!state.csrf) return;
+  while (clientErr.queue.length) {
+    const body = JSON.stringify(clientErr.queue.shift());
+    fetch("/api/clientlog", { method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrf }, body }).catch(() => {});
+  }
+}
+window.addEventListener("error", (e) => reportError(e.message, e.filename, e.lineno));
+window.addEventListener("unhandledrejection", (e) => reportError("Promise: " + (e.reason && e.reason.message || e.reason), "", 0));
+
 
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -97,6 +119,7 @@ async function loadStatus() {
     const s = await api("status");
     const d = s.data;
     state.csrf = s.csrf;
+    flushErrors();
     state.mode = d.mode;
     document.querySelectorAll(".demo-only").forEach((n) => n.classList.toggle("hidden", d.mode !== "paper"));
     const m = $("mode");
@@ -1090,7 +1113,38 @@ buildTicket();
 setInterval(() => { if (!document.hidden && state.mode === "paper" && (state.tab === "portfolio" || state.tab === "coin")) loadDemo(); }, 5000);
 
 function loadPortfolioTab() { loadDemo(); loadPortfolio(); loadRisk(); }
-function loadSettings() { loadStatus(); loadControl(); renderInstall(); }
+// P6: "Telegram ile ayni mi?" — sunucu Telegram'in kod yoluyla metni uretir; panel kendi sayisini TRF ile bicimler
+const PARITY_FMT = { int: (v) => (v === null || v === undefined ? "—" : String(v)), usd: TRF.usd, money: TRF.money,
+  num0: (v) => TRF.num(v, 0), pf: (v) => (v === null || v === undefined ? "— (kayip yok)" : TRF.num(v, 2)) };
+async function loadDiag() {
+  const box = $("diag"), errBox = $("client-errors");
+  try {
+    const r = await api("diag");
+    meta($("diag-meta"), r);
+    const d = r.data;
+    clear(box);
+    let allSame = true;
+    d.parity.forEach((x) => {
+      const panelText = (PARITY_FMT[x.kind] || String)(x.panel);
+      const same = x.same && panelText === x.telegram;
+      allSame = allSame && same;
+      box.append(el("div", { class: "row" },
+        el("div", { class: "grow" }, el("div", { class: "sym small" }, x.label),
+          el("div", { class: "sub" }, "Telegram " + x.telegram + " · Panel " + panelText)),
+        el("div", { class: "num " + (same ? "up" : "down") }, same ? "✅ aynı" : "❌ farklı")));
+    });
+    box.prepend(el("div", { class: d.parity.length ? (allSame ? "okbox" : "warnbox") : "empty" },
+      !d.parity.length ? "Veritabanı henüz yok." : allSame ? "✅ Panel ve Telegram aynı sayıları gösteriyor (" + d.mode + ")."
+        : "❌ Fark var. Ekran görüntüsünü gönderin; işlem yapmayın, önce kontrol edelim."));
+    if (d.note) box.append(el("div", { class: "hint" }, d.note));
+    clear(errBox);
+    if (!d.client_errors.length) errBox.append(empty("Panel hatası yok."));
+    d.client_errors.forEach((e) => errBox.append(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("div", { class: "sub wrap" }, e.msg), el("div", { class: "sub" }, e.src + ":" + e.line)),
+      el("div", { class: "num small" }, TRF.age(e.ts)))));
+  } catch (e) { clear(box).append(empty("Hata: " + e.message)); }
+}
+function loadSettings() { loadStatus(); loadControl(); renderInstall(); loadDiag(); }
 function loadCoin() { updateFavBtn(); loadChart(); loadDemo(); }
 const LOADERS = { home: loadHome, markets: loadMarket, coin: loadCoin, scanner: loadScannerTab, portfolio: loadPortfolioTab, settings: loadSettings };
 const TITLES = { home: "ORION", markets: "Piyasalar", scanner: "Tarayıcı", portfolio: "Portföy", settings: "Ayarlar" };
@@ -1121,6 +1175,7 @@ $("sym").addEventListener("change", (e) => { state.sym = e.target.value; $("titl
 $("fav-toggle").addEventListener("click", () => { if (state.sym) toggleFav(base(state.sym)); });
 $("mk-search").addEventListener("input", () => renderMarkets());
 $("mk-sort").addEventListener("change", () => renderMarkets());
+$("diag-run").addEventListener("click", () => loadDiag());
 setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
 setInterval(() => { if (!document.hidden) { loadStatus(); loadPendingBadge(); } }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadStatus(); LOADERS[state.tab](); } });
