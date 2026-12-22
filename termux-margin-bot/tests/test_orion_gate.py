@@ -181,6 +181,10 @@ class TestHoldoutRequired(unittest.TestCase):
         self.assertTrue(ok_h["holdout_ok"], ok_h["holdout_fails"])
         r.add_result("E9", {**ok_h, "checks": good["checks"]})
         r.set_status("E9", "PROMISING", "2026 da tuttu", actor="motor")
+        from orion.lab import report
+        txt = report.build(r.get("E9"))
+        self.assertIn("Dokunulmaz test 2026 (FX): tutulan", txt)          # 2026 sonucu raporda gorunur
+        self.assertIn("Dokunulmaz test (onceden yazili olcut): TUTTU", txt)
 
     def test_holdout_check_ignores_non_2026_and_needs_positive_mean(self):
         recs = synth(n=600, start=W._ms(2026, 2), edge=0.3)

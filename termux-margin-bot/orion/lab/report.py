@@ -12,7 +12,7 @@ import json
 import time
 from typing import Dict, List
 
-from .evaluate import CHECKS, promising_failures
+from .evaluate import CHECKS, _fmt, _fmt_ci, promising_failures
 from .registry import SECTIONS, is_hypothesis
 
 TITLES = dict(zip(SECTIONS, (
@@ -103,6 +103,19 @@ def build(exp: Dict) -> str:
         fails = promising_failures(last)
         sec["sonuc"].append("Motor karari: PROMISING kapisindan GECER." if not fails else
                             "Motor karari: PROMISING kapisindan gecmez -> " + "; ".join(fails))
+        for h in [r for r in results if r.get("kind") == "holdout"][-1:]:
+            st = h.get("stats") or {}
+            k, a = st.get("kept", {}), st.get("all", {})
+            if st:
+                sec["sonuclar"].append(
+                    f"Dokunulmaz test 2026 ({h.get('scheme', 'fx').upper()}): tutulan {st['n_kept']}/{st['n_all']} · "
+                    f"ort {_fmt(k.get('mean'))}R {_fmt_ci(st.get('kept_ci'))} · KF {_fmt(k.get('pf'), '.2f')} · "
+                    f"en uzun kayip serisi {k.get('max_loss_streak')} · hepsi {_fmt(a.get('mean'))}R -> fark "
+                    f"{_fmt(st.get('delta'))}R {_fmt_ci(st.get('delta_ci'))} · permutasyon p={_fmt(st.get('perm_p'), '.3f')}")
+                sec["risk"].append(f"Dokunulmaz test 2026: en buyuk dusus {_fmt(k.get('max_dd'), '.1f')}R · "
+                                   f"komisyon x2 ile tutulan ort {_fmt((st.get('fee2') or {}).get('kept_mean'))}R")
+            sec["sonuc"].append("Dokunulmaz test (onceden yazili olcut): " + (
+                "TUTTU" if h.get("holdout_ok") else "TUTMADI -> " + "; ".join(h.get("holdout_fails", []))))
     elif results:
         for r in results:
             sec["sonuclar"] += _reference_lines(r)

@@ -376,3 +376,36 @@ Bu deneyler A3/T1 sonuçları görülerek önerildi. Bu yüzden daha sıkı bir 
   - 2026 yalnızca dokunulmaz test açılırsa indirilir.
 - **İndirici iyileştirmesi:** metrics artık yalnızca sözleşmenin yaşadığı aylar için istenir.
   - Önceden listeden çıkmış coinlerde her gün deneniyordu; 25 coinde 12.626 boş istek oluşuyordu.
+
+## 16. E013–E015 sonuçları (22.12.2026)
+
+Veri:
+- 650 coinin metrics dosyaları indirildi (2024-05-15..2025-12-31): 223.883 dosya tamam, 10.590 dosya arşivde yok, hata 0. 571 coinde ölçü var.
+- 25 çekirdek coinin 2026 metrics'i `core` veritabanından kopyalandı: aynı kaynak, aynı kova kodu.
+  - 2025'te üst üste binen 109.525 kova birebir aynı çıktı.
+- Etiket l3 (571 coin yeniden etiketlendi, 260 sn).
+
+Doğrulama sonuçları (likidite ≥ 20M$, Holm ailesi E013–E015):
+
+| Deney | Şema | Tutulan / tümü | Tutulan ort | Fark [%95] | Holm p | Karar |
+|---|---|---|---|---|---|---|
+| E013 | ST | 1366/1899 | +0.136R | +0.068R [+0.026, +0.110] | 0.0015 | kapı geçti → 2026 açıldı |
+| E014 | FX | 1023/1899 | −0.002R | +0.058R [−0.027, +0.138] | 0.054 | FAILED (maliyet, taban, KF) |
+| E015 | FX | 6522/9334 | −0.002R | +0.056R [+0.024, +0.089] | 0.0015 | FAILED (maliyet ×2'de −0.088R; KF +0.07) |
+
+**E013, dokunulmaz test 2026 (ST, 25 coin):**
+- Tutulan: 852/1181, ort +0.079R [−0.064, +0.242], KF 1.24.
+- Tüm sinyaller: +0.047R. Fark +0.032R [−0.018, +0.086], permütasyon p = 0.065.
+- En uzun kayıp serisi 28; en büyük düşüş 61R.
+- Önceden yazılı ölçüt (fark > 0, tutulan ort > 0, n ≥ 100) **tuttu** → durum **PROMISING**.
+
+Dürüst okuma:
+- 2026'da yön doğru kaldı ama etki küçüldü. Güven aralıkları sıfırı kapsıyor, yani istatistiksel kesinlik yok.
+- Filtrenin asıl katkısı küçük. Kârın çoğu zaten Supertrend çıkışından geliyor: E000'da ST > FX.
+- **E015:** Kalabalık filtresinin etkisi tüm likit coinlere genelleşiyor. Ama kullanıcı şemasını (FX) kârlı yapmıyor; sorun çıkış şemasında.
+- **E014:** İki kayıp azaltan filtreyi birleştirmek de yetmiyor.
+
+Sonraki adım:
+- SHADOW_TESTING yalnızca insan onayıyla. Botun gölge altyapısında gerçek emir olmadan çalışır.
+- Gölge testten geçmek için n ≥ 30 işlem, ≥ 28 gün ve fark > 0 gerekir.
+- Üretime geçiş değildir.

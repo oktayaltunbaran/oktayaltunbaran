@@ -80,7 +80,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   APPROVED_FOR_HUMAN_REVIEW (yalnız insan; üretime geçiş değil). Hipotez sonucuna 6 kontrol zorunlu,
   kontrolleri yalnız `orion/lab/evaluate.py` hesaplar; eşikleri sonuca bakıp değiştirme.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
-- Durum: Faz 1–3 + A1 + A2 + A3 + T1 tamam (sonuçlar ROADMAP §14: hepsi FAILED; E001/E010 kayıp azaltıyor ama kârlı değil); tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
+- Durum: Faz 1–3 + A1 + A2 + A3 + T1 + T2 (toplayıcı telefonda saatlik) tamam. A3/T1 hepsi FAILED (§14). Takip E013–E015 (§16): E013 (E010 filtresi + Supertrend çıkışı) PROMISING, 2026 tuttu ama güven aralığı sıfırı kapsıyor; gölge test yalnız insan onayıyla. E014/E015 FAILED; tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 
