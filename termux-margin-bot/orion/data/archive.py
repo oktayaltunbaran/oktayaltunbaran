@@ -215,7 +215,8 @@ def months_between(start: str, end: str) -> List[str]:
 
 
 def plan(symbol: str, since: str, today: dt.date, kinds: Iterable[str] = ("klines", "funding"),
-         metrics_since: Optional[str] = None, listed: Optional[Dict[str, set]] = None) -> List[Tuple[str, str]]:
+         metrics_since: Optional[str] = None, listed: Optional[Dict[str, set]] = None,
+         metrics_until: Optional[str] = None) -> List[Tuple[str, str]]:
     """(tur, url) listesi. Bitmis aylar aylik dosya; icinde bulunulan ay gunluk (dun dahil).
     `listed` verilirse ({'klines': {'2021-01',..}, 'funding': {...}}) yalnizca arsivde VAR olan aylar
     istenir; gunluk dosyalar yalnizca son ayin aylik dosyasi varsa (sozlesme hala yasiyorsa) denenir."""
@@ -238,9 +239,13 @@ def plan(symbol: str, since: str, today: dt.date, kinds: Iterable[str] = ("kline
             out += [(kind, f"{BASE}/monthly/fundingRate/{pair}/{pair}-fundingRate-{m}.zip") for m in months(kind)]
         elif kind == "metrics":  # yalnizca gunluk dosya var
             d0 = dt.date.fromisoformat((metrics_since or since) + ("-01" if len(metrics_since or since) == 7 else ""))
-            n = (today - d0).days
-            out += [(kind, f"{BASE}/daily/metrics/{pair}/{pair}-metrics-{d0 + dt.timedelta(days=i):%Y-%m-%d}.zip")
-                    for i in range(max(0, n))]
+            end = today if not metrics_until else min(today, dt.date.fromisoformat(metrics_until) + dt.timedelta(days=1))
+            # yalnizca sozlesmenin yasadigi aylar (mum listesi) ve icinde bulunulan ay; olmayan gunler istenmez
+            live = None if listed is None else set(listed.get("klines", set())) | ({today.strftime("%Y-%m")} if alive else set())
+            for i in range(max(0, (end - d0).days)):
+                d = d0 + dt.timedelta(days=i)
+                if live is None or d.strftime("%Y-%m") in live:
+                    out.append((kind, f"{BASE}/daily/metrics/{pair}/{pair}-metrics-{d:%Y-%m-%d}.zip"))
         else:
             raise ValueError(kind)
     return out
@@ -262,6 +267,7 @@ PARSERS: Dict[str, Callable] = {"klines": parse_klines, "funding": parse_funding
 
 def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-01",
           kinds: Iterable[str] = ("klines", "funding"), metrics_since: Optional[str] = None,
+          metrics_until: Optional[str] = None,
           today: Optional[dt.date] = None, getter: Callable[[str], bytes] = http_get, workers: int = 4,
           retry_missing: bool = False, progress: Callable[[str], None] = lambda s: None,
           listed: Optional[Dict[str, Dict[str, set]]] = None, retries: int = 3,
@@ -274,7 +280,7 @@ def fetch(conn: sqlite3.Connection, symbols: Iterable[str], since: str = "2021-0
             if st == "ok" or (st == "missing" and not retry_missing
                               and not any(u.endswith(f"-{r}.zip") for r in recent))}
     jobs = [(k, s, u) for s in symbols
-            for k, u in plan(s, since, today, kinds, metrics_since, (listed or {}).get(s)) if u not in done]
+            for k, u in plan(s, since, today, kinds, metrics_since, (listed or {}).get(s), metrics_until) if u not in done]
     stats = {"planned": len(jobs), "ok": 0, "missing": 0, "error": 0, "rows": 0}
 
     def work(job):

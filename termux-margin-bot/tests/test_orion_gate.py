@@ -162,6 +162,51 @@ class TestStatusModel(unittest.TestCase):
         self.assertEqual(exps["E001"]["status"], "FAILED")        # A3 motor karari
 
 
+class TestHoldoutRequired(unittest.TestCase):
+    def test_followup_needs_2026_confirmation(self):
+        r = Registry(Path(tempfile.mkdtemp()) / "r.jsonl")
+        r.create("E9", holdout_required="evet", **F)
+        r.set_status("E9", "TESTING")
+        good = E.evaluate_filter(synth(), keep_good, features=["taker_share"], bad_coins=[], leak_errors=[])
+        r.add_result("E9", good)
+        with self.assertRaises(RegistryError):
+            r.set_status("E9", "PROMISING", "dogrulama yeterli sanildi")      # 2026 sonucu yok
+        r.open_holdout("E9", "kapi gecildi")
+        bad_h = E.holdout_check(synth(n=400, start=W._ms(2026, 2), edge=-0.5), keep_good, "fx")
+        self.assertFalse(bad_h["holdout_pass"])
+        r.add_result("E9", {**bad_h, "checks": good["checks"]})
+        with self.assertRaises(RegistryError):
+            r.set_status("E9", "PROMISING", "yine de")
+        ok_h = E.holdout_check(synth(n=600, start=W._ms(2026, 2), edge=0.8), keep_good, "fx")
+        self.assertTrue(ok_h["holdout_pass"], ok_h["holdout_fails"])
+        r.add_result("E9", {**ok_h, "checks": good["checks"]})
+        r.set_status("E9", "PROMISING", "2026 da tuttu", actor="motor")
+
+    def test_holdout_check_ignores_non_2026_and_needs_positive_mean(self):
+        recs = synth(n=600, start=W._ms(2026, 2), edge=0.3)
+        for x in recs:
+            x["fx_r"] -= 1.0                                   # fark var ama tutulanlar zararda
+        h = E.holdout_check(recs + synth(n=300), keep_good, "fx")
+        self.assertFalse(h["holdout_pass"])
+        self.assertTrue(any("tutulan ort" in f for f in h["holdout_fails"]))
+        self.assertEqual(h["stats"]["n_all"], 600)            # 2024-2025 sinyalleri sayilmaz
+
+    def test_followup_specs_use_recorded_cuts(self):
+        from orion.__main__ import REGISTRY
+        from orion.lab import followup
+        reg = Registry(REGISTRY)
+        sp = followup.specs(reg)
+        self.assertAlmostEqual(sp["E013"]["cut"], 64.63)
+        long_hi = {"side": "long", "features": {"crowd_ls_pct": 70.0, "taker_share": 0.9}}
+        short_hi = {"side": "short", "features": {"crowd_ls_pct": 70.0, "taker_share": 0.1}}
+        self.assertFalse(sp["E013"]["keep"](long_hi))      # kalabalik long'a yigilmis
+        self.assertTrue(sp["E013"]["keep"](short_hi))
+        self.assertTrue(sp["E014"]["keep"](short_hi))      # short: hizali taker 0.9, hizali kalabalik 30
+        self.assertIsNone(sp["E014"]["keep"]({"side": "long", "features": {"crowd_ls_pct": None, "taker_share": 0.9}}))
+        for eid in followup.FAMILY:
+            self.assertEqual(reg.get(eid)["holdout_required"], "evet")
+
+
 class TestReport(unittest.TestCase):
     def test_twelve_sections_with_engine_numbers(self):
         r = Registry(Path(tempfile.mkdtemp()) / "r.jsonl")

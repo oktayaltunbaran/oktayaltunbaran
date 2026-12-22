@@ -57,6 +57,7 @@ def main(argv=None) -> int:
     f = sub.add_parser("veri-indir", help="Binance arsivinden 2s mum, funding (ve istege bagli metrics)")
     f.add_argument("--coin", default="ALL", help="ALL (varsayilan) | CEKIRDEK (25 coin) | BTC,ETH")
     f.add_argument("--since", default="2021-01")
+    f.add_argument("--metrics-son", dest="metrics_until", default="", help="metrics bitis gunu (YYYY-MM-DD, dahil)")
     f.add_argument("--metrics", default="", help="bu tarihten (YYYY-MM veya YYYY-MM-DD) itibaren OI/oran verisi")
     f.add_argument("--workers", type=int, default=4)
     f.add_argument("--retry-missing", action="store_true")
@@ -77,6 +78,7 @@ def main(argv=None) -> int:
     d.add_argument("id", nargs="?")
     a3p = sub.add_parser("a3", help="A3 deneyleri E001 E002 E004 E006 (varsayilan yalnizca gosterir)")
     a3p.add_argument("--t1", action="store_true", help="T1 trader deneyleri E010-E012 (metrics gerekir)")
+    a3p.add_argument("--takip", action="store_true", help="takip deneyleri E013-E015 (2026 onayi zorunlu)")
     a3p.add_argument("--coin", default="ALL")
     a3p.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim, M$")
     a3p.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (yalnizca kaydi tutan makinede)")
@@ -128,7 +130,7 @@ def main(argv=None) -> int:
         listed = universe.listings(conn, coins, archive.http_text, workers=workers,
                                    progress=lambda m: print(m, flush=True))
         st = archive.fetch(conn, coins, since=a.since, kinds=kinds, metrics_since=a.metrics or None,
-                           workers=workers, retry_missing=a.retry_missing, listed=listed,
+                           metrics_until=a.metrics_until or None, workers=workers, retry_missing=a.retry_missing, listed=listed,
                            progress=lambda s: print(s, flush=True))
         print(f"bitti {time.time() - t0:.0f} sn: {st}  ->  {db_path()}")
         return 1 if st["error"] else 0
@@ -164,28 +166,47 @@ def main(argv=None) -> int:
 
 
 def a3_cmd(conn, a) -> int:
-    from .lab import a3, t1
+    from .lab import a3, followup, t1
     t0 = time.time()
     coins = _coins(a.coin, conn)
-    mod, name = (t1, "t1") if a.t1 else (a3, "a3")
-    res = mod.run(conn, coins, min_qv=a.likidite * 1e6, progress=lambda m: print(m, flush=True))
+    reg = Registry(REGISTRY)
+    say = lambda m: print(m, flush=True)  # noqa: E731
+    if a.takip:
+        mod, name = followup, "takip"
+        res = followup.run(conn, coins, reg, min_qv=a.likidite * 1e6, progress=say)
+    else:
+        mod, name = (t1, "t1") if a.t1 else (a3, "a3")
+        res = mod.run(conn, coins, min_qv=a.likidite * 1e6, progress=say)
     print(mod.text(res))
     out = db_path().parent / f"orion_{name}.json"
     out.write_text(json.dumps(res, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {out}")
-    if a.kaydet:
-        reg = Registry(REGISTRY)
+    if not a.kaydet:
         for eid in mod.FAMILY:
-            r = res[eid]
-            if reg.get(eid)["status"] == "RESEARCHING":
-                reg.set_status(eid, "TESTING", f"{name.upper()} motoru", actor="motor")
-            reg.add_result(eid, r)
-            st, why = r["decision"]
-            if st != "TESTING":
-                reg.set_status(eid, st, why, actor="motor")
-            print(f"{eid}: kayda yazildi -> {st}")
-    else:
+            if a.takip and reg.get(eid)["holdout"]:
+                h = followup.holdout(conn, coins, reg, eid, a.likidite * 1e6)
+                print(f"{eid} dokunulmaz test (kayitta acik): {'TUTTU' if h['holdout_pass'] else 'TUTMADI'} "
+                      f"{'; '.join(h['holdout_fails'])}")
         print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in mod.FAMILY:
+        r = res[eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", f"{name.upper()} motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
+        if a.takip and st == "PROMISING":
+            # dogrulamada kapi gecildi: dokunulmaz test bir kez acilir, ayni kural 2026'da sinanir
+            reg.open_holdout(eid, "dogrulamada A2 kapisi gecildi; takip deneyi 2026 onayi ister")
+            h = followup.holdout(conn, coins, reg, eid, a.likidite * 1e6)
+            h["checks"] = r["checks"]
+            reg.add_result(eid, h)
+            st, why = ("PROMISING", "dogrulama + dokunulmaz test tuttu") if h["holdout_pass"] else \
+                ("FAILED", "dokunulmaz testte tutmadi: " + "; ".join(h["holdout_fails"]))
+            print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_pass'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
+        if st != "TESTING":
+            reg.set_status(eid, st, why, actor="motor")
+        print(f"{eid}: kayda yazildi -> {st}")
     return 0
 
 

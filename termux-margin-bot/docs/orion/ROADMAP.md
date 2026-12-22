@@ -356,3 +356,23 @@ Kurallar `orion/lab/a3.py`'de sabit. Bu bölüm sonuçlar görülmeden commit ed
   - E013: E010 filtresi + Supertrend çıkışı.
   - E014: E001 + E010 birlikte.
   - E015: E010 tüm likit coinlerde (metrics genişletmesi).
+
+## 15. E013–E015 ön kaydı (22.12.2026, sonuçlardan ÖNCE)
+
+Bu deneyler A3/T1 sonuçları görülerek önerildi. Bu yüzden daha sıkı bir kural geçerli:
+- Doğrulamada A2 kapısı geçilirse dokunulmaz test (2026) **bir kez** açılır.
+- Aynı kural orada da tutmalıdır: fark > 0, tutulan ortalama > 0, n ≥ 100.
+- Kayıt motoru bunu `holdout_required` alanıyla zorunlu kılar; test edildi.
+- Eşikler yeniden hesaplanmaz, önceki deneylerin kayıtlı eşikleri kullanılır: E001 0.5104, E010 64.63.
+
+| Deney | Kural | Şema | Evren |
+|---|---|---|---|
+| E013 | E010 | Supertrend | 25 çekirdek coin |
+| E014 | E001 ve E010 birlikte | FX | 25 çekirdek coin |
+| E015 | E010 | FX | Doğrulamada likit sinyali olan 650 coin |
+
+- **Holm ailesi:** E013–E015.
+- **E015 verisi:** metrics 2024-05-15..2025-12-31.
+  - 2026 yalnızca dokunulmaz test açılırsa indirilir.
+- **İndirici iyileştirmesi:** metrics artık yalnızca sözleşmenin yaşadığı aylar için istenir.
+  - Önceden listeden çıkmış coinlerde her gün deneniyordu; 25 coinde 12.626 boş istek oluşuyordu.

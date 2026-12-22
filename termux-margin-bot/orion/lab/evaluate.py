@@ -20,6 +20,8 @@ Kontroller (her biri gecti / kaldi / yok + detay):
              Holm duzeltmesi A3'te uygulanir (`holm_p` alani).
 
 PROMISING kapisi = 6 kontrolun hepsi "gecti" + KF artisi >= 0.10 (ROADMAP onceden yazili kriter).
+Sonuclar gorulerek tasarlanan deneylerde (create alani holdout_required="evet") ayrica dokunulmaz
+test (2026) sonucu gerekir: `holdout_check` (fark > 0, tutulan ort > 0, n >= 100).
 SHADOW_TESTING / PAPER_TRADING kapisi: onceki asamanin "golge" / "paper" sonucu n >= 30, >= 28 gun.
 """
 
@@ -204,6 +206,35 @@ def _fmt_ci(ci) -> str:
     return "-" if not ci else f"[{ci[0]:+.3f}, {ci[1]:+.3f}]"
 
 
+def holdout_check(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]], scheme: str) -> Dict:
+    """Dokunulmaz test (2026) degerlendirmesi: ayni kural, ayni sema; yalnizca holdout sinyalleri."""
+    key, fee_key = f"{scheme}_r", f"{scheme}_fee"
+    rows, mask = [], []
+    for r in recs:
+        if W.split_of(r["bar_ts"]) != "holdout":
+            continue
+        k = keep(r)
+        if k is None:
+            continue
+        rows.append(r)
+        mask.append(bool(k))
+    res: Dict = {"kind": "holdout", "split": "holdout", "scheme": scheme}
+    if not rows:
+        res.update({"holdout_pass": False, "holdout_fails": ["2026'da olculebilen sinyal yok"]})
+        return res
+    st = split_stats(rows, mask, key, fee_key)
+    fails = []
+    if st["n_kept"] < MIN_N:
+        fails.append(f"n={st['n_kept']} < {MIN_N}")
+    if st["delta"] is None or st["delta"] <= 0:
+        fails.append(f"fark {_fmt(st['delta'])}R <= 0")
+    km = st["kept"].get("mean")
+    if km is None or km <= 0:
+        fails.append(f"tutulan ort {_fmt(km)}R <= 0")
+    res.update({"stats": st, "holdout_pass": not fails, "holdout_fails": fails})
+    return res
+
+
 def promising_failures(result: Dict) -> List[str]:
     """Bos liste = PROMISING kapisindan gecer."""
     fails = []
@@ -227,7 +258,14 @@ def gate_failures(exp: Dict, target: str) -> List[str]:
         cand = [r for r in res if r.get("kind") == "filtre" and r.get("split") == "dogrulama"]
         if not cand:
             return ["dogrulama bolumunden motor sonucu (kind=filtre) yok"]
-        return promising_failures(cand[-1])
+        fails = promising_failures(cand[-1])
+        if str(exp.get("holdout_required", "")).strip() == "evet":
+            hold = [r for r in res if r.get("split") == "holdout"]
+            if not hold:
+                fails.append("bu deney dokunulmaz test (2026) onayi ister; holdout sonucu yok")
+            elif hold[-1].get("holdout_pass") is not True:
+                fails.append("dokunulmaz testte tutmadi: " + "; ".join(hold[-1].get("holdout_fails", [])))
+        return fails
     need = {"SHADOW_TESTING": None, "PAPER_TRADING": "golge", "APPROVED_FOR_HUMAN_REVIEW": "paper"}[target]
     if need is None:
         return []
