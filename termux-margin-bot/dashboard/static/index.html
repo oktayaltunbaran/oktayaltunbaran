@@ -184,27 +184,14 @@
 
   <!-- ======================================================== PORTFOY -->
   <section id="tab-portfolio" class="tab">
-    <div class="card demo-only hidden">
-      <div class="card-h"><h2>🎮 Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
-      <div id="demo-sum"></div>
-      <div class="controls mt8">
-        <button id="demo-deposit" class="btn">➕ Bakiye ekle</button>
-        <button id="demo-new" class="btn primary">📈 Yeni işlem</button>
-      </div>
-      <h3 class="mt8">Açık demo pozisyonlar</h3>
-      <div id="demo-pos" class="list"></div>
-      <h3 class="mt8">Demo işlem geçmişi</h3>
-      <div id="demo-hist" class="list"></div>
-      <p class="hint">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
-      <div id="pf" class="grid"></div>
-    </div>
     <div class="card">
       <div class="card-h"><h2>Açık pozisyonlar</h2><span id="pos-meta" class="meta"></span></div>
       <div id="positions" class="list"></div>
       <div id="pos-actions" class="actions"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
+      <div id="pf" class="grid"></div>
     </div>
     <div class="card">
       <div class="card-h"><h2>Risk izleme</h2><span id="risk-meta" class="meta"></span></div>
@@ -218,6 +205,19 @@
     <div class="card">
       <div class="card-h"><h2>İşlem geçmişi</h2></div>
       <div id="history" class="list"></div>
+    </div>
+    <div class="card demo-only hidden">
+      <div class="card-h"><h2>🎮 Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
+      <div id="demo-sum"></div>
+      <div class="controls mt8">
+        <button id="demo-deposit" class="btn">➕ Bakiye ekle</button>
+        <button id="demo-new" class="btn primary">📈 Yeni işlem</button>
+      </div>
+      <h3 class="mt8">Açık demo pozisyonlar</h3>
+      <div id="demo-pos" class="list"></div>
+      <h3 class="mt8">Demo işlem geçmişi</h3>
+      <div id="demo-hist" class="list"></div>
+      <p class="hint">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
     </div>
   </section>
 

@@ -34,6 +34,15 @@ const TRF = (() => {
     const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
     return p(d.getUTCDate()) + "." + p(d.getUTCMonth() + 1) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + " UTC";
   }
-  return { num, px, pct, usd, money, g, ts };
+  function age(ms, now) {  // veri yasi: "az önce" · "12 sn önce" · "3 dk önce" · "2 sa önce" · 1 gunden eskiyse tarih
+    if (!ms) return "—";
+    const s = Math.floor(((now === undefined ? Date.now() : now) - ms) / 1000);
+    if (s < 5) return "az önce";
+    if (s < 60) return s + " sn önce";
+    if (s < 3600) return Math.floor(s / 60) + " dk önce";
+    if (s < 86400) return Math.floor(s / 3600) + " sa önce";
+    return ts(ms);
+  }
+  return { num, px, pct, usd, money, g, ts, age };
 })();
 if (typeof module !== "undefined") module.exports = TRF;

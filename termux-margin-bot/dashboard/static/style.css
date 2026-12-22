@@ -209,3 +209,19 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .trust { text-align: center; font-size: 13px; color: var(--cyan); margin: 4px 0 14px; padding: 10px; border-radius: 14px;
   border: 1px solid rgba(46,230,214,.25); background: rgba(7,10,24,.6); }
 @media (max-width: 360px) { .pf-big { font-size: 25px; } .mini-v { font-size: 14px; } }
+
+/* P5 dokunma alani */
+:root { --tap: 44px; }
+.btn, select, .chip.btn, .star, .search, .btn.small, .check, .tabs button, .qnav button, .seg button {
+  min-height: var(--tap);
+}
+.star { min-width: var(--tap); display: inline-flex; align-items: center; justify-content: center; }
+.btn.small { padding: 8px 14px; font-size: 13px; min-width: 64px; }
+.chip.btn { display: inline-flex; align-items: center; padding: 0 14px; }
+.check { padding: 4px 0; font-size: 14px; color: var(--text); cursor: pointer; }
+.check input { width: 22px; height: 22px; min-height: 22px; accent-color: var(--down); margin: 0; }
+.check { min-height: var(--tap); }
+.age.stale { color: var(--warn); font-weight: 600; }
+.chip.btn { min-width: var(--tap); justify-content: center; }
+.hint a { display: inline-block; padding: 14px 0; }
+.seg button { min-width: var(--tap); }

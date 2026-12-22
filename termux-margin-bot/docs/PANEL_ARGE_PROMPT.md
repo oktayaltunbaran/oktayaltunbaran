@@ -102,7 +102,7 @@ değiştiren her karar kullanıcınındır. Emin değilsen önce sor.
 | P2 kalıcı giriş | ✅ 22.12.2026: kullanıcı "Kendi PIN'im" seçti; `python main.py panel-pin`, kilit ekranında PIN, 13 yeni test, 454 test OK, tarayıcıda uçtan uca denendi; telefonda doğrulama bekleniyor |
 | P3 uyum envanteri | ✅ 22.12.2026: `docs/PANEL_PARITY.md` — 21 satır, 8 fark (F1–F8; en önemlisi F2 evren dışı pozisyon fiyatı, F1 sayı biçimi); kod değişmedi |
 | P4 ortak çekirdek | ✅ 22.12.2026: `bot/views.py` + Türkçe biçim (`bot/fmt.py` = `dashboard/static/fmt.js`); F1–F8 kapandı; 11 eşlik testi, 466 test OK |
-| P5 arayüz | — |
+| P5 arayüz | 🟡 22.12.2026 uygulandı, kullanıcı onayı bekliyor: 44 px dokunma alanı (Playwright denetimi 27 → 0 küçük kontrol), veri yaşı, Portföy sırası (bot önce, demo sonda), tekrar eden etiket; 6 test, 472 OK |
 | P6 eşitlik bekçisi | — |
 
 ---

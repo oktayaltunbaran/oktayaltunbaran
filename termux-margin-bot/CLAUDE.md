@@ -119,6 +119,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   hesaplanır; risk motoru da aynı fonksiyonu kullanır. **Sayı biçimi Türkçe** (kullanıcı kararı): `bot/fmt.py` ile
   `dashboard/static/fmt.js` birebir aynı kural; birini değiştirirsen ötekini de değiştir (`tests/test_parity.py`).
   Panelde `toFixed`/`toLocaleString` ile gösterim yapma; `TRF.*` kullan (SVG koordinatı ve sunucuya giden değer hariç).
+- P5 (onay bekliyor): her kontrol ≥ 44 px (`--tap`, `tests/test_panel_ui.py`); kart başlığındaki zaman `TRF.age`
+  ("12 sn önce", 5 sn'de bir yenilenir, 2 dk'dan eski sarı). Portföy sırası: açık pozisyonlar, portföy, risk,
+  performans, geçmiş, en sonda demo hesap. Yeni kontrol eklerken 44 px kuralına uy.
 
 ## 3. Değişmez kurallar
 

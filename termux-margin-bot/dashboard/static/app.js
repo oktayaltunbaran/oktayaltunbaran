@@ -36,11 +36,22 @@ const fmtTime = (ms) => TRF.ts(ms);
 const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 const base = (s) => String(s).split("/")[0];
 
+// Veri yasi: "12 sn önce" (5 sn'de bir guncellenir); 2 dk'dan eskiyse sari (P5)
 function meta(node, resp, extra) {
   clear(node).append(
     el("span", { class: "kind " + resp.kind }, KIND[resp.kind] || resp.kind),
-    (resp.source ? resp.source + " · " : "") + fmtTime(resp.ts) + (extra ? " · " + extra : ""));
+    (resp.source ? resp.source + " · " : ""), el("span", { class: "age", "data-ts": String(resp.ts || "") }, TRF.age(resp.ts)),
+    (extra ? " · " + extra : ""));
 }
+function refreshAges() {
+  document.querySelectorAll(".age[data-ts]").forEach((n) => {
+    const ts = Number(n.getAttribute("data-ts"));
+    n.textContent = TRF.age(ts || null);
+    n.classList.toggle("stale", !!ts && Date.now() - ts > 120000);
+    n.title = ts ? fmtTime(ts) : "";
+  });
+}
+setInterval(() => { if (!document.hidden) refreshAges(); }, 5000);
 const empty = (txt) => el("div", { class: "empty" }, txt);
 
 /* Her istek en fazla API_TIMEOUT_MS bekler: yanit vermeyen bir uc nokta tarayicinin sunucu
@@ -687,7 +698,7 @@ async function loadControl() {
           closeAll ? el("div", { class: "warnbox" }, "• TÜM açık pozisyonlar piyasa fiyatından KAPATILIR") : "• Açık pozisyonlar borsadaki stoplarla korunmaya devam eder"] });
       if (yes) act("emergency", { close_all: closeAll }, estop);
     });
-    box.append(estop, el("label", { class: "chk", for: "estop-close" }, chk, "Tüm açık pozisyonları da kapat"));
+    box.append(estop, el("label", { class: "chk check", for: "estop-close" }, chk, "Tüm açık pozisyonları da kapat"));
   } catch (e) { box.append(empty("Hata: " + e.message)); }
 }
 
@@ -895,7 +906,7 @@ function renderSystem(s) {
   const box = clear($("system"));
   const kv = [
     ["Mod", d.mode === "live" ? "CANLI" : "Paper (simülasyon)"], ["Borsa", d.exchange + (d.testnet ? " (demo)" : "")],
-    ["Strateji", d.strategy + " · " + d.timeframe], ["Risk modu", d.risk_mode + " · " + d.scheme + (d.fixed ? " · açık pozisyonlar açıldıkları andaki hedefle kapanır" : "")],
+    ["Strateji", d.strategy + " · " + d.timeframe], ["Risk şeması", d.scheme + (d.fixed ? " · açık pozisyonlar açıldıkları andaki hedefle kapanır" : "")],
     ["Oto işlem", d.auto_trade ? "AÇIK" : "kapalı (onaylı)"], ["Duraklatma", d.paused ? "EVET" : "hayır"],
     ["Borsa uzlaştırma", d.reconciled === null ? "—" : d.reconciled ? "✅ tamam" : "⏳ bekliyor"],
     ["Son analiz", fmtTime(d.last_cycle_ms) + (d.cycle_seconds ? " (" + TRF.num(d.cycle_seconds, 0) + " sn)" : "")],
