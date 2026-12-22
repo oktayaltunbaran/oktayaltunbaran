@@ -79,6 +79,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Durum modeli: RESEARCHING → TESTING → FAILED/REJECTED/PROMISING → SHADOW_TESTING → PAPER_TRADING →
   APPROVED_FOR_HUMAN_REVIEW (yalnız insan; üretime geçiş değil). Hipotez sonucuna 6 kontrol zorunlu,
   kontrolleri yalnız `orion/lab/evaluate.py` hesaplar; eşikleri sonuca bakıp değiştirme.
+- Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Durum: Faz 1–3 + A1 + A2 tamam; tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
