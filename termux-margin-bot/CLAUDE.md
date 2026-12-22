@@ -103,7 +103,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 ## 2c. Mobil panel Ar-Ge
 
-- Görev metni `docs/PANEL_ARGE_PROMPT.md` (P0–P5, her aşama onayla): panel = Telegram, tek hesap,
+- Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
   tek DB kaynağı; bir kez giriş. Güvenlik katmanları (127.0.0.1, çerez, CSRF, Origin, nonce) gevşetilmez.
 
 ## 3. Değişmez kurallar
