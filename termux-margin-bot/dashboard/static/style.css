@@ -159,3 +159,53 @@ body.stale main { opacity: .55; filter: grayscale(.6); }
 #dt-side button.on.long { background: rgba(38,166,154,.18); border-color: var(--up); color: var(--up); }
 #dt-side button.on.short { background: rgba(239,83,80,.18); border-color: var(--down); color: var(--down); }
 .row .right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+/* ================= ORION gorunumu (kullanicinin kendi gorselleri: img/orion-bg.jpg, img/orion-hero.jpg) */
+:root { --bg: #070a18; --panel: rgba(13,18,38,.80); --panel2: rgba(26,34,66,.72); --line: rgba(122,140,255,.16);
+  --accent: #8b6cff; --cyan: #2ee6d6; --glow: rgba(139,108,255,.35); }
+html { background: var(--bg); }
+body { background: transparent; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(7,10,24,.55) 0%, rgba(7,10,24,.84) 45%, rgba(7,10,24,.93) 100%),
+    url("/img/orion-bg.jpg") center top / cover no-repeat, var(--bg); }
+.top { background: rgba(7,10,24,.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.tabs { background: rgba(9,12,28,.92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.brand { background: linear-gradient(90deg, #b48cff, var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-weight: 800; letter-spacing: 1.5px; }
+.card { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: 16px; }
+.glass { background: linear-gradient(160deg, rgba(30,36,80,.72), rgba(10,14,32,.82)); border: 1px solid rgba(139,108,255,.28);
+  box-shadow: 0 0 0 1px rgba(46,230,214,.05) inset, 0 8px 24px rgba(0,0,0,.25); }
+.orion-hero { display: block; width: calc(100% + 20px); height: auto; margin: -10px -10px 10px; aspect-ratio: 720 / 443;
+  -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent); mask-image: linear-gradient(180deg, #000 78%, transparent); }
+.pf-card { display: flex; gap: 10px; align-items: stretch; border-color: rgba(46,230,214,.35); box-shadow: 0 0 22px rgba(46,230,214,.10); }
+.pf-left { flex: 1.25; min-width: 0; } .pf-right { flex: 1; min-width: 0; border-left: 1px solid var(--line); padding-left: 10px; display: flex; flex-direction: column; }
+.pf-l { font-size: 13px; color: #b8c1d9; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pf-big { font-size: 30px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; margin: 4px 0; color: #fff; }
+.pf-today { font-size: 12px; line-height: 1.5; }
+.pf-cap { font-size: 10px; color: var(--muted); text-align: right; }
+.spark { width: 100%; height: 64px; flex: 1; }
+.spark-line { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.spark.up .spark-line { stroke: var(--up); } .spark.up .spark-dot { fill: var(--up); }
+.spark.down .spark-line { stroke: var(--down); } .spark.down .spark-dot { fill: var(--down); }
+.spark.up .spark-fill { fill: rgba(38,166,154,.16); } .spark.down .spark-fill { fill: rgba(239,83,80,.14); }
+.spark-empty { fill: var(--muted); font-size: 8px; }
+#home-pnl { margin-bottom: 12px; }
+.tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mini { padding: 10px; margin-bottom: 12px; min-height: 92px; }
+.mini.click { cursor: pointer; } .mini.click:active { transform: scale(.98); }
+.mini-l { font-size: 12px; color: #b8c1d9; font-weight: 600; }
+.mini-v { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 3px 0; color: #fff; overflow-wrap: anywhere; }
+.gauge { width: 100%; height: 40px; display: block; }
+.g-track { fill: none; stroke: #2a3256; stroke-width: 7; stroke-linecap: round; }
+.g-needle { stroke: #fff; stroke-width: 2.2; stroke-linecap: round; } .g-hub { fill: #fff; }
+.ai-card { border: 1px solid rgba(139,108,255,.55); box-shadow: 0 0 24px var(--glow); border-style: solid; }
+.ai-card h2 { color: #d9cbff; }
+.qnav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.qnav button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 76px; padding: 10px 4px;
+  color: var(--text); font-size: 12.5px; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(160deg, rgba(30,36,80,.72), rgba(10,14,32,.85)); border: 1px solid rgba(139,108,255,.28); }
+.qnav button i { font-style: normal; font-size: 24px; line-height: 1; }
+.qnav button:active { transform: scale(.97); border-color: var(--cyan); }
+.qnav button.soon { opacity: .55; cursor: default; } .qnav button em { font-style: normal; font-size: 10px; color: var(--accent); }
+.trust { text-align: center; font-size: 13px; color: var(--cyan); margin: 4px 0 14px; padding: 10px; border-radius: 14px;
+  border: 1px solid rgba(46,230,214,.25); background: rgba(7,10,24,.6); }
+@media (max-width: 360px) { .pf-big { font-size: 25px; } .mini-v { font-size: 14px; } }

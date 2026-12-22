@@ -438,7 +438,7 @@ Güncellemeler `update.sh` ile kendiliğinden gelir; APK derlemek gerekmez.
 
 | Sekme | İçerik |
 |---|---|
-| 🏠 Ana Sayfa | Toplam bakiye, kullanılabilir bakiye, günlük/7/30 gün K/Z; BTC ve ETH fiyatı; toplam piyasa değeri, BTC/ETH dominansı, 24s hacim, korku/açgözlülük; onay bekleyen sinyal kısayolu; trend coinler, en çok yükselen/düşenler. "🤖 Yapay zekâ piyasa özeti" kartı **Yakında** olarak işaretli (Claude API, sonraki aşama) |
+| 🏠 Ana Sayfa | **ORION görünümü** (kullanıcının kendi görselleri: üst görsel + uygulama içi arka plan); toplam bakiye + bugünkü K/Z ve gerçekleşen K/Z eğrisi, BTC/ETH, korku/açgözlülük göstergesi, hızlı geçiş düğmeleri (Balina takibi **Yakında**); toplam bakiye, kullanılabilir bakiye, günlük/7/30 gün K/Z; BTC ve ETH fiyatı; toplam piyasa değeri, BTC/ETH dominansı, 24s hacim, korku/açgözlülük; onay bekleyen sinyal kısayolu; trend coinler, en çok yükselen/düşenler. "🤖 Yapay zekâ piyasa özeti" kartı **Yakında** olarak işaretli (Claude API, sonraki aşama) |
 | 📊 Piyasalar | **Arama**, **★ favoriler** (telefonda saklanır), filtre (Tümü/★/Vadeli/Top 30/Meme), sıralama (hacim/değişim/oynaklık/ad); botun vadeli coinleri, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi), funding uç değerleri, açık pozisyon (OI). Bir coine dokununca **coin ekranı**: mum grafiği (5dk–1g), EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri, analiz (kontroller, sinyal veya sonraki tetik, stop/hedef) |
 | 🔍 Tarayıcı | Onay bekleyen sinyaller (✅/❌, geri sayım; menüde sayı rozeti), akıllı tarayıcı bulguları (10 dedektör, filtreler, kanıtlar), botun son analizleri, sinyal günlüğü |
 | 💼 Portföy | Bakiye, kullanılabilir, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar (**Kapat**, **Tümünü kapat**); risk izleme (günlük zarar limiti, seri kayıp, açık risk); performans, bakiye eğrisi, işlem geçmişi |
@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-454 test (ağ gerektirmez):
+455 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

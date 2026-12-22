@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0e17">
+<meta name="theme-color" content="#070a18">
 <meta name="color-scheme" content="dark">
 <title>Kripto Terminal</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -14,7 +14,7 @@
 <body>
 <header class="top">
   <button id="back" class="back hidden" aria-label="Geri">‹</button>
-  <div id="title" class="brand">⚡ Terminal</div>
+  <div id="title" class="brand">ORION</div>
   <span id="mode" class="badge">…</span>
   <span id="dot" class="dot" title="baglanti"></span>
   <span id="clock" class="muted small"></span>
@@ -25,20 +25,39 @@
 <main>
   <!-- ======================================================== ANA SAYFA -->
   <section id="tab-home" class="tab active">
-    <div class="card hero">
-      <div class="card-h"><h2>Hesap</h2><span id="home-meta" class="meta"></span></div>
-      <div id="home-equity" class="equity"></div>
-      <div id="home-pnl" class="grid"></div>
+    <img class="orion-hero" src="/img/orion-hero.jpg" alt="Project ORION · Personal AI Trading Terminal" width="720" height="443">
+    <div class="card glass pf-card">
+      <div class="pf-left">
+        <div class="pf-l">Toplam bakiye <span id="home-kind"></span></div>
+        <div id="home-equity" class="pf-big">—</div>
+        <div id="home-today" class="pf-today"></div>
+      </div>
+      <div class="pf-right"><svg id="home-spark" class="spark" viewBox="0 0 120 56" preserveAspectRatio="none" aria-label="Gerçekleşen K/Z eğrisi"></svg>
+        <div class="pf-cap">gerçekleşen K/Z</div></div>
     </div>
+    <div id="home-pnl" class="grid"></div>
     <div id="home-pending" class="card hidden"></div>
+    <div class="tri">
+      <div id="home-btc" class="card glass mini click"></div>
+      <div id="home-eth" class="card glass mini click"></div>
+      <div id="home-fg" class="card glass mini"></div>
+    </div>
+    <div class="card glass ai-card">
+      <div class="card-h"><h2>✦ Yapay zekâ piyasa özeti</h2><span class="pill soon">Yakında</span></div>
+      <p class="hint">Özet bir sonraki aşamada yalnızca bu uygulamanın gerçek verisinden üretilecek; işlem açamayacak ve giriş bölgesi önermeyecek.</p>
+    </div>
+    <div class="qnav">
+      <button data-go="markets"><i>📊</i><span>Piyasalar</span></button>
+      <button data-go="portfolio" data-anchor="positions"><i>🕯️</i><span>İşlemler</span></button>
+      <button data-go="scanner"><i>🔍</i><span>AI Tarayıcı</span></button>
+      <button class="soon" disabled><i>🐋</i><span>Balina takibi</span><em>Yakında</em></button>
+      <button data-go="portfolio"><i>👛</i><span>Portföy</span></button>
+      <button data-go="scanner" data-anchor="experiment"><i>🧪</i><span>Araştırma Lab</span></button>
+    </div>
+    <div class="trust">🛡️ Güvenli &amp; kontrol sizin elinizde <span class="muted">· yalnız bu telefonda (127.0.0.1)</span></div>
     <div class="card">
       <div class="card-h"><h2>Piyasa</h2><span id="ov-meta" class="meta"></span></div>
-      <div id="home-majors" class="two"></div>
       <div id="ov-global" class="grid"></div>
-    </div>
-    <div class="card ai-card">
-      <div class="card-h"><h2>🤖 Yapay zekâ piyasa özeti</h2><span class="pill soon">Yakında</span></div>
-      <p class="hint">Claude API ile piyasa özeti bir sonraki aşamada eklenecek. Özet yalnızca bu uygulamanın gerçek verisinden üretilecek ve işlem açamayacak.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Trend coinler</h2></div>

@@ -140,6 +140,7 @@ async function loadOverview() {
   meta($("ov-meta"), r);
   const d = r.data;
   const g = $("ov-global");
+  gauge($("home-fg"), d.global.ok ? d.global.data.fear_greed : null);
   if (blockHead(g, d.global)) {
     const x = d.global.data;
     [["Toplam piyasa değeri", fmtBig(x.mcap), ""], ["24s değişim", fmtPct(x.mcap_change_24h), cls(x.mcap_change_24h)],
@@ -176,32 +177,57 @@ async function loadOverview() {
 }
 
 /* ------------------------------------------------------------ ana sayfa */
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+function sparkline(svg, pts) {  // gercekleseb K/Z egrisi (history.curve); veri yoksa bos birakilir
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  if (!pts || pts.length < 2) { svg.append(svgEl("text", { x: 60, y: 32, "text-anchor": "middle", class: "spark-empty" })); svg.lastChild.textContent = "henüz kapanan işlem yok"; return; }
+  const v = [0, ...pts.map((p) => p.v)], lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const xy = v.map((y, k) => [(k / (v.length - 1)) * 116 + 2, 52 - ((y - lo) / span) * 46]);
+  const line = xy.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const up = v[v.length - 1] >= 0;
+  svg.setAttribute("class", "spark " + (up ? "up" : "down"));
+  svg.append(svgEl("path", { d: line + " L118 56 L2 56 Z", class: "spark-fill" }), svgEl("path", { d: line, class: "spark-line" }));
+  const last = xy[xy.length - 1];
+  svg.append(svgEl("circle", { cx: last[0], cy: last[1], r: 2.6, class: "spark-dot" }));
+}
+function gauge(node, fg) {  // korku/acgozluluk gostergesi (gercek veri; yoksa VERI YOK)
+  clear(node).append(el("div", { class: "mini-l" }, "Piyasa duyarlılığı"));
+  if (!fg || fg.value === null || fg.value === undefined) { node.append(el("div", { class: "mini-v muted" }, "—"), el("div", { class: "small muted" }, "veri yok")); return; }
+  const svg = svgEl("svg", { viewBox: "0 0 100 56", class: "gauge" });
+  svg.append(svgEl("path", { d: "M8 50 A42 42 0 0 1 92 50", class: "g-track" }));
+  const a = Math.PI * (1 - Math.max(0, Math.min(100, fg.value)) / 100);
+  svg.append(svgEl("line", { x1: 50, y1: 50, x2: (50 + 34 * Math.cos(a)).toFixed(1), y2: (50 - 34 * Math.sin(a)).toFixed(1), class: "g-needle" }),
+    svgEl("circle", { cx: 50, cy: 50, r: 3.5, class: "g-hub" }));
+  const c = fg.value < 45 ? "down" : fg.value > 55 ? "up" : "warn";
+  node.append(svg, el("div", { class: "mini-v small " + c }, fg.value + " · " + (FG[fg.sentiment] || fg.sentiment || "")));
+}
+function coinTile(node, b, r) {
+  clear(node).append(el("div", { class: "mini-l" }, b), el("div", { class: "mini-v" }, r && r.last ? fmtPx(r.last) : "—"),
+    el("div", { class: "small " + cls(r && r.change_pct) }, r && r.change_pct !== null && r.change_pct !== undefined ? fmtPct(r.change_pct) + " · 24s" : "veri yok"));
+  node.onclick = () => openChart(b + "/USDT");
+}
 async function loadHome() {
   loadOverview();
   try {
     const r = await api("portfolio");
     const d = r.data;
-    meta($("home-meta"), r);
-    clear($("home-equity")).append(
-      el("div", { class: "l" }, d.equity === null ? "Bakiye" : "Toplam bakiye"),
-      el("div", { class: "big" }, d.equity === null ? "—" : d.equity.toFixed(2) + " $"),
-      el("div", { class: "sub" }, "Kullanılabilir " + (d.available === null ? "—" : d.available.toFixed(2) + " $") +
-        " · açık pozisyon " + d.open_positions + " · gerçekleşmemiş ", el("span", { class: cls(d.unrealized) }, fmtUsd(d.unrealized))));
+    clear($("home-kind")).append(el("span", { class: "kind " + r.kind }, KIND[r.kind] || r.kind));
+    $("home-equity").textContent = d.equity === null ? "—" : fmtMoney(d.equity);
+    const base0 = d.equity !== null && d.day !== null ? d.equity - d.day : null;
+    const pct = base0 ? (d.day / base0) * 100 : null;
+    clear($("home-today")).append(el("span", { class: cls(d.day) }, (d.day > 0 ? "▲ " : d.day < 0 ? "▼ " : "") + fmtUsd(d.day) +
+      (pct === null ? "" : " (" + fmtPct(pct) + ")")), el("span", { class: "muted" }, " bugün · açık " + d.open_positions + " · gerçekleşmemiş "),
+      el("span", { class: cls(d.unrealized) }, fmtUsd(d.unrealized)));
     const g = clear($("home-pnl"));
-    [["Bugün", d.day], ["7 gün", d.week], ["30 gün", d.month]].forEach(([l, v]) =>
-      g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v " + cls(v) }, fmtUsd(v)))));
-  } catch (e) { clear($("home-equity")).append(empty("Hata: " + e.message)); }
+    [["Kullanılabilir", d.available, false], ["7 gün", d.week, true], ["30 gün", d.month, true]].forEach(([l, v, signed]) =>
+      g.append(el("div", { class: "stat glass" }, el("div", { class: "l" }, l), el("div", { class: "v " + (signed ? cls(v) : "") }, signed ? fmtUsd(v) : (v === null ? "—" : fmtMoney(v))))));
+  } catch (e) { $("home-equity").textContent = "—"; clear($("home-today")).append(empty("Hata: " + e.message)); }
+  api("history").then((h) => sparkline($("home-spark"), h.data.curve)).catch(() => sparkline($("home-spark"), null));
   try {
     const p = await api("prices");
-    const box = clear($("home-majors"));
-    ["BTC", "ETH"].forEach((b) => {
-      const r = p.data.find((x) => base(x.symbol) === b);
-      box.append(el("div", { class: "stat click", onclick: () => openChart(b + "/USDT") },
-        el("div", { class: "l" }, b + "/USDT vadeli"),
-        el("div", { class: "v" }, r ? fmtPx(r.last) : "—"),
-        el("div", { class: "small " + cls(r && r.change_pct) }, r ? fmtPct(r.change_pct) + " (24s)" : "veri yok")));
-    });
-  } catch (e) { clear($("home-majors")).append(empty("Fiyat alınamadı: " + e.message)); }
+    ["BTC", "ETH"].forEach((b) => coinTile($("home-" + b.toLowerCase()), b, p.data.find((x) => base(x.symbol) === b)));
+  } catch (e) { ["btc", "eth"].forEach((b) => coinTile($("home-" + b), b.toUpperCase(), null)); }
   const pend = state.pending && state.pending.data.pending.length;
   const hp = $("home-pending");
   hp.classList.toggle("hidden", !pend);
@@ -209,6 +235,11 @@ async function loadHome() {
     el("div", { class: "grow" }, el("div", { class: "sym" }, "🎯 " + pend + " sinyal onay bekliyor"), el("div", { class: "sub" }, "Onaylamak veya geçmek için dokunun")),
     el("div", { class: "num" }, "›")));
 }
+function fmtMoney(v) { return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " $"; }
+document.querySelectorAll(".qnav button[data-go]").forEach((b) => b.addEventListener("click", () => {
+  switchTab(b.dataset.go);
+  if (b.dataset.anchor) setTimeout(() => { const t = $(b.dataset.anchor); if (t) t.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" }); }, 350);
+}));
 
 /* ------------------------------------------------------------ piyasalar: arama, filtre, siralama, favoriler */
 const FAV_KEY = "kt_favs";
@@ -1057,7 +1088,7 @@ function loadPortfolioTab() { loadDemo(); loadPortfolio(); loadRisk(); }
 function loadSettings() { loadStatus(); loadControl(); renderInstall(); }
 function loadCoin() { updateFavBtn(); loadChart(); loadDemo(); }
 const LOADERS = { home: loadHome, markets: loadMarket, coin: loadCoin, scanner: loadScannerTab, portfolio: loadPortfolioTab, settings: loadSettings };
-const TITLES = { home: "⚡ Terminal", markets: "Piyasalar", scanner: "Tarayıcı", portfolio: "Portföy", settings: "Ayarlar" };
+const TITLES = { home: "ORION", markets: "Piyasalar", scanner: "Tarayıcı", portfolio: "Portföy", settings: "Ayarlar" };
 function switchTab(tab) {
   if (!LOADERS[tab]) tab = "home";
   state.tab = tab;

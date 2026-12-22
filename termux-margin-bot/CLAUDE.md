@@ -111,6 +111,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.
+- Görünüm (kullanıcı isteği 22.12.2026): ana sayfa üst görseli `dashboard/static/img/orion-hero.jpg`, uygulama içi
+  arka plan `img/orion-bg.jpg` (kullanıcının kendi tasarımı). Tasarımdaki örnek rakamlar/"AI Insight Live"/Whale
+  Tracker gösterilmez: yalnız gerçek veri, olmayan özellik "Yakında" (`tests/test_stability.TestOrionTheme`).
 
 ## 3. Değişmez kurallar
 

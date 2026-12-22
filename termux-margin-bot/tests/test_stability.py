@@ -67,7 +67,7 @@ class TestSettingsTabNeverBlocks(unittest.TestCase):
         self.assertIn("AbortController", js)
         self.assertIn("API_TIMEOUT_MS", js)
         self.assertIn("Durum alınamadı", js)    # Ayarlar bos kalmaz, nedeni yazar
-        self.assertIn('"shell-v8"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
+        self.assertIn('"shell-v9"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
 
 
 class FakeResp:
@@ -147,3 +147,24 @@ class TestStopDuringCycle(unittest.TestCase):
         h.eng.running = True
         h.eng.run_cycle()
         self.assertEqual(sorted(t.symbol for t in h.st.open_trades()), ["A/USDT", "B/USDT", "C/USDT"])  # A kaybolmadi
+
+
+class TestOrionTheme(unittest.TestCase):
+    """Kullanicinin gorselleri: ana sayfa ust gorseli + uygulama ici arka plan; telefona uygun boyut,
+    cevrimdisi kabukta, ana sayfada sabit (uydurma) rakam yok, yapay zeka karti 'Yakinda'."""
+
+    def test_assets_and_home(self):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        css = (STATIC / "style.css").read_text(encoding="utf-8")
+        sw = (STATIC / "sw.js").read_text(encoding="utf-8")
+        for name in ("orion-hero.jpg", "orion-bg.jpg"):
+            p = STATIC / "img" / name
+            self.assertTrue(p.is_file(), name)
+            self.assertLess(p.stat().st_size, 300_000, name)      # telefon: hafif
+            self.assertIn("/img/" + name, sw)
+        self.assertIn('src="/img/orion-hero.jpg"', html)
+        self.assertIn('url("/img/orion-bg.jpg")', css)
+        home = html[html.index('id="tab-home"'):html.index('id="tab-markets"')]
+        self.assertNotRegex(home, r"\$\s?[0-9]|[0-9],[0-9]{3}")  # tasarimdaki ornek rakamlar yok
+        self.assertIn("Yakında", home[home.index("ai-card"):])
+        self.assertIn('class="soon" disabled', home)              # olmayan ozellik calisiyormus gibi degil
