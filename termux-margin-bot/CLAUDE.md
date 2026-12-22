@@ -108,6 +108,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - P1 tamam: `/kapat` menüsü (pozisyon başına tuş + tümü), `Engine.close_many` / `close_trade` / `_close_one` tek yol
   (Telegram, panel, acil durdurma). `/kapat` ve `close:` tuşları `QUICK_COMMANDS` gibi tur sırasında hemen işlenir.
   Canlıda kapatma sonrası pozisyon borsada hâlâ açıksa `ExecutionError` (işlem açık kalır).
+- P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
+  (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
+  Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.
 
 ## 3. Değişmez kurallar
 
@@ -150,6 +153,7 @@ tail -f data/logs/bot.log
 python main.py ayar ANAHTAR=DEGER          # doğrular, .env.bak alır; sonra sv restart
 python main.py sim-sifirla [3000]          # paper bakiyeyi sıfırla
 python main.py kasa olustur                # şifreli anahtar kasası
+python main.py panel-pin                   # panel için kalıcı giriş PIN'i (sil: panel-pin sil)
 bash termux/update.sh                      # git pull + testler
 
 # Testler (ağ gerektirmez); hızlı duman testi: tests.test_smoke

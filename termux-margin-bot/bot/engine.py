@@ -99,6 +99,7 @@ class Engine:
         # Kapatma menusu: {nonce: {"t": olusturma, "ids": menudeki islemler, "used": basilan tuslar}}.
         # Yalnizca en son /kapat menusu gecerli; her tus tek kullanimlik.
         self.pending_close: Dict[str, Dict[str, Any]] = {}
+        self.panel_notices: "queue.Queue[str]" = queue.Queue()  # panel is parcacigindan guvenlik bildirimleri
         # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
         self.live: Dict[str, Any] = {"analyses": {}, "errors": [], "last_cycle_ms": None, "cycle_seconds": None,
                                      "equity": None}
@@ -1151,7 +1152,11 @@ class Engine:
             return
         self.notify("🖥 <b>Mobil panel</b>\nTelefonun tarayicisinda acin (yalnizca bu telefondan calisir):\n"
                     f"<code>{esc(self.dashboard.url)}</code>\n"
-                    "<i>Baglanti giris anahtari icerir; kimseyle paylasmayin.</i>")
+                    "<i>Baglanti giris anahtari icerir; kimseyle paylasmayin.</i>\n"
+                    + ("🔐 Panel PIN'i ayarli: uygulamayi acip kilit ekraninda PIN'inizi girmeniz yeterli."
+                       if (self.cfg.data_dir / "panel_pin.json").exists() else
+                       "💡 Her seferinde baglanti kopyalamamak icin Termux'ta bir kez: "
+                       "<code>python main.py panel-pin</code>"))
 
     def cmd_top30(self, args):
         u = self.universe
@@ -1285,6 +1290,14 @@ class Engine:
                 return
             self.notify(text, silent=True)
 
+    def drain_panel_notices(self) -> None:
+        for _ in range(5):
+            try:
+                text = self.panel_notices.get_nowait()
+            except queue.Empty:
+                return
+            self.notify(text)
+
     def heartbeat(self) -> None:
         """Her UTC gunu bir kez 'bot calisiyor' ozeti. Gelmezse bot durmus demektir."""
         day = utc_day_start_ms()
@@ -1390,6 +1403,7 @@ class Engine:
                 if self.universe is not None:
                     self.universe.tick()  # arka planda tek adim (liste/ag/guvenlik taramasi)
                 self.drain_scanner_alerts()
+                self.drain_panel_notices()
             except Exception as e:  # noqa: BLE001
                 self.notify_error("ana dongu", e)
                 time.sleep(5)

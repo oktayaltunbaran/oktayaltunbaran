@@ -10,6 +10,7 @@
   python -m bot kasa olustur [borsa] -> API anahtarlarini sifreli kasaya koy (.env'den tasir/temizler)
   python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
   python -m bot kasa test | parola | sil
+  python -m bot panel-pin [sil]      -> mobil panel icin kalici giris PIN'i belirle / kaldir
 """
 
 from __future__ import annotations
@@ -451,6 +452,35 @@ def cmd_vault(args, ask=None, inp=input, base=None) -> int:
     return 2
 
 
+def cmd_panel_pin(args, ask=None, base=None) -> int:
+    """Panel PIN'i yalnizca buradan (telefonun kendisinden, Termux) belirlenir; PIN ekrana/loga yazilmaz."""
+    import getpass
+    from pathlib import Path
+
+    from dashboard.pin import PinStore, valid_pin
+
+    ask = ask or getpass.getpass
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
+    cfg = load_settings(validate=False, env_path=base / ".env")
+    store = PinStore(cfg.data_dir / "panel_pin.json")
+    if args and args[0] in ("sil", "kaldir", "clear"):
+        store.clear()
+        print("Panel PIN'i kaldirildi. Giris yalnizca Telegram /panel baglantisiyla.")
+        return 0
+    pin = ask("Yeni panel PIN'i (6-8 rakam, ekranda gorunmez): ").strip()
+    err = valid_pin(pin)
+    if err:
+        print(err)
+        return 1
+    if ask("PIN tekrar: ").strip() != pin:
+        print("PIN'ler ayni degil; degisiklik yapilmadi.")
+        return 1
+    store.set(pin)
+    print("Panel PIN'i kaydedildi (yalnizca karmasi, data/panel_pin.json). Panel acikken kilit ekraninda "
+          "PIN'i girin; cihaz 1 yil hatirlanir. Bot yeniden baslatmaya gerek yok.")
+    return 0
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -471,6 +501,8 @@ def main(argv=None) -> int:
             return cmd_paper_reset(rest)
         if sub in ("kasa", "vault"):
             return cmd_vault(rest)
+        if sub in ("panel-pin", "pin"):
+            return cmd_panel_pin(rest)
         print(__doc__)
         return 2
     except ConfigError as e:

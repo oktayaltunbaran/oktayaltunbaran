@@ -412,6 +412,18 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
    (anahtar çereze alınır, adres çubuğundan silinir; sonraki açılışlarda
    `http://127.0.0.1:8000` yeterli). Ana ekrana kısayol ekleyebilirsiniz.
 
+**Kalıcı giriş (PIN):** Telegram bağlantısı çoğu telefonda Telegram'ın kendi tarayıcısında açılır; giriş
+orada kalır ve ana ekrandaki uygulama tekrar şifre ister. Bunun yerine Termux'ta bir kez:
+
+```bash
+python main.py panel-pin        # 6-8 rakam, ekranda görünmez; kaldırmak: python main.py panel-pin sil
+```
+
+Sonra uygulamayı açın, kilit ekranında PIN'i girin; cihaz 1 yıl hatırlanır (yalnız tarayıcı verisi silinirse
+tekrar sorar). PIN yalnızca Termux'tan belirlenir; diskte tuzlu scrypt karması (`data/panel_pin.json`, 0600).
+5 hatalı denemeden sonra artan bekleme (en fazla 1 saat, yeniden başlatma sıfırlamaz); başarılı girişte ve
+3/5/10/20 hatada Telegram bildirimi.
+
 ### Uygulama olarak kurma (PWA)
 
 Panel, telefona **kurulabilir bir uygulama**dır: ana ekranda kendi simgesiyle,
@@ -750,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-441 test (ağ gerektirmez):
+452 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -760,6 +772,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_strategy` | Long/short sinyali, funding/sapma/eksik borsa blokları, canlı mumun atılması |
 | `test_execution` | LiveBroker: emir sırası, SL başarısızsa acil kapatma, cross marjin reddi, likidasyon kontrolü, stop taşıma sırası, yetim emir temizliği |
 | `test_close` | /kapat: pozisyon bazında tuşlar + tümünü kapat, tek kullanımlık onay, süre basıştan, analiz turu sırasında hemen işlenir, mod filtresi, kısmi hatada özet (kısıtlamaya takılmaz), panel aynı fonksiyon; canlıda kapatma sonrası borsada pozisyon sıfır mı kontrolü (`test_execution`) |
+| `test_panel_pin` | Panel PIN'i: zayıf PIN reddi, diskte yalnız karma (0600), yeniden başlatmada geçerli, 5 hatadan sonra artan bekleme (doğru PIN de reddedilir, yeniden başlatma sıfırlamaz), POST /login: Host/Origin/gövde kontrolü, 1 yıllık HttpOnly çerez, Telegram bildirimi; `panel-pin` komutu (eşleşmeyen/zayıf PIN reddi, silme) |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |

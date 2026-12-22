@@ -30,6 +30,7 @@ from typing import Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from .api import DashboardAPI
+from .pin import PinStore
 
 log = logging.getLogger("bot.dashboard")
 STATIC = Path(__file__).resolve().parent / "static"
@@ -98,7 +99,42 @@ class RateLimiter:
             return True
 
 
-def make_handler(api: DashboardAPI, token: str, port: int):
+LOGIN_MAX_BODY = 256
+COOKIE_HEADER = "{name}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000"
+
+
+def lock_page(pin_set: bool, msg: str = "") -> bytes:
+    """Kilit sayfasi: PIN ayarliysa PIN formu (onerilen), her zaman Telegram baglantisi yolu da."""
+    head = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<title>Panel kilitli</title><style>body{font:16px system-ui,sans-serif;background:#0a0e17;color:#e6e9ef;"
+            "max-width:420px;margin:0 auto;padding:24px 16px}input,button{font:inherit;width:100%;box-sizing:border-box;"
+            "padding:12px;margin:6px 0;border-radius:10px;border:1px solid #2a3245;background:#121826;color:inherit}"
+            "button{background:#2f6fed;border:0;font-weight:600}.e{color:#ff6b6b}.m{color:#8a93a6;font-size:14px}"
+            "details{margin-top:28px}</style><body><h2>🔒 Panel kilitli</h2>")
+    err = f"<p class=e><b>{msg}</b></p>" if msg else ""
+    if pin_set:
+        pin = ("<form method=post action='/login'>"
+               "<input name=pin type=password inputmode=numeric pattern='[0-9]*' autocomplete=current-password "
+               "maxlength=8 placeholder='PIN' autofocus required>"
+               "<button type=submit>Giris</button></form>"
+               "<p class=m>Bu cihaz 1 yil hatirlanir. PIN'i unuttuysaniz Termux'ta: "
+               "<code>python main.py panel-pin</code></p>")
+    else:
+        pin = ("<p class=m>Kalici giris icin Termux'ta bir kez PIN belirleyin: "
+               "<code>python main.py panel-pin</code></p>")
+    link = ("<details" + ("" if pin_set else " open") + "><summary>Telegram baglantisiyla giris</summary>"
+            "<p>1) Telegram'da botunuza <b>/panel</b> yazin.</p>"
+            "<p>2) Gelen baglantiya <b>basili tutun &rarr; Kopyala</b>.</p>"
+            "<p>3) Asagiya yapistirip <b>Giris</b>'e basin.</p>"
+            "<form method=get action='/'>"
+            "<input name=t autocomplete=off autocapitalize=off spellcheck=false "
+            "placeholder='http://127.0.0.1:8000/?t=...'>"
+            "<button type=submit>Giris</button></form></details>")
+    return (head + err + pin + link).encode()
+
+
+def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinStore] = None,
+                 notify=None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{h}" for h in allowed_hosts}
     csrf = csrf_for(token)
@@ -157,19 +193,8 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             if not ok:
                 if url.path.startswith("/api/"):
                     return self._json(401, {"error": "yetkisiz"})
-                wrong = "t" in qs
-                body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-                        "<title>Panel kilitli</title><body>"
-                        "<h3>Panel kilitli</h3>"
-                        + ("<p><b>Baglanti gecersiz.</b> Telegram'dan yeni /panel baglantisi alin.</p>" if wrong else "")
-                        + "<p>1) Telegram'da botunuza <b>/panel</b> yazin.</p>"
-                        "<p>2) Gelen baglantiya <b>basili tutun &rarr; Kopyala</b>.</p>"
-                        "<p>3) Asagiya yapistirip <b>Giris</b>'e basin. (Bir kez yeterli.)</p>"
-                        "<form method=get action='/'>"
-                        "<input name=t autocomplete=off autocapitalize=off spellcheck=false "
-                        "size=34 placeholder='http://127.0.0.1:8000/?t=...'>"
-                        "<p><button type=submit>Giris</button></p>"
-                        "</form>").encode()
+                body = lock_page(bool(pins and pins.is_set()),
+                                 "Baglanti gecersiz. Telegram'dan yeni /panel baglantisi alin." if "t" in qs else "")
                 self._headers(401, "text/html; charset=utf-8", {"Content-Length": str(len(body))})
                 self.end_headers()
                 self.wfile.write(body)
@@ -177,7 +202,7 @@ def make_handler(api: DashboardAPI, token: str, port: int):
             if via_url:  # anahtari URL'den cerezlere tasi, adres cubugunda birakma
                 self._headers(303, "text/plain", {
                     "Location": "/",
-                    "Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000",
+                    "Set-Cookie": COOKIE_HEADER.format(name=COOKIE, token=token),
                 })
                 self.end_headers()
                 return
@@ -194,9 +219,49 @@ def make_handler(api: DashboardAPI, token: str, port: int):
                 return self._json(500, {"error": f"{type(e).__name__}: {str(e)[:200]}"})
 
         # ------------------------------------------------------------ POST (islemler)
+        def _say(self, text: str) -> None:
+            if notify is not None:
+                try:
+                    notify(text)
+                except Exception:  # noqa: BLE001
+                    log.info("panel bildirimi gonderilemedi")
+
+        def _lock(self, status: int, msg: str) -> None:
+            body = lock_page(bool(pins and pins.is_set()), msg)
+            self._headers(status, "text/html; charset=utf-8", {"Content-Length": str(len(body))})
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _login(self):
+            """PIN ile giris (form POST). PIN hicbir yere yazilmaz; basarida ayni HttpOnly cerez."""
+            if self.headers.get("Origin", "") not in allowed_origins:
+                return self._json(403, {"error": "gecersiz kaynak (Origin)"})
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                n = -1
+            if not (0 < n <= LOGIN_MAX_BODY):
+                return self._json(413, {"error": "gecersiz govde boyutu"})
+            pin = (parse_qs(self.rfile.read(n).decode("ascii", "replace")).get("pin") or [""])[0]
+            if pins is None or not pins.is_set():
+                return self._lock(401, "PIN ayarli degil.")
+            ok, wait, fails = pins.verify(pin)
+            if ok:
+                self._say("🔐 Panele PIN ile giris yapildi (bu cihaz 1 yil hatirlanacak).")
+                self._headers(303, "text/plain", {"Location": "/", "Set-Cookie": COOKIE_HEADER.format(name=COOKIE, token=token)})
+                self.end_headers()
+                return
+            if fails in (3, 5, 10, 20):
+                self._say(f"🔐 Panele {fails} kez hatali PIN girildi. Siz degilseniz telefonu kontrol edin.")
+            if wait:
+                return self._lock(429, f"Cok fazla hatali deneme. {wait} sn sonra tekrar deneyin.")
+            return self._lock(401, "PIN yanlis.")
+
         def do_POST(self):  # noqa: N802
             if self.headers.get("Host", "") not in allowed_hosts:
                 return self._json(421, {"error": "gecersiz host"})
+            if urlparse(self.path).path == "/login":
+                return self._login()
             c = SimpleCookie(self.headers.get("Cookie", ""))
             if COOKIE not in c or not hmac.compare_digest(c[COOKIE].value, token):
                 return self._json(401, {"error": "yetkisiz"})  # islemler icin URL anahtari KABUL EDILMEZ
@@ -296,10 +361,15 @@ def make_handler(api: DashboardAPI, token: str, port: int):
 
 
 class Dashboard:
-    def __init__(self, cfg, engine=None, api: Optional[DashboardAPI] = None, port: Optional[int] = None):
+    def __init__(self, cfg, engine=None, api: Optional[DashboardAPI] = None, port: Optional[int] = None,
+                 notify=None):
         self.cfg = cfg
         self.port = port if port is not None else cfg.dashboard_port
         self.token = load_token(cfg.data_dir)
+        self.pins = PinStore(cfg.data_dir / "panel_pin.json")
+        # Telegram istemcisi is parcaciklari arasinda paylasilmaz: bildirim motorun kuyruguna gider.
+        q = getattr(engine, "panel_notices", None)
+        self.notify = notify or (q.put if q is not None else None)
         self.api = api or DashboardAPI(cfg, engine)
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
@@ -309,11 +379,11 @@ class Dashboard:
         return f"http://127.0.0.1:{self.port}/?t={self.token}"
 
     def start(self) -> "Dashboard":
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port))
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port, self.pins, self.notify))
         self.httpd.daemon_threads = True
         if self.port == 0:
             self.port = self.httpd.server_address[1]
-            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port)
+            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port, self.pins, self.notify)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="dashboard", daemon=True)
         self.thread.start()
         if not self.cfg.is_live:  # demo hesap izleyicisi: stop/hedef/likidasyon
