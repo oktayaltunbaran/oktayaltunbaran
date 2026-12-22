@@ -13,6 +13,7 @@ Guvenlik
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -100,17 +101,20 @@ class RateLimiter:
 
 
 LOGIN_MAX_BODY = 256
+LOCK_CSS = ("body{font:16px system-ui,sans-serif;background:#0a0e17;color:#e6e9ef;"
+            "max-width:420px;margin:0 auto;padding:24px 16px}input,button{font:inherit;width:100%;box-sizing:border-box;"
+            "padding:12px;margin:6px 0;border-radius:10px;border:1px solid #2a3245;background:#121826;color:inherit}"
+            "button{background:#2f6fed;border:0;font-weight:600}.e{color:#ff6b6b}.m{color:#8a93a6;font-size:14px}"
+            "details{margin-top:28px}")
+# Kilit sayfasinin tek satir ici stili: genel 'unsafe-inline' yerine yalnizca bu blogun hash'i
+LOCK_STYLE_HASH = "'sha256-" + base64.b64encode(hashlib.sha256(LOCK_CSS.encode()).digest()).decode() + "'"
 COOKIE_HEADER = "{name}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000"
 
 
 def lock_page(pin_set: bool, msg: str = "") -> bytes:
     """Kilit sayfasi: PIN ayarliysa PIN formu (onerilen), her zaman Telegram baglantisi yolu da."""
     head = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<title>Panel kilitli</title><style>body{font:16px system-ui,sans-serif;background:#0a0e17;color:#e6e9ef;"
-            "max-width:420px;margin:0 auto;padding:24px 16px}input,button{font:inherit;width:100%;box-sizing:border-box;"
-            "padding:12px;margin:6px 0;border-radius:10px;border:1px solid #2a3245;background:#121826;color:inherit}"
-            "button{background:#2f6fed;border:0;font-weight:600}.e{color:#ff6b6b}.m{color:#8a93a6;font-size:14px}"
-            "details{margin-top:28px}</style><body><h2>🔒 Panel kilitli</h2>")
+            "<meta name=referrer content=same-origin><title>Panel kilitli</title><style>" + LOCK_CSS + "</style><body><h2>🔒 Panel kilitli</h2>")
     err = f"<p class=e><b>{msg}</b></p>" if msg else ""
     if pin_set:
         pin = ("<form method=post action='/login'>"
@@ -157,7 +161,8 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; script-src 'self'; style-src 'self' " + LWC_STYLE_HASH + "; img-src 'self' data:; "
+                             "default-src 'self'; script-src 'self'; style-src 'self' " + LWC_STYLE_HASH + " " + LOCK_STYLE_HASH
+                             + "; img-src 'self' data:; "
                              "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             self.send_header("Cache-Control", "public, max-age=3600" if cache else "no-store")
             for k, v in (extra or {}).items():
@@ -234,7 +239,12 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
 
         def _login(self):
             """PIN ile giris (form POST). PIN hicbir yere yazilmaz; basarida ayni HttpOnly cerez."""
-            if self.headers.get("Origin", "") not in allowed_origins:
+            origin = self.headers.get("Origin", "")
+            # Tarayici no-referrer politikasinda form gonderiminde "Origin: null" yollayabilir; o durumda
+            # sayfa kodunun degistiremedigi Sec-Fetch-Site: same-origin basligi aranir.
+            same = origin in allowed_origins or (origin == "null"
+                                                 and self.headers.get("Sec-Fetch-Site", "") == "same-origin")
+            if not same:
                 return self._json(403, {"error": "gecersiz kaynak (Origin)"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))

@@ -79,11 +79,13 @@ class TestPinLogin(unittest.TestCase):
         self.dash.pins.clear()
         self.notes.clear()
 
-    def post(self, pin, origin=None, host=None, body=None):
+    def post(self, pin, origin=None, host=None, body=None, fetch_site=None):
         c = http.client.HTTPConnection("127.0.0.1", self.dash.port, timeout=10)
         h = {"Host": host or f"127.0.0.1:{self.dash.port}",
              "Origin": origin if origin is not None else f"http://127.0.0.1:{self.dash.port}",
              "Content-Type": "application/x-www-form-urlencoded"}
+        if fetch_site:
+            h["Sec-Fetch-Site"] = fetch_site
         c.request("POST", "/login", body=body if body is not None else urlencode({"pin": pin}), headers=h)
         r = c.getresponse()
         data = r.read()
@@ -108,6 +110,16 @@ class TestPinLogin(unittest.TestCase):
         self.assertIn(b'inputmode=numeric', body)
         self.assertIn(b"action='/login'", body)
 
+    def test_lock_page_style_allowed_by_csp(self):
+        """Kilit sayfasindaki satir ici stil CSP'de hash ile izinli olmali (yoksa sayfa stilsiz gorunur)."""
+        import base64
+        import hashlib
+        import re
+        r, body = self.get("/")
+        css = re.search(rb"<style>(.*?)</style>", body, re.S).group(1)
+        h = "'sha256-" + base64.b64encode(hashlib.sha256(css).digest()).decode() + "'"
+        self.assertIn(h, r.getheader("Content-Security-Policy"))
+
     def test_correct_pin_sets_long_cookie(self):
         self.dash.pins.set("482913")
         r, _ = self.post("482913")
@@ -131,6 +143,19 @@ class TestPinLogin(unittest.TestCase):
         r, body = self.post("482913")
         self.assertEqual(r.status, 429)                          # bekleme: dogru PIN de reddedilir
         self.assertIsNone(r.getheader("Set-Cookie"))
+
+    def test_browser_null_origin_same_site_form(self):
+        """Chrome, no-referrer politikasinda form POST'unda 'Origin: null' yollar; tarayicinin
+        degistirilemeyen Sec-Fetch-Site: same-origin basligi varsa kabul, yoksa ret."""
+        self.dash.pins.set("482913")
+        r, _ = self.post("482913", origin="null")
+        self.assertEqual(r.status, 403)
+        r, _ = self.post("482913", origin="null", fetch_site="cross-site")
+        self.assertEqual(r.status, 403)
+        r, _ = self.post("482913", origin="null", fetch_site="same-origin")
+        self.assertEqual(r.status, 303)
+        _, body = self.get("/")
+        self.assertIn(b"<meta name=referrer content=same-origin>", body)  # Origin dogru gitsin
 
     def test_no_pin_configured(self):
         r, body = self.post("482913")
