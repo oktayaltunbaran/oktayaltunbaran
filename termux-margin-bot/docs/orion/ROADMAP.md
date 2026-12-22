@@ -327,3 +327,32 @@ Kurallar `orion/lab/a3.py`'de sabit. Bu bölüm sonuçlar görülmeden commit ed
   - Kapı: A2.
 - **Taslaktan sapma:** TRADER_PROMPT.md taslağı E011 için ham oranı yazıyordu. Coinler arası
   karşılaştırılabilirlik için yüzdelik kullanıldı. Bu karar veri görülmeden alındı.
+
+## 14. A3 ve T1 sonuçları (22.12.2026, sunucu; kayıtta)
+
+- **Kapsam:**
+  - A3: 825 coin (listeden çıkmışlar dahil), sinyal anında likidite ≥ 20M$, etiket l3, funding dahil.
+  - T1: 25 çekirdek coin; trader verisi arşivde 2021 sonundan itibaren dolu.
+- **Doğrulama 2024-07..2025-12, sizin şema (FX); fark = tutulan − hepsi:**
+
+| Deney | Tutulan / hepsi | Fark | Holm p | Rejim | Komisyon ×2 tutulan ort. | Karar |
+|---|---|---|---|---|---|---|
+| E001 zayıf katılım | 6531 / 9334 | **+0.041R** [+0.010, +0.072] | **0.002** | 4/4 + | −0.103R | FAILED (maliyet, KF +0.05) |
+| E002 düşük hacim | 5543 / 9334 | −0.019R [−0.073, +0.035] | 1.000 | 2/4 | −0.162R | FAILED |
+| E004 BTC'ye ters | 5572 / 9250 | −0.010R [−0.077, +0.062] | 1.000 | 2/4 | −0.151R | FAILED |
+| E006 sıkışma (davranış) | 11327 sıkışma, 443 coin | oran ×0.82 (hipotezin **tersi**) | 1.000 | 0/2 | — | FAILED |
+| E010 kalabalığa karşı | 1366 / 1899 | **+0.065R** [+0.012, +0.118] | **0.011** | 4/4 + | −0.080R | FAILED (maliyet, KF +0.085) |
+| E011 büyük hesaplar | 992 / 1899 | −0.056R [−0.140, +0.029] | 0.937 | 1/4 | −0.201R | FAILED |
+| E012 akıllı − kalabalık | 1212 / 1899 | +0.003R [−0.059, +0.066] | 0.855 | 2/4 | −0.142R | FAILED |
+
+- **Yorum:**
+  - E001 ve E010'da gerçek, çoklu teste dayanıklı ve rejimlerde tutarlı bir **kayıp azaltma** etkisi var.
+  - Ama sizin şemanızda tutulan sinyaller bile kârlı değil. E010'da başa baş civarında (+0.005R); komisyon ×2'de zarar.
+  - Kapı tasarım gereği "kârlı olmayan bir kuralı" PROMISING yapmıyor.
+  - E002, E004, E011, E012 desteklenmedi.
+  - E006 hipotezin tersini gösterdi: sıkışmadan sonra hareket daha küçük (oynaklık kümelenmesi).
+- **Önerilen sonraki deneyler** (yeni ön kayıt gerekir, A3/T1 sonuçları görülerek tasarlandı; bu nedenle dokunulmaz
+  testte doğrulanmadan kabul edilmez):
+  - E013: E010 filtresi + Supertrend çıkışı.
+  - E014: E001 + E010 birlikte.
+  - E015: E010 tüm likit coinlerde (metrics genişletmesi).
