@@ -687,7 +687,7 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/meme PEPE` | Tek meme coin: kontrat adresi, holder sayısı, ilk 10 cüzdan payı, DEX likiditesi, yaş ve etiketin gerekçeleri |
 | `/backtest [ETH] [gün]` | Geçmiş veride test (varsayılan: tüm semboller, 365 gün; 30–1095). Borsanın gerçek asgari tutarlarıyla; isabet, kâr faktörü, maks. düşüş, long/short ayrımı, son işlemlerin giriş→çıkış fiyatları |
 | `/pozisyon` | Açık pozisyon, stop/hedef/likidasyon, gerçekleşmemiş K/Z |
-| `/kapat` | Açık pozisyonu piyasa fiyatından kapatır (onay düğmesiyle) |
+| `/kapat` | Her açık pozisyon için ayrı tuş (anlık K/Z ile) + "Tümünü kapat"; 60 sn geçerli, her tuş tek kullanımlık, tarama sürerken de hemen çalışır; sonuç her zaman tek özet mesajı ("3/3 kapatıldı · net …", kapanmayanlar nedeniyle) |
 | `/rapor` | Son 7 gün ve tüm zamanlar: isabet, net K/Z, kâr faktörü, maks. düşüş |
 | `/dur` / `/devam` | Yeni işlemleri duraklat / sürdür (`/devam` seri kayıp sayacını sıfırlar) |
 | `/oto ac` / `/oto kapat` | Otomatik işlem (onaysız) aç/kapat |
@@ -750,7 +750,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-431 test (ağ gerektirmez):
+441 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -759,6 +759,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_risk` | Riskin aşılmaması, 150 USDT tavanı, bakiye tavanı, OKX kontrat büyüklüğü, asgari tutar reddi |
 | `test_strategy` | Long/short sinyali, funding/sapma/eksik borsa blokları, canlı mumun atılması |
 | `test_execution` | LiveBroker: emir sırası, SL başarısızsa acil kapatma, cross marjin reddi, likidasyon kontrolü, stop taşıma sırası, yetim emir temizliği |
+| `test_close` | /kapat: pozisyon bazında tuşlar + tümünü kapat, tek kullanımlık onay, süre basıştan, analiz turu sırasında hemen işlenir, mod filtresi, kısmi hatada özet (kısıtlamaya takılmaz), panel aynı fonksiyon; canlıda kapatma sonrası borsada pozisyon sıfır mı kontrolü (`test_execution`) |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |

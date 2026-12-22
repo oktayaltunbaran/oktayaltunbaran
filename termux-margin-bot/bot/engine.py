@@ -96,7 +96,9 @@ class Engine:
             self.shadow = book(_shadow.BOOK_ST)
             self.shadow_real = book(_shadow.BOOK_REAL)
         self.pending: Dict[str, Dict[str, Any]] = {}
-        self.pending_close: Dict[str, float] = {}  # tek kullanimlik kapatma onaylari
+        # Kapatma menusu: {nonce: {"t": olusturma, "ids": menudeki islemler, "used": basilan tuslar}}.
+        # Yalnizca en son /kapat menusu gecerli; her tus tek kullanimlik.
+        self.pending_close: Dict[str, Dict[str, Any]] = {}
         # Panelle paylasilan durum: yalnizca YENI nesne atanarak guncellenir (is parcacigi guvenli okuma)
         self.live: Dict[str, Any] = {"analyses": {}, "errors": [], "last_cycle_ms": None, "cycle_seconds": None,
                                      "equity": None}
@@ -591,8 +593,11 @@ class Engine:
     # Uzun analiz dongusu (or. acilista 30 coin) sirasinda bilgi komutlari beklemesin.
     # Yalnizca durum degistirmeyen komutlar hemen islenir; digerleri (onay tuslari,
     # /kapat, /dur …) dongu bitince sirayla islenir — dongu ortasinda islem acilmaz.
+    # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
+    # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
     QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "tara", "kasa",
-                      "pozisyon", "top30", "meme"}
+                      "pozisyon", "top30", "meme", "kapat"}
+    CLOSE_CONFIRM_SEC = 60
 
     def poll_quick(self) -> None:
         if not self.running:
@@ -605,7 +610,8 @@ class Engine:
         for u in updates:
             text = ((u.get("message") or {}).get("text") or "").strip()
             cmd = text[1:].split()[0].split("@")[0].lower() if text.startswith("/") and len(text) > 1 else ""
-            if cmd in self.QUICK_COMMANDS:
+            data = ((u.get("callback_query") or {}).get("data") or "")
+            if cmd in self.QUICK_COMMANDS or data.startswith("close:"):
                 self.on_update(u)
             else:
                 self._deferred.append(u)
@@ -651,12 +657,7 @@ class Engine:
         data = cq.get("data") or ""
         action, _, pid = data.partition(":")
         if action == "close":
-            created = self.pending_close.pop(pid, None)
-            if created is None or time.time() - created > 60:
-                self.tg.answer_callback(cq["id"], "Bu onay gecersiz veya suresi dolmus; /kapat ile tekrar isteyin")
-                return
-            self.tg.answer_callback(cq["id"], "Kapatiliyor…")
-            self._close_open()
+            self._on_close_press(cq, pid)
             return
         if action == "skip":
             ok, msg = self.reject_pending(pid)
@@ -777,26 +778,103 @@ class Engine:
                 f"Acilis {fmt.ts_str(t.opened_at)}",
             ]))
 
+    def _closable(self) -> List[Trade]:
+        """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
+        return [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
+
     def cmd_kapat(self, args):
-        if not self.storage.open_trades():
-            self.notify("Acik pozisyon yok.")
+        trades = self._closable()
+        other = [t for t in self.storage.open_trades() if t.mode != self.broker.mode]
+        note = (f"\nℹ️ {len(other)} adet {esc(other[0].mode)} pozisyonu bu modda ({esc(self.broker.mode)}) "
+                "kapatilamaz." if other else "")
+        if not trades:
+            self.notify("Acik pozisyon yok." + note)
             return
         nonce = secrets.token_hex(4)
-        self.pending_close = {nonce: time.time()}  # yalnizca en son onay gecerli
-        self.notify("Acik pozisyon(lar) piyasa fiyatindan kapatilsin mi? (60 sn gecerli)",
-                    buttons=[[{"text": "⚠️ Evet, kapat", "callback_data": f"close:{nonce}"}]])
+        self.pending_close = {nonce: {"t": time.time(), "ids": {t.id for t in trades}, "used": set()}}
+        rows = []
+        for t in trades:
+            try:
+                mark = self.broker.last_price(t.symbol)
+                upnl = f" {fmt.usd(t.direction * (mark - t.entry_price) * t.base_qty)}$"
+            except Exception:  # noqa: BLE001
+                upnl = ""
+            icon = "🟢" if t.side == "long" else "🔴"
+            rows.append([{"text": f"{icon} {t.symbol.split('/')[0]} {t.side}{upnl} · kapat",
+                          "callback_data": f"close:{nonce}:{t.id}"}])
+        rows.append([{"text": f"⚠️ Tumunu kapat ({len(trades)})", "callback_data": f"close:{nonce}:all"}])
+        self.notify(f"Hangi pozisyon piyasa fiyatindan kapatilsin? ({self.CLOSE_CONFIRM_SEC} sn gecerli; "
+                    "K/Z komisyon haric)" + note, buttons=rows)
 
-    def close_trade(self, trade_id: int) -> tuple:
-        t = next((x for x in self.storage.open_trades() if x.id == trade_id and x.mode == self.broker.mode), None)
-        if t is None:
-            return False, "Bu pozisyon acik degil (zaten kapanmis olabilir)."
+    def _on_close_press(self, cq: Dict[str, Any], rest: str) -> None:
+        nonce, _, target = rest.partition(":")
+        menu = self.pending_close.get(nonce)
+        if menu is None or not target:
+            self.tg.answer_callback(cq["id"], "Bu menu gecersiz; /kapat ile yenisini isteyin")
+            return
+        if time.time() - menu["t"] > self.CLOSE_CONFIRM_SEC:
+            self.pending_close.pop(nonce, None)
+            self.tg.answer_callback(cq["id"], "Onay suresi doldu; /kapat ile tekrar isteyin")
+            return
+        if target in menu["used"] or "all" in menu["used"]:
+            self.tg.answer_callback(cq["id"], "Bu tus zaten islendi")
+            return
+        if target == "all":
+            menu["used"].add("all")
+            self.pending_close.pop(nonce, None)
+            trades = [t for t in self._closable() if t.id in menu["ids"]]
+            self.tg.answer_callback(cq["id"], "Kapatiliyor…")
+            mid = (cq.get("message") or {}).get("message_id")
+            if mid:
+                self.tg.edit(mid, "⏳ Tum pozisyonlar kapatiliyor… (bu menu kullanildi)")
+            _, msg = self.close_many(trades)
+            self.notify(msg)
+            return
+        if not target.isdigit() or int(target) not in menu["ids"]:
+            self.tg.answer_callback(cq["id"], "Bu menu gecersiz; /kapat ile yenisini isteyin")
+            return
+        menu["used"].add(target)
+        self.tg.answer_callback(cq["id"], "Kapatiliyor…")
+        ok, msg = self.close_trade(int(target))
+        if not ok:
+            self.notify(f"❌ {esc(msg)}")
+
+    def _close_one(self, t: Trade) -> tuple:
+        """(ok, hata_metni, net_kz). Hata her zaman donulur; genel bildirim kisitlamasina takilmaz."""
         try:
             st = self.broker.close_position(t)
             self.finalize(t, st.exit_price, "MANUEL")
-            return True, f"{t.symbol} kapatildi."
+            return True, "", t.pnl_usdt or 0.0
         except Exception as e:  # noqa: BLE001
-            self.notify_error("kapatma", e)
-            return False, f"Kapatilamadi: {type(e).__name__}"
+            log.exception("kapatma %s", t.symbol)
+            errs = (self.live.get("errors") or [])[-19:] + [{"ts": now_ms(), "where": f"kapatma {t.symbol}",
+                                                              "msg": f"{type(e).__name__}: {str(e)[:200]}"}]
+            self.live = {**self.live, "errors": errs}
+            return False, f"{type(e).__name__}: {str(e)[:150]}", 0.0
+
+    def close_trade(self, trade_id: int) -> tuple:
+        t = next((x for x in self._closable() if x.id == trade_id), None)
+        if t is None:
+            return False, "Bu pozisyon acik degil (zaten kapanmis olabilir)."
+        ok, err, _ = self._close_one(t)
+        return (True, f"{t.symbol} kapatildi.") if ok else (False, f"{t.symbol} kapatilamadi: {err}")
+
+    def close_many(self, trades: List[Trade]) -> tuple:
+        """Telegram + panel + acil durdurma icin ortak toplu kapatma; sonuc ozeti her zaman doner."""
+        if not trades:
+            return False, "Acik pozisyon yok."
+        done, net, fails = 0, 0.0, []
+        for t in trades:
+            ok, err, pnl = self._close_one(t)
+            if ok:
+                done += 1
+                net += pnl
+            else:
+                fails.append(f"❌ {esc(t.symbol)}: {esc(err)}")
+        head = ("✅" if not fails else "⚠️") + f" <b>{done}/{len(trades)} pozisyon kapatildi</b> · net {fmt.usd(net)} USDT"
+        tail = ("\n" + "\n".join(fails) + "\nKapanmayanlar acik ve stoplari duruyor; /kapat ile tekrar deneyin.") \
+            if fails else ""
+        return not fails, head + tail
 
     def emergency_stop(self, close_all: bool) -> tuple:
         """ACIL DURDURMA: yeni islem yok, oto islem kapali, bekleyen onaylar iptal;
@@ -981,12 +1059,8 @@ class Engine:
         if action == "close":
             return self.close_trade(int(args["trade_id"]))
         if action == "close_all":
-            n = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
-            if not n:
-                return False, "Acik pozisyon yok."
-            self._close_open()
-            left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
-            return left == 0, f"{n - left}/{n} pozisyon kapatildi."
+            ok, msg = self._close_open()
+            return ok, re.sub(r"<[^>]+>", "", msg)
         if action == "pause":
             self.cmd_dur([])
             return True, "Yeni islemler duraklatildi."
@@ -1011,13 +1085,8 @@ class Engine:
         if rows != self.live.get("pending"):
             self.live = {**self.live, "pending": rows}
 
-    def _close_open(self):
-        for t in self.storage.open_trades():
-            try:
-                st = self.broker.close_position(t)
-                self.finalize(t, st.exit_price, "MANUEL")
-            except Exception as e:  # noqa: BLE001
-                self.notify_error("kapatma", e)
+    def _close_open(self) -> tuple:
+        return self.close_many(self._closable())
 
     def cmd_rapor(self, args):
         allt = self.storage.closed_trades(0, mode=self.broker.mode)

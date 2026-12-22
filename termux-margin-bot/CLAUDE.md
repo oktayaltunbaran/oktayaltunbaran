@@ -105,6 +105,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
   tek DB kaynağı; bir kez giriş. Güvenlik katmanları (127.0.0.1, çerez, CSRF, Origin, nonce) gevşetilmez.
+- P1 tamam: `/kapat` menüsü (pozisyon başına tuş + tümü), `Engine.close_many` / `close_trade` / `_close_one` tek yol
+  (Telegram, panel, acil durdurma). `/kapat` ve `close:` tuşları `QUICK_COMMANDS` gibi tur sırasında hemen işlenir.
+  Canlıda kapatma sonrası pozisyon borsada hâlâ açıksa `ExecutionError` (işlem açık kalır).
 
 ## 3. Değişmez kurallar
 

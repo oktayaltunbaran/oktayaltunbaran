@@ -700,6 +700,10 @@ class LiveBroker:
             o = self._market_close(psym, t.side, float(pos["contracts"]))
             time.sleep(1.0)
             log.info("Manuel kapatma emri %s", o.get("id"))
+            if self._fetch_position(psym, t.side) is not None:
+                # Emir kabul edildi ama pozisyon borsada duruyor: kapandi deme, islemi acik birak.
+                raise ExecutionError(f"{psym} kapatma emri gonderildi ama pozisyon borsada hala acik; "
+                                     "borsayi kontrol edin")
         exit_px, fees = self._exit_from_fills(psym, t)
         if exit_px is None:
             exit_px = self.last_price(t.symbol)

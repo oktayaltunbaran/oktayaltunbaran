@@ -191,15 +191,20 @@ class TestEngineFlow(unittest.TestCase):
         h = Harness(auto=True)
         h.eng.run_cycle()
         h.cmd("/kapat")
-        data = h.tg.sent[-1]["buttons"][0][0]["callback_data"]
-        self.assertTrue(data.startswith("close:") and data != "close:confirm")
+        rows = h.tg.sent[-1]["buttons"]
+        one = rows[0][0]["callback_data"]
+        self.assertRegex(one, r"^close:[0-9a-f]{8}:[0-9]+$")       # pozisyona ozel tus
+        self.assertTrue(rows[-1][0]["callback_data"].endswith(":all"))
         h.press("close:confirm")  # eski/sahte onay reddedilir
+        h.press("close:00000000:1")
         self.assertEqual(len(h.st.open_trades()), 1)
-        h.press(data)
+        h.press(one)
         self.assertEqual(h.st.open_trades(), [])
         self.assertEqual(h.st.closed_trades()[0].exit_reason, "MANUEL")
-        h.press(data)  # ikinci basis: tek kullanimlik
-        self.assertIn("gecersiz", h.tg.answers[-1][1])
+        n = len(h.st.closed_trades())
+        h.press(one)  # ikinci basis: tek kullanimlik, ikinci islem yok
+        self.assertEqual(len(h.st.closed_trades()), n)
+        self.assertIn("zaten", h.tg.answers[-1][1])
 
     def test_close_confirm_expires(self):
         h = Harness(auto=True)
@@ -207,9 +212,10 @@ class TestEngineFlow(unittest.TestCase):
         h.cmd("/kapat")
         data = h.tg.sent[-1]["buttons"][0][0]["callback_data"]
         nonce = data.split(":")[1]
-        h.eng.pending_close[nonce] -= 61
+        h.eng.pending_close[nonce]["t"] -= 61
         h.press(data)
         self.assertEqual(len(h.st.open_trades()), 1)
+        self.assertIn("suresi", h.tg.answers[-1][1])
 
     def test_heartbeat_once_per_day(self):
         h = Harness()

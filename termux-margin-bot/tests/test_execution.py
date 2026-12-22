@@ -11,8 +11,9 @@ from tests.helpers import FakeMarket, settings
 
 
 class FakeExchange(FakeMarket):
-    def __init__(self, name="binance", margin_mode="isolated", fail_sl=0, liq=None, **kw):
+    def __init__(self, name="binance", margin_mode="isolated", fail_sl=0, liq=None, stuck=False, **kw):
         super().__init__(**kw)
+        self.stuck = stuck  # kapatma emri kabul edilir ama pozisyon borsada kalir
         self.name = name
         self.price = 100.0
         self.margin_mode = margin_mode
@@ -66,6 +67,8 @@ class FakeExchange(FakeMarket):
             self.open_orders[oid] = params
             return {"id": oid}
         if params.get("reduceOnly"):
+            if self.stuck:
+                return {"id": oid}
             self.positions.pop(sym, None)
             self.fills.append({"side": side, "amount": amount, "price": self.price, "timestamp": 10**15})
             return {"id": oid}
@@ -132,6 +135,26 @@ class TestLiveBroker(unittest.TestCase):
         self.assertEqual(orders[1][5]["stopLossPrice"], 101.5)
         lev = [c for c in b.ex.calls if c[0] == "set_leverage"][0]
         self.assertEqual(lev[2]["marginMode"], "isolated")
+
+    def _live_trade(self, b, side="long"):
+        p = plan(b.cfg, b, side)
+        r = b.open_position("X/USDT", side, p, 1.5, 3.0)
+        return Trade(mode="live", exchange="binance", symbol="X/USDT", side=side, qty=r["qty"], contract_size=1.0,
+                     entry_price=r["entry"], initial_sl=r["sl"], sl=r["sl"], tp=r.get("tp") or 0.0, risk_usdt=1.0,
+                     notional_usdt=r["qty"] * r["entry"], opened_at=0, opened_bar_ts=0)
+
+    def test_close_position_verifies_exchange_is_flat(self):
+        cfg, b = broker("binance")
+        t = self._live_trade(b)
+        st = b.close_position(t)
+        self.assertEqual(st.exit_reason, "MANUEL")
+        self.assertEqual(b.ex.positions, {})
+
+    def test_close_position_raises_if_still_open(self):
+        cfg, b = broker("binance", stuck=True)
+        t = self._live_trade(b)
+        with self.assertRaises(ExecutionError):
+            b.close_position(t)
 
     def test_sl_failure_closes_position(self):
         cfg, b = broker("bybit", fail_sl=3)
