@@ -3,7 +3,9 @@ kayda yazilmadan once 6 maddelik kontrol listesi MOTOR tarafindan hesaplanir; in
 "gecti" yazamaz, yalnizca bu modulun urettigi sonucu kayda ekler.
 
 Kontroller (her biri gecti / kaldi / yok + detay):
-* veri     : tutulan sinyallerin kalite raporu SORUNLU / VERI YOK coinlerden gelen payi < %1;
+* veri     : (1) tutulan sinyallerin `bad_coins` listesindeki coinlerden gelen payi < %1 ve
+             (2) hatali mum yuzunden onceden disarida birakilan sinyallerin (`bad_excluded`) payi < %1.
+             A3 mum duzeyinde calisir: hatali mum yalnizca onu kullanan sinyalleri dusurur.
              funding'i bilinmeyen (disarida birakilan) sinyal sayisi raporlanir.
 * sizinti  : kullanilan olculer bilinen Faz 3 olculeri; gercek veride lookahead_check temiz;
              dokunulmaz test (2026) verisi ornekte yok.
@@ -110,7 +112,7 @@ def split_stats(recs: Sequence[dict], mask: Sequence[bool], key: str, fee_key: s
 
 def evaluate_filter(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]], scheme: str = "fx",
                     features: Iterable[str] = (), bad_coins: Optional[Iterable[str]] = None,
-                    leak_errors: Optional[List[str]] = None, no_funding: int = 0) -> Dict:
+                    leak_errors: Optional[List[str]] = None, no_funding: int = 0, bad_excluded: int = 0) -> Dict:
     """recs: baseline.load ciktisi (zaman sirali, dokunulmaz test haric). keep(rec): True tut / False ele /
     None olcu yok (o sinyal karsilastirmaya girmez, sayisi raporlanir). Sonuc kayda yazilabilir bicimde."""
     from ..features.behavior import NAMES
@@ -158,8 +160,11 @@ def evaluate_filter(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]]
     else:
         bad = set(bad_coins)
         share = sum(1 for c in kept_coins if c in bad) / len(kept_coins) if kept_coins else 0.0
-        checks["veri"] = _c(share < BAD_SHARE, f"sorunlu/verisiz coin payi %{share * 100:.2f} (sinir %{BAD_SHARE * 100:g}); "
-                                                f"funding'i bilinmeyen {no_funding} sinyal disarida; olcusu bos {no_feat}")
+        ex = bad_excluded / (len(recs) + bad_excluded) if (len(recs) + bad_excluded) else 0.0
+        checks["veri"] = _c(share < BAD_SHARE and ex < BAD_SHARE,
+                            f"sorunlu coin payi %{share * 100:.2f}; hatali mum yuzunden disarida {bad_excluded} sinyal "
+                            f"(%{ex * 100:.2f}); sinir %{BAD_SHARE * 100:g}; funding'i bilinmeyen {no_funding} "
+                            f"sinyal disarida; olcusu bos {no_feat}")
     unknown = sorted(set(features) - set(NAMES))
     if unknown:
         checks["sizinti"] = _c(False, "bilinmeyen olcu: " + ", ".join(unknown))

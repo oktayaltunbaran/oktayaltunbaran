@@ -75,6 +75,10 @@ def main(argv=None) -> int:
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
+    a3p = sub.add_parser("a3", help="A3 deneyleri E001 E002 E004 E006 (varsayilan yalnizca gosterir)")
+    a3p.add_argument("--coin", default="ALL")
+    a3p.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim, M$")
+    a3p.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (yalnizca kaydi tutan makinede)")
     rp = sub.add_parser("rapor", help="12 baslikli deney raporu")
     rp.add_argument("id")
     ds = sub.add_parser("durum", help="deney durumunu degistir (insan); kapilar motor tarafindan denetlenir")
@@ -146,6 +150,8 @@ def main(argv=None) -> int:
         print(baseline.text(rep, f"E000 taban cizgisi · likidite >= {a.likidite:g}M$ · "
                                  f"funding {'YOK SAYILDI' if a.fundingsiz else 'DAHIL'} · dokunulmaz test (2026) KILITLI"))
         return 0
+    if a.cmd == "a3":
+        return a3_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -154,6 +160,31 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def a3_cmd(conn, a) -> int:
+    from .lab import a3
+    t0 = time.time()
+    coins = _coins(a.coin, conn)
+    res = a3.run(conn, coins, min_qv=a.likidite * 1e6, progress=lambda m: print(m, flush=True))
+    print(a3.text(res))
+    out = db_path().parent / "orion_a3.json"
+    out.write_text(json.dumps(res, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {out}")
+    if a.kaydet:
+        reg = Registry(REGISTRY)
+        for eid in a3.FAMILY:
+            r = res[eid]
+            if reg.get(eid)["status"] == "RESEARCHING":
+                reg.set_status(eid, "TESTING", "A3 motoru", actor="motor")
+            reg.add_result(eid, r)
+            st, why = r["decision"]
+            if st != "TESTING":
+                reg.set_status(eid, st, why, actor="motor")
+            print(f"{eid}: kayda yazildi -> {st}")
+    else:
+        print("Kayda yazilmadi (--kaydet yok).")
+    return 0
 
 
 def features_cmd(conn, coins, n_check: int) -> int:

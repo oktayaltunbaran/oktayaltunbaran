@@ -274,3 +274,35 @@ Faz 2 kaynak tahmini:
 - **RED:** Risk motorunun reddettiği sinyaller "RED" olarak işaretlenir.
   - 25 coinde 954 sinyal, hepsi ST şemasında: nominal sınırı aşıyor.
   - Önceden açık işlem sanılıyordu; raporlarda zaten dışarıdaydı.
+
+## 12. A3 ön kaydı (22.12.2026, tüm coin sonuçlarından ÖNCE)
+
+Kurallar `orion/lab/a3.py`'de sabit. Bu bölüm sonuçlar görülmeden commit edildi.
+
+- **Ortak:**
+  - Evren: tüm kripto coinler, sinyal anında likidite ≥ 20M$.
+  - Etiket l2, funding dahil.
+  - Eşikler yalnızca eğitimden; karar doğrulamadan. 2026 kilitli.
+- **Birincil ölçü:** sizin şema (FX). Supertrend ikincil, karara girmez.
+- **Filtreler:**
+  - E001: yönle hizalı taker payı < eğitim alt %33 → ele.
+  - E002: rel_volume < eğitim alt %33 → ele.
+  - E004: BTC Supertrend yönüne ters → ele.
+  - Kapı: 6 kontrol + KF artışı ≥ 0.10. Taban kontrolü Holm sonrası p < 0.05 ister.
+- **E006 (davranış):**
+  - Sıkışma: bbw_pct ≤ 10.
+  - Ölçü: 12 mum sonraki mutlak log getiri, coin içi oran.
+  - Test: coinler üzerinde işaret çevirme permütasyonu, Holm sonrası p < 0.01.
+  - İşlem kuralı değildir; PROMISING olamaz.
+- **Aile:** E001, E002, E004, E006 tek Holm ailesi.
+- **Veri kontrolü mum düzeyinde:**
+  - Geçersiz mum, kalite raporuyla aynı kurallarla belirlenir.
+  - Bu mumu ölçü penceresinde (önceki 50 mum) veya işlem süresince kullanan sinyal dışarıda bırakılır ve sayılır.
+  - Ilk tasarım coin düzeyindeydi: INJ'deki tek hatalı mum yüzünden INJ'nin tüm sinyalleri
+    sorunlu sayılıyordu. 25 çekirdek coinle yapılan ön kontrolde görüldü ve sonuçlara bakılmadan düzeltildi.
+- **Şeffaflık:**
+  - A2 duman testinde 25 coinde "taker payı ≥ 0.5" filtresi görüldü: +0.015R, p 0.37.
+  - A3 ön kontrolünde 25 çekirdek coinde dört deneyin de geçmediği görüldü.
+  - Kurallar bu gözlemlerden sonra değiştirilmedi. Tek değişiklik yukarıdaki veri kontrolü düzeltmesi.
+- **Yürütme:** Sunucuda; kayda `python -m orion a3 --kaydet` ile yazılır.
+  Telefonda aynı komut `--kaydet` olmadan sonuçları yeniden üretir.
