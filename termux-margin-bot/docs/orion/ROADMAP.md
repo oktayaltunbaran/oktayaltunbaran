@@ -1,6 +1,6 @@
 # ORION — Araştırma yol haritası, mimari ve ilk hipotezler (Faz 1)
 
-Durum: **Faz 1, 2 ve 3 tamam (21.12.2026).** Ajan planı: `AGENT_PLAN.md`. Kararlar `PROMPT.md` sonunda. Deney kaydı:
+Durum: **Faz 1, 2, 3 ve A1 tamam (22.12.2026; tüm coin sonucu bölüm 11).** Ajan planı: `AGENT_PLAN.md`. Kararlar `PROMPT.md` sonunda. Deney kaydı:
 `orion/experiments/registry.jsonl` (`python -m orion deneyler`).
 Canlı işlem yok; Faz 13'e kadar yalnızca geçmiş veri + paper.
 
@@ -231,3 +231,35 @@ Faz 2 kaynak tahmini:
   - EMA/ADX/Supertrend serinin başından tohumlanır. Botun canlıdaki ~500 mumluk penceresinden
     küçük farklar olabilir; Faz 5'te karşılaştırılacak.
   - OI ölçüsü yalnızca metrics indirilen dönemde dolu.
+
+## 11. A1 sonuçları: tüm coinler (22.12.2026, telefonda)
+
+- **Veri:** 52.826 dosya, 4,5 saat; 586 dosya arşivde yok (uydurulmadı); 3.456 mum günlük dosyalardan onarıldı.
+- **Etiketleme:** 682 coin, 84.562 sinyal.
+- **E000** (likidite ≥ 20M$, funding henüz yok):
+
+  | Bölüm | Sinyal | Sizin şema | Supertrend | Fark ST − sizin |
+  |---|---|---|---|---|
+  | Eğitim | 15.218 | −0.091R [−0.153, −0.027] | +0.042R [−0.002, +0.091] | +0.133R [+0.076, +0.190] |
+  | Doğrulama | 9.333 | −0.054R [−0.141, +0.030] | +0.061R [+0.003, +0.123] | +0.115R [+0.031, +0.206] |
+
+- 25 çekirdek coin iyimserdi: Supertrend eğitimde +0.128R çıkmıştı, tüm coinlerde +0.042R.
+
+### Etiket sürümü l2
+
+- **Funding:** Her işlemin açık kaldığı süredeki gerçek funding ödemeleri yöne göre eklendi.
+  - Funding'i bilinmeyen işlem raporda dışarıda bırakılır ve sayısı gösterilir.
+  - `taban --fundingsiz`, l1 sonucunu birebir üretir.
+- **25 çekirdek coinde funding etkisi küçük:**
+  - Supertrend eğitimde −0.013R, sizin şema −0.004R.
+  - Önceki tahminim ("ST'yi belirgin azaltır") yanlıştı. ST daha uzun tutuyor ama nominali küçük
+    (21$ / stop mesafesi); sizin şemada nominal 1.500$.
+- **Hız:**
+  - Standart sapma hesabı stdlib'in kesirli hesabından float'a alındı; ölçüler birebir aynı.
+  - BTC ölçüleri bir kez hesaplanıyor.
+  - Kısmi güncelleme yalnızca son etiketlenen mumdan ve son 90 günde bekleyen işlemlerden itibaren
+    hesaplıyor; sonucu tam hesapla aynı (göreli fark < 1e-11).
+  - 25 coinde tam hesap 57 → 18 sn; bir günlük güncelleme 21 → 2,6 sn.
+- **RED:** Risk motorunun reddettiği sinyaller "RED" olarak işaretlenir.
+  - 25 coinde 954 sinyal, hepsi ST şemasında: nominal sınırı aşıyor.
+  - Önceden açık işlem sanılıyordu; raporlarda zaten dışarıdaydı.

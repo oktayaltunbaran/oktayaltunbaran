@@ -3,8 +3,8 @@
     python -m orion veri-indir [--coin ALL|CEKIRDEK|BTC,ETH] [--since 2021-01] [--metrics 2026-10] [--workers 4]
     python -m orion kalite [--coin BTC] [--json]
     python -m orion ozellik [--coin ALL|CEKIRDEK|BTC] [--dogrula 5]
-    python -m orion etiketle [--coin ALL]        # A1: sinyal hafizasi (her sinyal + olculer + iki semanin sonucu)
-    python -m orion taban [--likidite 20] [--coin ALL]   # E000: iki sema, bolum + guven araligi
+    python -m orion etiketle [--coin ALL] [--tam]  # sinyal hafizasi; varsayilan yalnizca yeni kisim
+    python -m orion taban [--likidite 20] [--coin ALL] [--fundingsiz]   # E000: iki sema, funding dahil
     python -m orion deneyler [E001]
 
 Veri: data/orion.sqlite3 (ORION_DB ile degistirilebilir). Botun veritabanina dokunmaz.
@@ -68,8 +68,10 @@ def main(argv=None) -> int:
     o.add_argument("--dogrula", type=int, default=5, help="bakis-ileri testi yapilacak coin sayisi (BTC dahil)")
     lb = sub.add_parser("etiketle", help="A1 sinyal hafizasi")
     lb.add_argument("--coin", default="ALL")
+    lb.add_argument("--tam", action="store_true", help="kismi degil, her coini bastan etiketle")
     tb = sub.add_parser("taban", help="E000 taban cizgisi: sizin sema vs Supertrend (ayni sinyaller)")
     tb.add_argument("--coin", default="ALL")
+    tb.add_argument("--fundingsiz", action="store_true", help="funding'i yok say (eski hesapla kiyas icin)")
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
@@ -100,18 +102,21 @@ def main(argv=None) -> int:
     if a.cmd == "etiketle":
         from .lab import labels
         t0 = time.time()
-        st = labels.build(conn, _coins(a.coin, conn), progress=lambda m: print(m, flush=True))
+        st = labels.build(conn, _coins(a.coin, conn), progress=lambda m: print(m, flush=True), full=a.tam)
         print(f"bitti {time.time() - t0:.0f} sn: {st}")
         return 0
     if a.cmd == "taban":
         from .lab import baseline
         coins = None if (a.coin or "ALL").upper() == "ALL" else _coins(a.coin, conn)
-        recs = baseline.load(conn, min_qv=a.likidite * 1e6, symbols=coins)
+        info: dict = {}
+        recs = baseline.load(conn, min_qv=a.likidite * 1e6, symbols=coins, with_funding=not a.fundingsiz, stats=info)
         if not recs:
             print("Sinyal yok: once `python -m orion etiketle` calistirin")
             return 1
-        print(baseline.text(baseline.report(recs), f"E000 taban cizgisi · likidite >= {a.likidite:g}M$ · "
-                                                     f"dokunulmaz test (2026) KILITLI"))
+        rep = baseline.report(recs)
+        rep["no_funding"] = info.get("no_funding", 0)
+        print(baseline.text(rep, f"E000 taban cizgisi · likidite >= {a.likidite:g}M$ · "
+                                 f"funding {'YOK SAYILDI' if a.fundingsiz else 'DAHIL'} · dokunulmaz test (2026) KILITLI"))
         return 0
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))

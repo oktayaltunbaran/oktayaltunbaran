@@ -342,8 +342,8 @@ python -m orion veri-indir --coin CEKIRDEK     # yalnızca 25 çekirdek coin (~6
 python -m orion veri-indir --metrics 2026-10   # + OI / long-short oranları (günlük dosya; uzun tarih = çok indirme)
 python -m orion kalite                         # eksik mum, sıçrama, geçersiz satır, eski/bitmiş veri raporu
 python -m orion ozellik                        # 14 davranış ölçüsünün dağılımı + bakış-ileri testi
-python -m orion etiketle                       # sinyal hafızası: her Supertrend sinyali + o anki ölçüler + iki şemanın sonucu
-python -m orion taban                          # E000: sizin şema vs Supertrend, aynı sinyaller, bölüm + %95 güven aralığı
+python -m orion etiketle [--tam]               # sinyal hafızası (+ gerçek funding); varsayılan yalnız yeni kısım
+python -m orion taban [--fundingsiz]           # E000: sizin şema vs Supertrend, funding dahil, bölüm + %95 güven aralığı
 python -m orion deneyler [E001]                # deney kaydı (silinmez)
 ```
 
@@ -706,7 +706,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-333 test (ağ gerektirmez):
+340 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -728,7 +728,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_shadow` | Şema deneyi: gölge giriş (aynı 21$ risk, 1500$ tavan, kayma), coin başına bir + 9 sınırı, iz süren stop yalnızca lehte, ST dönüşünde kapanış ve aynı mumda ters giriş yok, 1 dk mumlarla SL / iz-stop, ağ hatası yutulur, boş marjin yoksa giriş yok, yan yana rapor (düşüş, kayıp serisi, az örnek), gölge hatası gerçek işlemi durdurmaz, canlıda kapalı, `/karne` ve panel uç noktası |
 | `test_orion_data` | ORION Faz 2: mum/funding/metrics ayrıştırma (başlık, tekrar, sırasız, mikro saniye), metrics 2s kovaya indirgeme (kapanışta bilinen son OI), zip ve alan adı korumaları, dosya planı, kaldığı yerden devam + yakın tarihli eksik dosyayı yeniden deneme, günlük dosyayla boşluk onarımı, kalite raporu (boşluk, sıçrama, geçersiz OHLC, taker > hacim, eski veri), yalnızca eklenebilir deney kaydı (durum geçişleri, gerekçe zorunluluğu, dokunulmaz testi bir kez açma) |
 | `test_orion_features` | ORION Faz 3: arşiv listesi sayfalama ve süzme (vadeli/USDC hariç, listeden çıkmışlar dahil), sözleşme sınıfı (Binance önce, sonra elle liste, 451 engelinde güvenli geri dönüş), yalnızca var olan dosyaları planlama, izinli adresler, 14 davranış ölçüsünün değerleri, geçersiz veride boş değer, eski funding kullanılmaz, yüzdelik yalnızca geçmişten, bakış-ileri testi temiz ve sızdıran ölçüyü yakalıyor |
-| `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; istatistik (özet, blok bootstrap, permütasyon, Holm); walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
+| `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; funding işareti/kapsamı (bilinmeyen = NULL), kısmi etiketleme = tam etiketleme, eski l1 veritabanı yükseltmesi; istatistik (özet, blok bootstrap, permütasyon, Holm); walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |

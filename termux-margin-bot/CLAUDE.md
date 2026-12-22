@@ -73,8 +73,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   Dokunulmaz test (2026) deney başına bir kez açılır.
 - Sinyal hafızası (`orion/lab/labels.py`) çıkışları `bot/backtest.py` ile birebir aynı olmalı
   (`tests/test_orion_labels.py`); backtest değişirse etiket sürümü (`LABEL_VERSION`) artırılır.
+- Etiket `l2`: gerçek funding ayrı sütunda (`*_funding`, bilinmiyorsa NULL → raporda dışarıda, sayılır).
+  `etiketle` varsayılan kısmi (yalnız yeni kısım); kısmi = tam eşitliği testte. Şüphede `etiketle --tam`.
 - Bölümler `orion/lab/walkforward.py`'de sabit; 2026 (dokunulmaz) raporlara kilitli.
-- Durum: Faz 1–3 + A1 tamam. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
+- Durum: Faz 1–3 + A1 tamam; tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 

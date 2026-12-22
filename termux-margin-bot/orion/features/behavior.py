@@ -70,9 +70,24 @@ def _st_dir(rows) -> List[Optional[int]]:
     return ind.supertrend([r[2] for r in rows], [r[3] for r in rows], [r[4] for r in rows], 10, 3.0)[1]
 
 
+def _pstdev(w: Sequence[float]) -> float:
+    """statistics.pstdev ile ayni (iki gecisli, float). stdlib surumu Fraction ile tam hesap yapar ve
+    etiketleme suresinin ~%80'ini aliyordu; fark ~1e-16 (gercek veride sira olculeri birebir ayni)."""
+    m = sum(w) / len(w)
+    return math.sqrt(sum((x - m) ** 2 for x in w) / len(w))
+
+
+def btc_maps(btc_rows: Sequence[tuple]) -> Tuple[Dict[int, Optional[int]], Dict[int, Optional[float]]]:
+    """BTC Supertrend yonu ve EMA200 egimi, mum acilis zamanina gore. Tum coinler icin BIR KEZ hesaplanir."""
+    bd, bs = _st_dir(btc_rows), _ema_slope([r[4] for r in btc_rows])
+    return {r[0]: bd[j] for j, r in enumerate(btc_rows)}, {r[0]: bs[j] for j, r in enumerate(btc_rows)}
+
+
 def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
-            funding: Sequence[Tuple[int, float]] = (), oi: Optional[Dict[int, float]] = None) -> List[Dict]:
-    """rows: zamana gore sirali kline satirlari. Donus: her mum icin {'t': open_time, <olcu>: deger}."""
+            funding: Sequence[Tuple[int, float]] = (), oi: Optional[Dict[int, float]] = None,
+            btc: Optional[Tuple[Dict, Dict]] = None) -> List[Dict]:
+    """rows: zamana gore sirali kline satirlari. Donus: her mum icin {'t': open_time, <olcu>: deger}.
+    btc: onceden hesaplanmis `btc_maps` (verilirse btc_rows yok sayilir)."""
     n = len(rows)
     t = [r[0] for r in rows]
     h, lo, c = [r[2] for r in rows], [r[3] for r in rows], [r[4] for r in rows]
@@ -84,10 +99,10 @@ def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
 
     btc_dir: Dict[int, Optional[int]] = {}
     btc_slope: Dict[int, Optional[float]] = {}
-    if btc_rows:
-        bd, bs = _st_dir(btc_rows), _ema_slope([r[4] for r in btc_rows])
-        for j, r in enumerate(btc_rows):
-            btc_dir[r[0]], btc_slope[r[0]] = bd[j], bs[j]
+    if btc is not None:
+        btc_dir, btc_slope = btc
+    elif btc_rows:
+        btc_dir, btc_slope = btc_maps(btc_rows)
 
     # oynaklik ve Bollinger genisligi
     lr = [None] + [math.log(c[i] / c[i - 1]) if c[i] > 0 and c[i - 1] > 0 else None for i in range(1, n)]
@@ -95,7 +110,7 @@ def compute(rows: Sequence[tuple], btc_rows: Optional[Sequence[tuple]] = None,
     for i in range(20, n):
         w = lr[i - 19:i + 1]
         if None not in w:
-            rv[i] = statistics.pstdev(w)  # type: ignore[arg-type]
+            rv[i] = _pstdev(w)  # type: ignore[arg-type]
     mid, up, dn = ind.bollinger(c, 20, 2.0)
     bbw = [(up[i] - dn[i]) / mid[i] if mid[i] else None for i in range(n)]  # type: ignore[operator]
     rv_pct, bbw_pct = _pct_rank_prior(rv, PCT_WINDOW), _pct_rank_prior(bbw, PCT_WINDOW)
@@ -175,12 +190,15 @@ def lookahead_check(rows: Sequence[tuple], btc_rows=None, funding=(), oi=None, c
 
 
 # ------------------------------------------------------------------ veritabanindan
-def load(conn, symbol: str, tf: str = "2h"):
+def load(conn, symbol: str, tf: str = "2h", since_ms: int = 0):
+    """since_ms verilirse yalnizca o zamandan sonraki mumlar (funding/OI 90 gun oncesinden) okunur."""
     rows = conn.execute("SELECT open_time, open, high, low, close, volume, quote_volume, trades, taker_buy_volume, "
-                        "taker_buy_quote FROM klines WHERE symbol=? AND tf=? ORDER BY open_time", (symbol, tf)).fetchall()
-    funding = conn.execute("SELECT ts, rate FROM funding WHERE symbol=? ORDER BY ts", (symbol,)).fetchall()
-    oi = {b: o for b, o in conn.execute("SELECT bucket, oi FROM metrics2h WHERE symbol=? AND oi IS NOT NULL",
-                                        (symbol,))}
+                        "taker_buy_quote FROM klines WHERE symbol=? AND tf=? AND open_time>=? ORDER BY open_time",
+                        (symbol, tf, since_ms)).fetchall()
+    f_from = since_ms - FUNDING_WINDOW_MS if since_ms else 0
+    funding = conn.execute("SELECT ts, rate FROM funding WHERE symbol=? AND ts>=? ORDER BY ts", (symbol, f_from)).fetchall()
+    oi = {b: o for b, o in conn.execute("SELECT bucket, oi FROM metrics2h WHERE symbol=? AND oi IS NOT NULL "
+                                        "AND bucket>=?", (symbol, f_from))}
     return rows, funding, (oi or None)
 
 
