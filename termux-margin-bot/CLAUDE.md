@@ -29,7 +29,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 | Fiyat doğrulama | `MIN_PRICE_SOURCES=2` | `1` |
 | Risk modu / kaldıraç | `fixed`, 5x (izinli 1..20, izole) | aynı |
 | İşlem başı marjin | `FIXED_MARGIN_USDT=300` | aynı |
-| TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | TP **belirsiz**: 22.12 21:02'de `.env` 10→20 yapıldı, kullanıcı "%10 kalsın" dedi; doğrulanacak / SL 7 |
+| TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | TP **10** (22.12.2026'dan beri, kullanıcı onayladı; `.env` 21:07'de doğrulandı) / SL 7 |
 | Max pozisyon | `MAX_OPEN_POSITIONS=9` (izinli 1..10) | aynı |
 | Paper bakiye | `PAPER_START_EQUITY=3000` | aynı |
 | Günlük kayıp / seri / min bakiye | 200$ / 6 / 20$ | 200$ / 6 / 2000$ |
@@ -56,8 +56,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   - Kullanıcı kendi şemasını bilerek seçti; bunu gizleme, kâr vaat etme.
   - 22.12.2026: kullanıcı önce TP %20'de kalsın dedi (%10 ölçüldü, ROADMAP §25: işlem başı daha kötü), sonra
     telefonda `ayar TP_ROI_PCT=10` çalıştırıldı ve bot %10 ile yeniden başladı (R5 başlangıcından birkaç dk sonra,
-    R5'te kapanan işlem yokken). Kullanıcı "%10'da kalsın" dedi, ama aynı dakikalarda `.env` 20'ye çekildi ve
-    `sv restart` zaman aşımına uğradı. Gerçek değer kullanıcıyla doğrulanacak; E024 taban notu buna göre düzeltilecek. Hisse tabanlı kontratlar (EWY, SAMSUNG vb.) bot evreninde kalır; ORION ölçümleri
+    R5'te kapanan işlem yokken). Arada bir kez 20'ye çekildi, ama o süreç hiç yeniden başlamadı; kullanıcı
+    "%10'da kalsın" dedi ve 21:07'de `.env` TP_ROI_PCT=10 doğrulandı. **TP %10**; E024 tabanı TP %10. Hisse tabanlı kontratlar (EWY, SAMSUNG vb.) bot evreninde kalır; ORION ölçümleri
     yalnız kripto, bu işlemler için kanıt yok.
 - **Şema deneyi** (`bot/shadow.py`, yalnızca paper + `RISK_MODE=fixed`):
   - Gerçek paper işlem kullanıcı şemasıyla; aynı sinyalde Supertrend çıkışı **gölge** işlem
