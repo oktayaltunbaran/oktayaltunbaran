@@ -409,3 +409,46 @@ Sonraki adım:
 - SHADOW_TESTING yalnızca insan onayıyla. Botun gölge altyapısında gerçek emir olmadan çalışır.
 - Gölge testten geçmek için n ≥ 30 işlem, ≥ 28 gün ve fark > 0 gerekir.
 - Üretime geçiş değildir.
+
+## 17. R1 portföy simülatörü ve E016 ön kaydı (22.12.2026, sonuçlardan ÖNCE)
+
+Görev metni: `docs/orion/ARGE_PROMPT.md` (kullanıcı onayladı).
+
+**R1 kapısı geçti.** `orion/lab/portfolio.py`, tek pozisyonda gerçek ETH verisinde `bot/backtest.py` ile her işlemde birebir aynı (giriş, çıkış, neden, K/Z, miktar, son bakiye). Sınanan durumlar:
+- kullanıcı şeması ve Supertrend, 3000$ ile;
+- düşük bakiye: 260$ / 250$, nominal küçülür. FX'te stop/hedef fiyatı değiştiği için yol mumlardan yeniden yürünür.
+
+Motor kurallarının testleri:
+- 9 slot, ADX sırası, aynı coin, kapanış mumunda yeniden giriş yok;
+- günlük kayıp (UTC), 6'lık seri + `/devam` politikası, en düşük bakiye;
+- reddedilen sinyalin slotu boşa gider;
+- funding, düşüş eğrisi.
+
+**Bulgu: sinyal hafızasındaki "ST" botun Supertrend modu değil.**
+- Strateji, Supertrend modunda stop mesafesi %6'yı (`MAX_SL_PCT`) aşan sinyali engelliyor (`bot/strategy.py:240`). Sabit şemada bu engel yok.
+- Sinyal hafızası sinyalleri sabit şemanın stratejisiyle üretiyor. Bu yüzden `st_*` etiketleri = "aynı sinyallere Supertrend çıkışı", gerçek ST botu değil.
+- Likidite ≥ 20M$ olan sinyallerde (2026'ya bakılmadan):
+
+  | Bölüm | Stop > %6 (ST botu açmaz) | Stop ≤ %6 |
+  |---|---|---|
+  | Doğrulama | 8.364 sinyal | 970 sinyal |
+  | Eğitim | 12.783 sinyal | 2.415 sinyal |
+
+- **E000/E013'ün etkisi:** Çıkış karşılaştırması olarak geçerliler, ama "bot ST modunda ne yapar" sorusunun cevabı değiller. Kayda ajan yorumu eklendi.
+- **Sonuca bakılarak görülen ek gözlem (kanıt değil):** Düşük oynaklıklı sinyallerde FX zararı yaklaşık sıfır, kayıp yüksek oynaklıkta. Bu ancak yeni bir hipotez olarak ön kaydedilip temiz veride sınanabilir.
+- Simülatör ST şemasında engellenen sinyalleri aday saymıyor (testli).
+
+**Bilinen fark:** Motor, Supertrend dönüşüyle bir önceki mumun kapanışında kapanan coine bir sonraki mumda girmez (`closed_at` o mumun açılışından sonra). `bot/backtest.py` ise girer. R1 kapısı için simülatör backtest'i izler; etki seyrek.
+
+**E016 (referans ölçüm, hipotez değil):**
+
+| Ayar | Değer |
+|---|---|
+| Kapsam | Eğitim ve doğrulama ayrı; her biri 3000$ ile başlar. 2026 kilitli |
+| Kurallar | Likidite ≥ 20M$, funding dahil |
+| Kilitler | En düşük bakiye 2000$ (telefon), günlük 200$, seri 6, seri sonrası ertesi gün devam |
+| Monte Carlo | 500 tekrar, 30 günlük gün blokları, tohum 13 |
+
+- **Önceden listelenen duyarlılıklar:** en düşük bakiye 20$ (gerçek iflas), komisyon ×2, likidite 5M$ (telefon evreni), seri sonrası hemen / hiç devam.
+- **Veri bütçesi:** Doğrulama dönemi R1 duman testinde (10 tekrar) ön kayıttan önce görüldü. Hipotez seçimi yapılmadı.
+- **Bakiye tanımı:** Bakiye gerçekleşen K/Z'dir. Açık pozisyonların kâğıt zararı düşüşe dahil değil, bu yüzden düşüş bir alt sınırdır.

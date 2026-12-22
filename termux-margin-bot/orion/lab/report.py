@@ -69,6 +69,9 @@ def _filter_lines(r: Dict) -> Dict[str, List[str]]:
 def _reference_lines(r: Dict) -> List[str]:
     """E000 gibi referans olcum sonuclari: bolum basina iki sema + fark; bilinmeyen bicim JSON."""
     head = f"[{time.strftime('%Y-%m-%d', time.gmtime(r['ts']))} · {r.get('split')}] {r.get('source', '')}"
+    if r.get("kind") == "portfoy":
+        from .portfolio import text as ptext
+        return [head] + ["  " + ln for ln in ptext(r.get("runs", [])).splitlines() if ln.strip()]
     parts = [(k, r[k]) for k in ("egitim", "dogrulama") if isinstance(r.get(k), dict) and "fx" in r[k]]
     if not parts:
         body = {k: v for k, v in r.items() if k not in ("ts", "split", "source")}

@@ -76,6 +76,17 @@ def main(argv=None) -> int:
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
+    pp = sub.add_parser("portfoy", help="R1: portfoy simulasyonu (9 pozisyon, kilitler, Monte Carlo)")
+    pp.add_argument("--sema", default="fx,st", help="fx (sizin sema), st (Supertrend) ya da ikisi")
+    pp.add_argument("--bolum", default="egitim,dogrulama", help="egitim, dogrulama (2026 kilitli)")
+    pp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    pp.add_argument("--mc", type=int, default=500, help="Monte Carlo tekrar sayisi (0 = yok)")
+    pp.add_argument("--baslangic", type=float, default=3000)
+    pp.add_argument("--min-bakiye", dest="min_bakiye", type=float, default=2000, help="telefondaki MIN_EQUITY_USDT")
+    pp.add_argument("--devam", default="ertesi_gun", help="seri kilidinden sonra: ertesi_gun | hemen | yok")
+    pp.add_argument("--komisyon", type=float, default=1.0, help="stres: komisyon carpani")
+    pp.add_argument("--fundingsiz", action="store_true")
+    pp.add_argument("--kaydet", default="", help="sonucu bu deneye referans olcum olarak yaz (or. E016)")
     tp = sub.add_parser("topla", help="T2: Binance/OKX/Bybit trader oranlarini topla (saatlik calistirin)")
     tp.add_argument("--coin", default="CEKIRDEK")
     tp.add_argument("--borsa", default="binance,okx,bybit")
@@ -161,6 +172,8 @@ def main(argv=None) -> int:
         return a3_cmd(conn, a)
     if a.cmd == "topla":
         return topla_cmd(conn, a)
+    if a.cmd == "portfoy":
+        return portfoy_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -169,6 +182,29 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def portfoy_cmd(conn, a) -> int:
+    from .lab import portfolio as P
+    t0 = time.time()
+    runs = []
+    for split in [x.strip() for x in a.bolum.split(",") if x.strip()]:
+        for sc in [x.strip() for x in a.sema.split(",") if x.strip()]:
+            pol = P.Policy(scheme=sc, start_equity=a.baslangic, min_equity=a.min_bakiye, resume=a.devam,
+                           fee_mult=a.komisyon, funding=not a.fundingsiz, min_qv=a.likidite * 1e6)
+            print(f"{split} / {sc} ...", flush=True)
+            runs.append(P.run(conn, pol, split, reps=a.mc, progress=lambda m: print(m, flush=True)))
+    print(P.text(runs))
+    out = db_path().parent / "orion_portfoy.json"
+    out.write_text(json.dumps(runs, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {out}")
+    if a.kaydet:
+        reg = Registry(REGISTRY)
+        reg.add_result(a.kaydet, {"kind": "portfoy", "split": ",".join(sorted({r["split"] for r in runs})) +
+                                  " (2026 kilitli)", "source": "python -m orion portfoy", "runs": runs,
+                                  "label_version": "l3"})
+        print(f"{a.kaydet}: referans olcum kayda yazildi")
+    return 0
 
 
 def topla_cmd(conn, a) -> int:
