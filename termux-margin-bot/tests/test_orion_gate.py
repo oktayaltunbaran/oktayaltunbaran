@@ -173,12 +173,12 @@ class TestHoldoutRequired(unittest.TestCase):
             r.set_status("E9", "PROMISING", "dogrulama yeterli sanildi")      # 2026 sonucu yok
         r.open_holdout("E9", "kapi gecildi")
         bad_h = E.holdout_check(synth(n=400, start=W._ms(2026, 2), edge=-0.5), keep_good, "fx")
-        self.assertFalse(bad_h["holdout_pass"])
+        self.assertFalse(bad_h["holdout_ok"])
         r.add_result("E9", {**bad_h, "checks": good["checks"]})
         with self.assertRaises(RegistryError):
             r.set_status("E9", "PROMISING", "yine de")
         ok_h = E.holdout_check(synth(n=600, start=W._ms(2026, 2), edge=0.8), keep_good, "fx")
-        self.assertTrue(ok_h["holdout_pass"], ok_h["holdout_fails"])
+        self.assertTrue(ok_h["holdout_ok"], ok_h["holdout_fails"])
         r.add_result("E9", {**ok_h, "checks": good["checks"]})
         r.set_status("E9", "PROMISING", "2026 da tuttu", actor="motor")
 
@@ -187,7 +187,7 @@ class TestHoldoutRequired(unittest.TestCase):
         for x in recs:
             x["fx_r"] -= 1.0                                   # fark var ama tutulanlar zararda
         h = E.holdout_check(recs + synth(n=300), keep_good, "fx")
-        self.assertFalse(h["holdout_pass"])
+        self.assertFalse(h["holdout_ok"])
         self.assertTrue(any("tutulan ort" in f for f in h["holdout_fails"]))
         self.assertEqual(h["stats"]["n_all"], 600)            # 2024-2025 sinyalleri sayilmaz
 

@@ -220,7 +220,7 @@ def holdout_check(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]], 
         mask.append(bool(k))
     res: Dict = {"kind": "holdout", "split": "holdout", "scheme": scheme}
     if not rows:
-        res.update({"holdout_pass": False, "holdout_fails": ["2026'da olculebilen sinyal yok"]})
+        res.update({"holdout_ok": False, "holdout_fails": ["2026'da olculebilen sinyal yok"]})
         return res
     st = split_stats(rows, mask, key, fee_key)
     fails = []
@@ -231,7 +231,7 @@ def holdout_check(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]], 
     km = st["kept"].get("mean")
     if km is None or km <= 0:
         fails.append(f"tutulan ort {_fmt(km)}R <= 0")
-    res.update({"stats": st, "holdout_pass": not fails, "holdout_fails": fails})
+    res.update({"stats": st, "holdout_ok": not fails, "holdout_fails": fails})
     return res
 
 
@@ -263,7 +263,7 @@ def gate_failures(exp: Dict, target: str) -> List[str]:
             hold = [r for r in res if r.get("split") == "holdout"]
             if not hold:
                 fails.append("bu deney dokunulmaz test (2026) onayi ister; holdout sonucu yok")
-            elif hold[-1].get("holdout_pass") is not True:
+            elif hold[-1].get("holdout_ok") is not True:
                 fails.append("dokunulmaz testte tutmadi: " + "; ".join(hold[-1].get("holdout_fails", [])))
         return fails
     need = {"SHADOW_TESTING": None, "PAPER_TRADING": "golge", "APPROVED_FOR_HUMAN_REVIEW": "paper"}[target]

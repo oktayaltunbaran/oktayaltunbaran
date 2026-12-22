@@ -347,13 +347,15 @@ python -m orion taban [--fundingsiz]           # E000: sizin şema vs Supertrend
 python -m orion rapor E000                     # 12 başlıklı deney raporu (sayılar motordan)
 python -m orion durum E001 TESTING             # durum değiştir; PROMISING ve sonrası motor kapısından geçer
 python -m orion yorum E001 sonraki "metin"     # rapora insan yorumu
-python -m orion a3 [--t1] [--kaydet]           # A3 (E001-E006) / T1 trader deneyleri (E010-E012); kayda yalnız --kaydet
+python -m orion a3 [--t1|--takip] [--kaydet]   # A3 (E001-E006) / T1 (E010-E012) / takip (E013-E015, 2026 onayı zorunlu)
+python -m orion topla [--coin CEKIRDEK] [--borsa binance,okx,bybit]   # T2: trader oranlarını topla (saatlik)
+python -m orion topla --durum                  # kaç gün veri birikti, toplayıcı duruyor mu
 python -m orion deneyler [E001]                # deney kaydı (silinmez)
 ```
 
 - Veri `data/orion.sqlite3`'e yazılır (botun veritabanından ayrı).
-- Kaynaklar yalnızca: `data.binance.vision` (+ dizin listesi) ve sözleşme sınıfı için
-  `fapi.binance.com/fapi/v1/exchangeInfo`.
+- Kaynaklar yalnızca: `data.binance.vision` (+ dizin listesi), sözleşme sınıfı için
+  `fapi.binance.com/fapi/v1/exchangeInfo` ve T2 için aşağıdaki herkese açık istatistik adresleri.
 - Hisse, ETF, emtia ve endeks sözleşmeleri araştırmaya girmez.
 - Listeden çıkmış coinler bilerek dahildir. Yalnızca bugün yaşayan coinlerle test sonuçları
   olduğundan iyi gösterir.
@@ -361,6 +363,29 @@ python -m orion deneyler [E001]                # deney kaydı (silinmez)
   boşluk raporlanır, doldurulmaz.
 - Tüm coinler için indirme kaldığı yerden devam eder. Telefonda uzun sürer: önce şarja takın,
   `termux-wake-lock` açın.
+
+### ORION trader verisi toplayıcısı (T2)
+
+- Binance, OKX ve Bybit'in herkese açık long/short oranlarını saatlik olarak `trader_ratios` tablosuna ekler.
+  - Anahtar gerekmez, emir göndermez, botu etkilemez.
+- Neden ileriye toplama: bu borsalar yalnızca kısa geçmiş veriyor (Binance REST son 30 gün).
+  - Deneye girmesi için en az 6 ay birikmesi gerekir.
+- Adresler izin listesinde. Liderlik tablosu kazınmaz.
+- Telefonda saatlik zamanlama:
+
+```bash
+pkg install cronie termux-services        # bir kez; sonra Termux'u kapatıp açın
+sv-enable crond
+crontab -e                                # şu satırı ekleyin (yolu kendi klasörünüze göre):
+# 7 * * * * bash ~/oktayaltunbaran/termux-margin-bot/termux/orion-topla.sh
+python -m orion topla --durum             # birikim; 3 saatten eski veri "durmuş olabilir" uyarısı verir
+tail data/logs/orion-topla.log
+```
+
+- Kilit dosyası iki toplamanın üst üste binmesini engeller.
+- Telefon kapalı kalırsa bir sonraki çalışmada borsanın verdiği kadar geriye doldurulur.
+  - Binance 500 saat, OKX 100 saat, Bybit 500 saat geri verir.
+- Panelde gösterim henüz yok (**Yakında**). Şimdilik `topla --durum` kullanın.
 
 ## Mobil panel
 
@@ -710,7 +735,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-367 test (ağ gerektirmez):
+377 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -733,8 +758,9 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_data` | ORION Faz 2: mum/funding/metrics ayrıştırma (başlık, tekrar, sırasız, mikro saniye), metrics 2s kovaya indirgeme (kapanışta bilinen son OI), zip ve alan adı korumaları, dosya planı, kaldığı yerden devam + yakın tarihli eksik dosyayı yeniden deneme, günlük dosyayla boşluk onarımı, kalite raporu (boşluk, sıçrama, geçersiz OHLC, taker > hacim, eski veri), yalnızca eklenebilir deney kaydı (durum geçişleri, gerekçe zorunluluğu, dokunulmaz testi bir kez açma) |
 | `test_orion_features` | ORION Faz 3: arşiv listesi sayfalama ve süzme (vadeli/USDC hariç, listeden çıkmışlar dahil), sözleşme sınıfı (Binance önce, sonra elle liste, 451 engelinde güvenli geri dönüş), yalnızca var olan dosyaları planlama, izinli adresler, 14 davranış ölçüsünün değerleri, geçersiz veride boş değer, eski funding kullanılmaz, yüzdelik yalnızca geçmişten, bakış-ileri testi temiz ve sızdıran ölçüyü yakalıyor |
 | `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; funding işareti/kapsamı (bilinmeyen = NULL), kısmi etiketleme = tam etiketleme, eski l1 veritabanı yükseltmesi; istatistik (özet, blok bootstrap, permütasyon, Holm); trader ölçüleri (f2) değerleri, sızdıran hesabın yakalanması, metrics sonradan inince yeniden etiketleme; walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
-| `test_orion_gate` | ORION A2: öz değerlendirme kapısı (gerçek etki 6 kontrolden geçer; rastgele filtre, eksik kalite/sızıntı testi, bilinmeyen ölçü, dokunulmaz veri, komisyon ×2, küçük örneklem geçemez), oynaklık eşiği yalnız eğitimden, durum modeli (PROMISING motor kapısı, gölge/paper atlanamaz, onay yalnız insan, son durum değişmez), ajan yorumunda rakam yasak, 12 başlıklı rapor, komisyonun net K/Z'den geri çözülmesi |
-| `test_orion_a3` | ORION A3/T1: eşikler yalnız eğitimden, hizalı ölçüler, hatalı mum yalnız onu kullanan sinyali düşürür, E006 örnekleme (boşluk, likidite, 2026 kilidi), işaret çevirme testi, Holm + motor kararı, gerçek ETH verisiyle uçtan uca, T1 ön kaydı |
+| `test_orion_gate` | ORION A2: öz değerlendirme kapısı (gerçek etki 6 kontrolden geçer; rastgele filtre, eksik kalite/sızıntı testi, bilinmeyen ölçü, dokunulmaz veri, komisyon ×2, küçük örneklem geçemez), takip deneyinde 2026 onayı zorunlu, oynaklık eşiği yalnız eğitimden, durum modeli (PROMISING motor kapısı, gölge/paper atlanamaz, onay yalnız insan, son durum değişmez), ajan yorumunda rakam yasak, 12 başlıklı rapor, komisyonun net K/Z'den geri çözülmesi |
+| `test_orion_a3` | ORION A3/T1: eşikler yalnız eğitimden, hizalı ölçüler, hatalı mum yalnız onu kullanan sinyali düşürür, E006 örnekleme (boşluk, likidite, 2026 kilidi), işaret çevirme testi, Holm + motor kararı, gerçek ETH verisiyle uçtan uca, T1 ön kaydı, takip deneyleri (Holm ailesi, birincil şemanın raporda yazılması) |
+| `test_orion_traders` | ORION T2: Binance/OKX/Bybit yanıt ayrıştırma (resmî örnek biçimleri), güvenilmez değerlerin atılması (NaN, negatif, uç, gelecek tarih), borsada olmayan coin ≠ geçici hata, yalnız izinli herkese açık adresler (emir uçları asla), 429'da bekleyip yeniden deneme, tekrar yazmama, toplayıcı durunca uyarı |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |
 | `test_volume_universe` | `SYMBOLS=VOL100` (hacme göre vadeli çiftler: stabil coin, USDT dışı, düşük hacim ve riskli meme elenir, 30 dk önbellek), `SL_ROI_PCT` (marjine göre stop → 300$'da 21$), 9 pozisyon sınırı, `ayar` komutuyla kurulum |

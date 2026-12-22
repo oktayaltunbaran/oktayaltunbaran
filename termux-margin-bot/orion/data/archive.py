@@ -71,6 +71,10 @@ ALLOWED = (
     (HOST, "/data/"),                                          # arsiv dosyalari
     ("s3-ap-northeast-1.amazonaws.com", "/data.binance.vision"),  # arsiv dizin listesi
     ("fapi.binance.com", "/fapi/v1/exchangeInfo"),             # sozlesme sinifi (herkese acik)
+    # T2 trader konumlanmasi (orion.data.traders): yalnizca herkese acik istatistik uc noktalari
+    ("fapi.binance.com", "/futures/data/"),
+    ("www.okx.com", "/api/v5/rubik/stat/contracts/"),
+    ("api.bybit.com", "/v5/market/account-ratio"),
 )
 
 

@@ -38,7 +38,8 @@ from . import stats as S
 from . import walkforward as W
 
 FAMILY = ("E001", "E002", "E004", "E006")
-ALPHA = {"E001": 0.05, "E002": 0.05, "E004": 0.05, "E006": 0.01, "E010": 0.05, "E011": 0.05, "E012": 0.05}
+ALPHA = {"E001": 0.05, "E002": 0.05, "E004": 0.05, "E006": 0.01, "E010": 0.05, "E011": 0.05, "E012": 0.05,
+         "E013": 0.05, "E014": 0.05, "E015": 0.05}
 FEATURES = {"E001": ["taker_share"], "E002": ["rel_volume"], "E004": ["btc_st_dir"], "E006": ["bbw_pct"],
             "E010": ["crowd_ls_pct"], "E011": ["top_ls_pct"], "E012": ["smart_vs_crowd"]}
 SQUEEZE_PCT = 10.0
@@ -319,21 +320,22 @@ def run(conn: sqlite3.Connection, coins: Sequence[str], min_qv: float = 20e6, pr
 
 def text(results: Dict[str, Dict], family: Sequence[str] = FAMILY, title: str = "A3 sonuclari") -> str:
     f = E._fmt
-    out = [f"{title} · birincil: sizin sema (FX) · karar dogrulamada · 2026 KILITLI", ""]
+    out = [f"{title} · birincil sema her deneyde yazili (FX = sizin sema, ST = Supertrend) · karar dogrulamada", ""]
     for eid in family:
         r = results.get(eid)
         if not r:
             continue
-        out.append(f"{eid} · {r['rule']}")
+        out.append(f"{eid} · birincil {r.get('scheme', 'fx').upper()} · {r['rule']}")
         for sp in ("egitim", "dogrulama"):
             v = r["splits"].get(sp)
             if not v:
                 continue
             if r["kind"] == "filtre":
-                st = r["secondary_st"].get(sp, {})
+                st = r.get("secondary_st", {}).get(sp, {})
+                other = r.get("secondary", "st").upper()
                 out.append(f"  {sp}: tutulan {v['n_kept']}/{v['n_all']} · tutulan ort {f(v['kept'].get('mean'))}R, "
                            f"hepsi {f(v['all'].get('mean'))}R · fark {f(v['delta'])}R {E._fmt_ci(v['delta_ci'])} · "
-                           f"KF artisi {f(v['pf_gain'], '+.2f')} · ST farki {f(st.get('delta'))}R")
+                           f"KF artisi {f(v['pf_gain'], '+.2f')} · {other} farki {f(st.get('delta'))}R")
             else:
                 out.append(f"  {sp}: {v['coins']} coin, {v['n_squeeze']} sikisma · oran x{f(v['ratio'], '.3f')} "
                            f"(log {f(v['mean_log_ratio'])} {E._fmt_ci(v['ci'])}) · pozitif coin {v['pos_coins']}")

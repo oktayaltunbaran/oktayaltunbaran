@@ -154,3 +154,18 @@ class TestT1(unittest.TestCase):
         for eid in ("E010", "E011", "E012"):
             self.assertIn(eid, exps)
             self.assertIn("Holm", exps[eid]["success"])
+
+
+class TestFollowupWiring(unittest.TestCase):
+    def test_family_has_alpha_and_text_survives_other_scheme(self):
+        from orion.lab import followup
+        for eid in followup.FAMILY:
+            self.assertIn(eid, a3.ALPHA)                       # eskiden KeyError (Holm)
+        chk = {c: {"status": "gecti", "detail": ""} for c in a3.E.CHECKS}
+        v = {"n_kept": 10, "n_all": 20, "kept": {"mean": 0.1}, "all": {"mean": 0.0}, "delta": 0.1,
+             "delta_ci": [0.0, 0.2], "pf_gain": 0.1}
+        r = {"kind": "filtre", "scheme": "st", "rule": "x", "splits": {"dogrulama": v}, "checks": chk,
+             "decision": ("FAILED", "y")}
+        self.assertIn("birincil ST", a3.text({"E013": r}, ("E013",)))   # eskiden KeyError secondary_st
+        r.update(secondary="fx", secondary_st={"dogrulama": {"delta": 0.05}})
+        self.assertIn("FX farki +0.050R", a3.text({"E013": r}, ("E013",)))

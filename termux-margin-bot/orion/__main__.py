@@ -76,6 +76,10 @@ def main(argv=None) -> int:
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
+    tp = sub.add_parser("topla", help="T2: Binance/OKX/Bybit trader oranlarini topla (saatlik calistirin)")
+    tp.add_argument("--coin", default="CEKIRDEK")
+    tp.add_argument("--borsa", default="binance,okx,bybit")
+    tp.add_argument("--durum", action="store_true", help="yalnizca biriken veriyi goster")
     a3p = sub.add_parser("a3", help="A3 deneyleri E001 E002 E004 E006 (varsayilan yalnizca gosterir)")
     a3p.add_argument("--t1", action="store_true", help="T1 trader deneyleri E010-E012 (metrics gerekir)")
     a3p.add_argument("--takip", action="store_true", help="takip deneyleri E013-E015 (2026 onayi zorunlu)")
@@ -155,6 +159,8 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "a3":
         return a3_cmd(conn, a)
+    if a.cmd == "topla":
+        return topla_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -163,6 +169,30 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def topla_cmd(conn, a) -> int:
+    import fcntl
+    from .data import traders
+    if a.durum:
+        print(traders.status_text(traders.status(conn)))
+        return 0
+    lock = open(db_path().parent / "orion-topla.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # saatlik isler ust uste binmesin
+    except OSError:
+        print("baska bir toplama calisiyor; cikiliyor")
+        return 0
+    ex = [e.strip().lower() for e in a.borsa.split(",") if e.strip()]
+    bad = [e for e in ex if e not in traders.EXCHANGES]
+    if bad:
+        print(f"bilinmeyen borsa: {', '.join(bad)}")
+        return 2
+    t0 = time.time()
+    st = traders.collect(conn, _coins(a.coin, conn), ex, progress=lambda m: print(m, flush=True))
+    print(f"bitti {time.time() - t0:.0f} sn: {st}")
+    print(traders.status_text(traders.status(conn)))
+    return 0
 
 
 def a3_cmd(conn, a) -> int:
@@ -185,7 +215,7 @@ def a3_cmd(conn, a) -> int:
         for eid in mod.FAMILY:
             if a.takip and reg.get(eid)["holdout"]:
                 h = followup.holdout(conn, coins, reg, eid, a.likidite * 1e6)
-                print(f"{eid} dokunulmaz test (kayitta acik): {'TUTTU' if h['holdout_pass'] else 'TUTMADI'} "
+                print(f"{eid} dokunulmaz test (kayitta acik): {'TUTTU' if h['holdout_ok'] else 'TUTMADI'} "
                       f"{'; '.join(h['holdout_fails'])}")
         print("Kayda yazilmadi (--kaydet yok).")
         return 0
@@ -201,9 +231,9 @@ def a3_cmd(conn, a) -> int:
             h = followup.holdout(conn, coins, reg, eid, a.likidite * 1e6)
             h["checks"] = r["checks"]
             reg.add_result(eid, h)
-            st, why = ("PROMISING", "dogrulama + dokunulmaz test tuttu") if h["holdout_pass"] else \
+            st, why = ("PROMISING", "dogrulama + dokunulmaz test tuttu") if h["holdout_ok"] else \
                 ("FAILED", "dokunulmaz testte tutmadi: " + "; ".join(h["holdout_fails"]))
-            print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_pass'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
+            print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_ok'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
         if st != "TESTING":
             reg.set_status(eid, st, why, actor="motor")
         print(f"{eid}: kayda yazildi -> {st}")

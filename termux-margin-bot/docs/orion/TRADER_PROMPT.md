@@ -94,3 +94,16 @@ Kurallar:
    Zamanlama: Termux `crond` veya botla aynı süreç değil, ayrı komut (`python -m orion topla`).
 4. **"Kendini geliştirme" = yeni sürümlü deney + ders kaydı + kayma alarmı.**
    Kendi kodunu veya eşiklerini değiştiren ajan yapılmaz.
+
+## T2 durumu (22.12.2026)
+
+- `orion/data/traders.py` + `python -m orion topla` hazır; 6 test.
+- Uç noktalar belgelerden doğrulandı:
+  - **Bybit:** resmî belge deposu (`docs/v5/market/long-short-ratio.mdx`). Dönemler 5min..1d, limit ≤ 500.
+  - **Binance:** resmî futures connector. Son 30 gün, limit ≤ 500.
+  - **OKX:** resmî python-okx ve ccxt 4.5 listesi. `instId`, en çok 100 kayıt, `[ts, oran]` dizisi.
+  - Belge siteleri bu sunucudan açılamadı; bilgi bu resmî depolardan okundu.
+- İlk gerçek çağrı telefonda yapılacak; sunucunun ağ izin listesinde OKX ve Bybit yok.
+  - Telefondaki ilk çıktı kontrol edilmeden toplayıcı "çalışıyor" sayılmaz.
+- OKX copy-trading uç noktaları (`copytrading/public-*`) ccxt listesinde görülüyor ama henüz eklenmedi (T3).
+- Panel kartı: Yakında.

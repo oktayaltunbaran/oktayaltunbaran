@@ -72,9 +72,14 @@ def run(conn: sqlite3.Connection, coins: Sequence[str], reg: Registry, min_qv: f
         s = sp[eid]
         recs = [r for r in allrecs if (s["coins"] is None and r["symbol"] in set(coins)) or
                 (s["coins"] is not None and r["symbol"] in s["coins"])]
-        res = E.evaluate_filter(recs, s["keep"], scheme=SCHEME[eid], features=["crowd_ls_pct"] +
-                                (["taker_share"] if eid == "E014" else []), bad_coins=[], leak_errors=leak,
-                                no_funding=info["no_funding"], bad_excluded=n_bad)
+        kw = dict(features=["crowd_ls_pct"] + (["taker_share"] if eid == "E014" else []), bad_coins=[],
+                  leak_errors=leak, no_funding=info["no_funding"], bad_excluded=n_bad)
+        res = E.evaluate_filter(recs, s["keep"], scheme=SCHEME[eid], **kw)
+        other = "fx" if SCHEME[eid] == "st" else "st"
+        sec = E.evaluate_filter(recs, s["keep"], scheme=other, **kw)
+        res["secondary"] = other
+        res["secondary_st"] = {k: {x: v.get(x) for x in ("n_kept", "n_all", "delta", "delta_ci", "perm_p", "pf_gain")}
+                               for k, v in sec["splits"].items()}   # alan adi a3 ile ortak; sema `secondary`'de
         res.update({"rule": s["rule"], "cut": s["cut"], "label_version": L.LABEL_VERSION,
                     "universe": ("25 cekirdek coin" if s["coins"] else f"{len(set(r['symbol'] for r in recs))} coin")
                     + f", likidite >= {min_qv / 1e6:g}M$"})
