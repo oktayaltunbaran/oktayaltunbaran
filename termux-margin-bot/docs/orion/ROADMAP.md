@@ -707,3 +707,35 @@ Bakış-ileri testi temiz; hatalı mum yüzünden dışarıda 5 sinyal; funding'
 - Doğrusal olmayan model (ağaç vb.) denemek yeni deney kimliği ister ve aynı doğrulamayı tekrar harcar. Önerilmez.
 
 **Veri bütçesi:** Doğrulama E022–E023 için kullanıldı; 2026 kullanılmadı.
+
+## 24. R5 gölge testi ön kaydı: E024 (22.12.2026, kod ve veriden ÖNCE)
+
+**Soru:** Botun gerçek Supertrend modu, ileriye dönük olarak kullanıcı şemasından daha çok kazandırır mı? Geçmiş veri bu soru için artık temiz değil (§17–23); tek temiz sınav ileriye dönük gölge.
+
+**Aday:** Botun gerçek ST modu (`RISK_MODE=risk` davranışı), ayrı gölge defter `st_real`:
+- Aynı sinyaller. Stop yüzdesi (`sl_pct`, kapanışa göre) `MAX_SL_PCT`'yi (%6) aşarsa sinyal yok sayılır; gerçek ST modunda olduğu gibi.
+- Risk 21$ (`SL_LOSS_USDT`), nominal ≤ 300 × 5.
+- İz süren stop ve Supertrend dönüşüyle çıkış.
+- Kendi 9 slotu, kendi 3.000$ gölge bakiyesi.
+- Mevcut `st` gölge defteri (tüm sinyaller) aynen sürer; iki defter birbirini etkilemez.
+
+**Taban:** Gerçek paper işlemleri (kullanıcı şeması, telefon ayarları ve kilitleriyle). Pencere: `st_real` başlangıcından sonra açılıp kapanmış işlemler.
+
+**Ölçüt:** fark = net$(`st_real` kapanan) − net$(gerçek paper kapanan), aynı pencerede.
+
+**Durdurma (önceden yazılı, TEK BAKIŞ):**
+- Karar, `st_real` kapanan işlem sayısı ≥ 30 **ve** başlangıçtan bu yana ≥ 28 gün koşulunun ilk sağlandığı kontrolde verilir.
+- **fark ≤ 0 → aday düşer (FAILED).**
+- fark > 0 → sonuç kaydedilir ve karar insana bırakılır. Durum TESTING kalır; ayar değişikliği yoktur.
+- 180 günde 30 işleme ulaşılmazsa durur: FAILED ("yetersiz örnek").
+- Ek olarak raporlanır (karara girmez): işlem başı R, KF, en büyük düşüş, en uzun kayıp serisi.
+
+**Bilinen farklar** (gölge gerçek ST botunun birebiri değil):
+- Funding yok (gerçek paper'da da yok).
+- Günlük kayıp, seri ve min bakiye kilitleri gölgede yok; gerçek paper'da var. Gerçek paper kilitle durursa bu, şemanın sonucuna dahildir.
+- Sinyaller ADX sırasıyla değil döngü sırasıyla alınır.
+- Giriş, sinyal anındaki son fiyattan kaymayla yapılır.
+
+**İstatistik notu:** n = 30 bir **öldürme anahtarıdır, kanıt değildir.** fark > 0 bile olsa güven aralığı geniş olacak; rapor bunu yazar.
+
+**Kayıt:** `python -m orion golge [--bot-db data/bot.sqlite3] [--kaydet]`. Yalnızca okur (salt okunur SQLite). Emir göndermez, ayar değiştirmez.
