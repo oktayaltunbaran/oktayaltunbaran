@@ -56,7 +56,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   - Kullanıcı kendi şemasını bilerek seçti; bunu gizleme, kâr vaat etme.
   - 22.12.2026: kullanıcı önce TP %20'de kalsın dedi (%10 ölçüldü, ROADMAP §25: işlem başı daha kötü), sonra
     telefonda `ayar TP_ROI_PCT=10` çalıştırıldı ve bot %10 ile yeniden başladı (R5 başlangıcından birkaç dk sonra,
-    R5'te kapanan işlem yokken). Son karar kullanıcıda; telefondaki gerçek değeri sormadan varsayma. Hisse tabanlı kontratlar (EWY, SAMSUNG vb.) bot evreninde kalır; ORION ölçümleri
+    R5'te kapanan işlem yokken). Kullanıcı aynı gün onayladı: **TP %10'da kalır**; E024 tabanı TP %10. Hisse tabanlı kontratlar (EWY, SAMSUNG vb.) bot evreninde kalır; ORION ölçümleri
     yalnız kripto, bu işlemler için kanıt yok.
 - **Şema deneyi** (`bot/shadow.py`, yalnızca paper + `RISK_MODE=fixed`):
   - Gerçek paper işlem kullanıcı şemasıyla; aynı sinyalde Supertrend çıkışı **gölge** işlem
