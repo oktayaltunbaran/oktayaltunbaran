@@ -114,7 +114,7 @@ COOKIE_HEADER = "{name}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3153600
 def lock_page(pin_set: bool, msg: str = "") -> bytes:
     """Kilit sayfasi: PIN ayarliysa PIN formu (onerilen), her zaman Telegram baglantisi yolu da."""
     head = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta name=referrer content=same-origin><title>Panel kilitli</title><style>" + LOCK_CSS + "</style><body><h2>🔒 Panel kilitli</h2>")
+            "<meta name=referrer content=same-origin><title>ORION · kilitli</title><style>" + LOCK_CSS + "</style><body><h2>🔒 Panel kilitli</h2>")
     err = f"<p class=e><b>{msg}</b></p>" if msg else ""
     if pin_set:
         pin = ("<form method=post action='/login'>"

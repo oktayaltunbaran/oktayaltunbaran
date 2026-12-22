@@ -123,7 +123,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   ("12 sn önce", 5 sn'de bir yenilenir, 2 dk'dan eski sarı). Portföy sırası: açık pozisyonlar, portföy, risk,
   performans, geçmiş, en sonda demo hesap. Yeni kontrol eklerken 44 px kuralına uy.
 - Ana ekran simgesi ve adı (kullanıcı isteği 22.12.2026): `icons/*.png` kullanıcının ORION görselinin logosundan
-  (yörünge + mumlar + PROJECT ORION), manifest adı "Project ORION" / kısa ad "ORION". Simge değişirse sw sürümü artar.
+  (yörünge + mumlar + PROJECT ORION), manifest adı ve kısa adı "ORION" (kullanıcı: "Terminal" değil), sayfa ve kilit ekranı başlığı ORION. Simge değişirse sw sürümü artar.
 
 ## 3. Değişmez kurallar
 

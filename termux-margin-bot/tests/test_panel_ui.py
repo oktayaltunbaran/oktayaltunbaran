@@ -74,7 +74,9 @@ class TestAppIcon(unittest.TestCase):
     def test_manifest_name_and_icons(self):
         m = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
         self.assertEqual(m["short_name"], "ORION")
-        self.assertIn("ORION", m["name"])
+        self.assertEqual(m["name"], "ORION")                 # kullanici: uygulama adi "Orion", "Terminal" degil
+        from dashboard.server import lock_page
+        self.assertIn("<title>ORION".encode(), lock_page(True, ""))
         for ic in m["icons"]:
             p = STATIC / ic["src"].lstrip("/")
             data = p.read_bytes()
