@@ -244,6 +244,17 @@ Faz 2 kaynak tahmini:
   | Doğrulama | 9.333 | −0.054R [−0.141, +0.030] | +0.061R [+0.003, +0.123] | +0.115R [+0.031, +0.206] |
 
 - 25 çekirdek coin iyimserdi: Supertrend eğitimde +0.128R çıkmıştı, tüm coinlerde +0.042R.
+- **Funding dahil (l2, telefonda tam etiketleme 332 sn).** Funding verisi olmayan 78 sinyal dışarıda:
+
+  | Bölüm | Sizin şema | Supertrend | Fark ST − sizin | Funding payı (sizin / ST) |
+  |---|---|---|---|---|
+  | Eğitim | −0.092R [−0.149, −0.030] | +0.036R [−0.011, +0.085] | +0.128R [+0.070, +0.185] | −0.002 / −0.007R |
+  | Doğrulama | −0.058R [−0.145, +0.026] | +0.057R [−0.001, +0.119] | +0.115R [+0.030, +0.205] | −0.003 / −0.004R |
+
+  Sonuç:
+  - Fark sağlam.
+  - Sizin şema eğitimde anlamlı zararda.
+  - Supertrend'in kendi kazancı küçük; güven aralığı sıfırı kapsıyor, kanıtlanmış avantaj değil.
 
 ### Etiket sürümü l2
 
