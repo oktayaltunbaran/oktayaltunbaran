@@ -516,3 +516,57 @@ Hesap 56 sn, veritabanına +234 MB.
 - R3 tasarımı bu eğitim bilgisini kullanabilir. Doğrulama ve 2026 bakılmadan kalır.
 
 **Veri bütçesi:** Eğitim özeti görüldü. Doğrulamanın yol özetine bakılmadı. 2026 kilitli (ST için zaten kirli).
+
+## 20. R3 çıkış ailesi ön kaydı: E017–E021 (22.12.2026, kod ve sonuçlardan ÖNCE)
+
+Kullanıcı aile listesini onayladı. Görülen veri: yalnızca eğitim dönemi yol özeti (§19). Doğrulamanın yol ve çıkış sonuçlarına bakılmadı.
+
+**Sinyal kümesi (birincil):**
+- Botun risk modunda gerçekten açacağı sinyaller: stop ≤ `MAX_SL_PCT` (%6), likidite ≥ 20M$, funding dahil.
+- Hatalı mum içeren yol dışarıda (sınır %1).
+- Bütün aileler stratejinin stopuyla başlar ve aynı boyutla açılır: 21$ risk, `size_position`.
+
+**Birim ve taban:**
+- R = K/Z / 21$.
+- Taban B1: aynı sinyallerde botun mevcut Supertrend çıkışı (eşli fark, sinyal başına).
+- Referans: kullanıcı şeması (FX), kendi sinyal kümesinde.
+
+**Aileler** (her biri 3 değer; kurallar `bot/backtest.py` gibi):
+- Stop fitilde ve kaymayla; hedef limit fiyatında.
+- Aynı mumda stop ve hedef birlikte değerse stop sayılır.
+- Stop taşıma bir sonraki mumdan geçerli olur.
+
+| Deney | Aile | Parametre |
+|---|---|---|
+| E017 | Sabit hedef (stop = stratejinin stopu) | hedef 1,5 / 2 / 3 R |
+| E018 | Kısmi kâr: yarısı hedefte, kalanı Supertrend kurallarıyla | ilk hedef 1 / 1,5 / 2 R |
+| E019 | ATR iz süren stop: en yüksek (short'ta en düşük) − k×ATR, Supertrend dönüş çıkışı yok | k = 2 / 3 / 4 |
+| E020 | Başabaş + Supertrend: kapanışta MFE ≥ t R olunca stop giriş + 2×komisyon | t = 0,5 / 1 / 1,5 |
+| E021 | Supertrend + zaman stopu: N. mum kapanışında çık | N = 48 / 120 / 240 |
+
+- Yol sonunda hâlâ açık olan işlem son kapanışta "UFUK" çıkışıyla kapanır ve sayılır.
+- Veri bitimiyle kesilen yol dışarıda kalır.
+
+**Seçim:**
+- Her ailede parametre yalnızca **eğitimde** seçilir: en yüksek ortalama R, eşitlikte orta değer.
+- Doğrulamada yalnızca seçilen 5 varyant sınanır. Holm ailesi E017–E021, α = 0.05.
+
+**Aşırı uyum (PBO):**
+- CSCV ile hesaplanır: 15 yapılandırma, eğitim zamana göre 10 bloğa bölünür, C(10,5) = 252 bölme.
+- **PBO ≥ 0.2 ise hiçbir deney PROMISING olamaz.**
+
+**Kapı (doğrulama, her deney için):**
+- veri: hatalı mum payı < %1.
+- sızıntı: R2 yol kapısı, uyuşmayan 0, ve aile bakış-ileri testi.
+- rejim: n ≥ 30 olan rejimlerde en az 2 pozitif ve pozitifler > negatifler.
+- maliyet: komisyon ×2'de fark > 0 ve aile ortalaması > 0.
+- örneklem: n ≥ 100.
+- taban: eşli farkın %95 blok bootstrap alt sınırı > 0 ve Holm p < 0.05. p, merkezlenmiş blok bootstrap'tan, tek yönlü.
+- Ek koşullar:
+  - KF artışı ≥ 0.10.
+  - PBO < 0.2.
+  - **Portföy:** doğrulama Monte Carlo (500 tekrar, 30 günlük bloklar, telefon ayarları) medyan bitişi Supertrend çıkışınınkinden yüksek ve alt sınıra inme olasılığı en fazla +2 puan.
+
+**2026:** Bu deneyde kullanılmaz. Temiz test yalnızca ileriye dönük gölge (R5).
+
+**İkincil (karara girmez):** Aynı aileler tüm likit sinyallerde (stop > %6 dahil), çıkış karşılaştırması olarak.
