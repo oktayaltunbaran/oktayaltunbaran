@@ -54,6 +54,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   - 21.12.2024–20.12.2026, 9 poz: %20/%7 **−1.884$** (KF 0.95, en uzun kayıp serisi 47,
     bakiye kısıtıyla 12.2025'te ~286$'a iner); Supertrend **+1.719$** (KF 1.35, düşüş 546$).
   - Kullanıcı kendi şemasını bilerek seçti; bunu gizleme, kâr vaat etme.
+  - 22.12.2026 kullanıcı kararları: TP %20'de kalır (%10 ölçüldü, ROADMAP §25: işlem başı daha kötü), R5
+    sonucu beklenir. Hisse tabanlı kontratlar (EWY, SAMSUNG vb.) bot evreninde kalır; ORION ölçümleri
+    yalnız kripto, bu işlemler için kanıt yok.
 - **Şema deneyi** (`bot/shadow.py`, yalnızca paper + `RISK_MODE=fixed`):
   - Gerçek paper işlem kullanıcı şemasıyla; aynı sinyalde Supertrend çıkışı **gölge** işlem
     (`shadow_trades` tablosu) olarak izlenir, bakiyeye/risk kilitlerine/emirlere dokunmaz.
