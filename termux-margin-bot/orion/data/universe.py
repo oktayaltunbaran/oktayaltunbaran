@@ -38,6 +38,9 @@ USDC
 """.split())
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS listings (
+    pair TEXT NOT NULL, kind TEXT NOT NULL, months TEXT NOT NULL, updated INTEGER NOT NULL,
+    PRIMARY KEY (pair, kind));
 CREATE TABLE IF NOT EXISTS symbols (
     symbol TEXT PRIMARY KEY,      -- taban (BTC, 1000PEPE ...)
     pair TEXT NOT NULL,           -- BTCUSDT
@@ -90,6 +93,53 @@ def available_months(get_text: Callable[[str], str], pair: str, kind: str) -> se
         if not marker:
             break
     return months
+
+
+def listings(conn: sqlite3.Connection, coins: List[str], get_text: Callable[[str], str], workers: int = 4,
+             max_age_ms: int = 86_400_000, progress: Callable[[str], None] = lambda s: None,
+             now_ms: Optional[int] = None) -> Dict[str, Optional[Dict[str, set]]]:
+    """Coin basina arsivdeki aylik dosya listesi. 24 saatten yeni liste veritabanindan okunur (devam
+    ederken yeniden istek yok). Liste alinamayan coin icin None: o coin listesiz (tum aylar denenerek)
+    indirilir; tek bir ag hatasi tum calismayi durdurmaz."""
+    import concurrent.futures as cf
+    ensure(conn)
+    now_ms = now_ms or int(time.time() * 1000)
+    kinds = ("klines", "funding")
+    cached: Dict[str, Dict[str, set]] = {}
+    for pair, kind, months, upd in conn.execute("SELECT pair, kind, months, updated FROM listings"):
+        if now_ms - upd <= max_age_ms:
+            cached.setdefault(pair, {})[kind] = set(json.loads(months))
+    out: Dict[str, Optional[Dict[str, set]]] = {}
+    todo = []
+    for c in coins:
+        got = cached.get(f"{c}USDT", {})
+        if all(k in got for k in kinds):
+            out[c] = got
+        else:
+            todo.append(c)
+
+    def one(c):
+        try:
+            return c, {k: available_months(get_text, f"{c}USDT", k) for k in kinds}
+        except Exception:  # noqa: BLE001
+            return c, None
+
+    failed = 0
+    with cf.ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        for i, (c, res) in enumerate(ex.map(one, todo), 1):
+            out[c] = res
+            if res is None:
+                failed += 1
+            else:
+                conn.executemany("INSERT OR REPLACE INTO listings VALUES (?,?,?,?)",
+                                 [(f"{c}USDT", k, json.dumps(sorted(v)), now_ms) for k, v in res.items()])
+            if i % 100 == 0 or i == len(todo):
+                conn.commit()
+                progress(f"liste {i}/{len(todo)} coin" + (f" · alinamayan {failed}" if failed else ""))
+    conn.commit()
+    if len(todo) < len(coins):
+        progress(f"liste: {len(coins) - len(todo)} coin onceki calismadan (24 saat icinde)")
+    return out
 
 
 def parse_info(text: str) -> Dict[str, Tuple[str, str]]:

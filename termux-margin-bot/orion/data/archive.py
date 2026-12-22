@@ -97,8 +97,19 @@ def http_get(url: str, timeout: float = 90.0) -> bytes:
     return data
 
 
-def http_text(url: str) -> str:
-    return http_get(url, timeout=60).decode("utf-8")
+def http_text(url: str, retries: int = 3, sleep: Callable[[float], None] = time.sleep) -> str:
+    """Liste / sozlesme bilgisi gibi metin istekleri. Gecici ag hatasinda (baglanti koptu, zaman asimi)
+    artan beklemeyle yeniden dener; 404 ve izin disi adres hemen hata verir."""
+    for attempt in range(retries + 1):
+        try:
+            return http_get(url, timeout=60).decode("utf-8")
+        except (NotFound, ValueError):
+            raise
+        except Exception:  # noqa: BLE001
+            if attempt >= retries:
+                raise
+            sleep(2 ** (attempt + 1))
+    raise RuntimeError("ulasilamaz")  # pragma: no cover
 
 
 def unzip_lines(data: bytes) -> List[str]:

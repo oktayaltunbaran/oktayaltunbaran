@@ -13,7 +13,6 @@ Veri: data/orion.sqlite3 (ORION_DB ile degistirilebilir). Botun veritabanina dok
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
 import json
 import os
 import statistics
@@ -91,14 +90,8 @@ def main(argv=None) -> int:
                   flush=True)
         coins = _coins(a.coin, conn)
         print(f"{len(coins)} coin icin arsiv dosya listesi aliniyor...", flush=True)
-        listed = {}
-        with cf.ThreadPoolExecutor(max_workers=workers) as ex:
-            jobs = ex.map(lambda c: {k: universe.available_months(archive.http_text, f"{c}USDT", k)
-                                     for k in ("klines", "funding")}, coins)
-            for i, (c, months) in enumerate(zip(coins, jobs), 1):
-                listed[c] = months
-                if i % 100 == 0 or i == len(coins):
-                    print(f"liste {i}/{len(coins)} coin", flush=True)
+        listed = universe.listings(conn, coins, archive.http_text, workers=workers,
+                                   progress=lambda m: print(m, flush=True))
         st = archive.fetch(conn, coins, since=a.since, kinds=kinds, metrics_since=a.metrics or None,
                            workers=workers, retry_missing=a.retry_missing, listed=listed,
                            progress=lambda s: print(s, flush=True))

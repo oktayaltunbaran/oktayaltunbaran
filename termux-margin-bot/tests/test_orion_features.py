@@ -81,6 +81,65 @@ class TestUniverse(unittest.TestCase):
         self.assertFalse(any(archive.allowed(u) for u in bad))
 
 
+class TestNetworkRobustness(unittest.TestCase):
+    """Telefonda gorulen hata: arsiv listesi alinirken 'Connection reset by peer' tum calismayi durdurdu."""
+
+    def test_http_text_retries_transient_errors(self):
+        calls, waits = [], []
+
+        def flaky(url, timeout=60):
+            calls.append(url)
+            if len(calls) < 3:
+                raise OSError("[Errno 104] Connection reset by peer")
+            return b"ok"
+
+        with mock.patch.object(archive, "http_get", flaky):
+            self.assertEqual(archive.http_text("https://data.binance.vision/data/x", sleep=waits.append), "ok")
+        self.assertEqual(waits, [2, 4])
+
+    def test_http_text_gives_up_and_404_not_retried(self):
+        waits = []
+
+        def down(url, timeout=60):
+            raise OSError("reset")
+
+        with mock.patch.object(archive, "http_get", down):
+            with self.assertRaises(OSError):
+                archive.http_text("https://data.binance.vision/data/x", retries=2, sleep=waits.append)
+        self.assertEqual(len(waits), 2)
+
+        def nf(url, timeout=60):
+            raise archive.NotFound(url)
+
+        with mock.patch.object(archive, "http_get", nf):
+            with self.assertRaises(archive.NotFound):
+                archive.http_text("https://data.binance.vision/data/x", sleep=waits.append)
+        self.assertEqual(len(waits), 2)
+
+    def test_listing_failure_does_not_stop_run_and_cache_is_reused(self):
+        conn = archive.connect(":memory:")
+        ok_xml = ("<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>"
+                  "data/futures/um/monthly/klines/BTCUSDT/2h/BTCUSDT-2h-2024-01.zip</Key></Contents></ListBucketResult>")
+        calls = []
+
+        def get(url):
+            calls.append(url)
+            if "ETHUSDT" in url:
+                raise OSError("Connection reset by peer")
+            return ok_xml
+
+        got = universe.listings(conn, ["BTC", "ETH"], get, workers=2, now_ms=1_000)
+        self.assertEqual(got["BTC"]["klines"], {"2024-01"})
+        self.assertIsNone(got["ETH"])                 # listesiz indirilecek, calisma durmaz
+        n = len(calls)
+        again = universe.listings(conn, ["BTC", "ETH"], get, workers=2, now_ms=2_000)
+        self.assertEqual(again["BTC"]["klines"], {"2024-01"})
+        self.assertFalse(any("BTCUSDT" in u for u in calls[n:]))  # BTC listesi onbellekten
+        stale = universe.listings(conn, ["BTC"], get, now_ms=1_000 + 2 * 86_400_000)
+        self.assertTrue(any("BTCUSDT" in u for u in calls[n:]))   # 24 saatten eskiyse yenilenir
+        self.assertEqual(stale["BTC"]["klines"], {"2024-01"})
+
+
 class TestFeatures(unittest.TestCase):
     def test_values(self):
         rows = series(800)
