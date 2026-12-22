@@ -158,7 +158,8 @@ class TestStatusModel(unittest.TestCase):
         from orion.__main__ import REGISTRY
         exps = Registry(REGISTRY).experiments()
         self.assertEqual(exps["E000"]["status"], "TESTING")
-        self.assertEqual(exps["E001"]["status"], "RESEARCHING")
+        self.assertEqual(exps["E003"]["status"], "RESEARCHING")   # eski "planned" olayi
+        self.assertEqual(exps["E001"]["status"], "FAILED")        # A3 motor karari
 
 
 class TestReport(unittest.TestCase):
