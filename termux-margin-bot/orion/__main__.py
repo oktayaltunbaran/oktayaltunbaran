@@ -75,10 +75,38 @@ def main(argv=None) -> int:
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
+    rp = sub.add_parser("rapor", help="12 baslikli deney raporu")
+    rp.add_argument("id")
+    ds = sub.add_parser("durum", help="deney durumunu degistir (insan); kapilar motor tarafindan denetlenir")
+    ds.add_argument("id")
+    ds.add_argument("yeni", help="TESTING | FAILED | REJECTED | PROMISING | SHADOW_TESTING | PAPER_TRADING | "
+                                 "APPROVED_FOR_HUMAN_REVIEW")
+    ds.add_argument("--not", dest="note", default="", help="gerekce (TESTING disinda zorunlu)")
+    yr = sub.add_parser("yorum", help="rapora insan yorumu ekle")
+    yr.add_argument("id")
+    yr.add_argument("baslik", help="soru|hipotez|kanit|veri|yontem|taban|sonuclar|risk|zayiflik|sonuc|sonraki|durum")
+    yr.add_argument("metin")
     a = ap.parse_args(argv)
 
     if a.cmd == "deneyler":
         print(summary_text(Registry(REGISTRY).experiments(), a.id))
+        return 0
+    if a.cmd in ("rapor", "durum", "yorum"):
+        from .lab import report
+        from .lab.registry import RegistryError
+        reg = Registry(REGISTRY)
+        try:
+            if a.cmd == "durum":
+                reg.set_status(a.id, a.yeni.upper(), a.note, actor="insan")
+                print(f"{a.id} -> {a.yeni.upper()} kaydedildi")
+            elif a.cmd == "yorum":
+                reg.add_comment(a.id, a.baslik, a.metin, actor="insan")
+                print("yorum eklendi")
+            else:
+                print(report.build(reg.get(a.id)))
+        except RegistryError as e:
+            print(f"HATA: {e}")
+            return 1
         return 0
     conn = archive.connect(db_path())
     if a.cmd == "veri-indir":

@@ -65,7 +65,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - Önce `docs/orion/PROMPT.md` (görev + kararlar) ve `docs/orion/ROADMAP.md` (faz durumu) okunur.
 - ORION emir göndermez, risk motorunu/kasayı aşamaz; yalnızca ölçer ve önerir. Fazlar atlanmaz.
-- Veri `data/orion.sqlite3`; `python -m orion veri-indir | kalite | ozellik | deneyler`.
+- Veri `data/orion.sqlite3`; `python -m orion veri-indir | kalite | ozellik | etiketle | taban | deneyler | rapor | durum | yorum`.
 - Evren: arşivdeki tüm kripto USDT-M (listeden çıkmışlar dahil, hisse/emtia hariç); `CEKIRDEK` = 25 coin.
 - Ölçüler (`orion/features/behavior.py`) yalnızca mum kapanışında bilinen veriden; her yeni ölçü
   `lookahead_check` testinden geçmeli.
@@ -76,7 +76,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Etiket `l2`: gerçek funding ayrı sütunda (`*_funding`, bilinmiyorsa NULL → raporda dışarıda, sayılır).
   `etiketle` varsayılan kısmi (yalnız yeni kısım); kısmi = tam eşitliği testte. Şüphede `etiketle --tam`.
 - Bölümler `orion/lab/walkforward.py`'de sabit; 2026 (dokunulmaz) raporlara kilitli.
-- Durum: Faz 1–3 + A1 tamam; tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
+- Durum modeli: RESEARCHING → TESTING → FAILED/REJECTED/PROMISING → SHADOW_TESTING → PAPER_TRADING →
+  APPROVED_FOR_HUMAN_REVIEW (yalnız insan; üretime geçiş değil). Hipotez sonucuna 6 kontrol zorunlu,
+  kontrolleri yalnız `orion/lab/evaluate.py` hesaplar; eşikleri sonuca bakıp değiştirme.
+- Durum: Faz 1–3 + A1 + A2 tamam; tüm coin E000 sonucu `ROADMAP.md` bölüm 11. Ajan planı `docs/orion/AGENT_PLAN.md` (A2–A6, her aşama onayla).
 
 ## 3. Değişmez kurallar
 

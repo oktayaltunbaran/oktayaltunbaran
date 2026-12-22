@@ -22,6 +22,19 @@ from . import stats as S
 from . import walkforward as W
 
 
+def fee_of(side: str, entry: Optional[float], exit_: Optional[float], pnl: float, fee_rate: float) -> float:
+    """Islemin odedigi komisyon ($), net K/Z'den geri cozulur (bot.risk.realized_pnl'in tersi):
+    pnl = d*(cikis-giris)*q - fr*(giris+cikis)*q  ->  q, sonra komisyon = fr*(giris+cikis)*q.
+    Maliyet duyarliligi (komisyon x2) icin; etiket tablosu degismez."""
+    if not entry or not exit_:
+        return 0.0
+    d = 1 if side == "long" else -1
+    den = d * (exit_ - entry) - fee_rate * (entry + exit_)
+    if abs(den) < 1e-12 * entry:
+        return 0.0
+    return fee_rate * (entry + exit_) * (pnl / den)
+
+
 def load(conn: sqlite3.Connection, min_qv: float = 0.0, holdout_open: bool = False,
          symbols: Optional[List[str]] = None, with_funding: bool = True, stats: Optional[dict] = None) -> List[dict]:
     """with_funding: R = (K/Z + gerceklesen funding) / risk; funding'i bilinmeyen islem DISARIDA (sayisi
@@ -29,12 +42,14 @@ def load(conn: sqlite3.Connection, min_qv: float = 0.0, holdout_open: bool = Fal
     from .labels import ensure
     ensure(conn)
     risk = Settings().sl_loss_usdt
-    q = "SELECT symbol, bar_ts, side, fx_pnl, st_pnl, fx_exit_ts, st_exit_ts, features, fx_funding, st_funding " \
-        "FROM signals WHERE fx_pnl IS NOT NULL AND st_pnl IS NOT NULL"
+    fr = Settings().fee_rate
+    q = "SELECT symbol, bar_ts, side, fx_pnl, st_pnl, fx_exit_ts, st_exit_ts, features, fx_funding, st_funding, " \
+        "entry, fx_exit, st_exit FROM signals WHERE fx_pnl IS NOT NULL AND st_pnl IS NOT NULL"
     out = []
     st = stats if stats is not None else {}
     st.setdefault("no_funding", 0)
-    for sym, bt, side, fx, stp, fxe, ste, feats, fxf, stf in conn.execute(q + " ORDER BY bar_ts, symbol"):
+    for sym, bt, side, fx, stp, fxe, ste, feats, fxf, stf, entry, fxx, stx in conn.execute(q + " ORDER BY bar_ts, symbol"):
+        fees = (fee_of(side, entry, fxx, fx, fr) / risk, fee_of(side, entry, stx, stp, fr) / risk)
         if symbols and sym not in symbols:
             continue
         f = json.loads(feats)
@@ -50,7 +65,7 @@ def load(conn: sqlite3.Connection, min_qv: float = 0.0, holdout_open: bool = Fal
                 continue
             fx, stp = fx + fxf, stp + stf
         out.append({"symbol": sym, "bar_ts": bt, "side": side, "fx_r": fx / risk, "st_r": stp / risk,
-                    "fx_f": (fxf or 0.0) / risk, "st_f": (stf or 0.0) / risk,
+                    "fx_f": (fxf or 0.0) / risk, "st_f": (stf or 0.0) / risk, "fx_fee": fees[0], "st_fee": fees[1],
                     "fx_exit_ts": fxe, "st_exit_ts": ste, "features": f})
     return W.guard(out, holdout_open)
 

@@ -58,6 +58,32 @@ def block_bootstrap_ci(xs: Sequence[float], block: int = 10, reps: int = 2000, a
     return lo, hi
 
 
+def block_bootstrap_stat(items: Sequence, fn, block: int = 10, reps: int = 2000, alpha: float = 0.05,
+                         seed: int = 13) -> Optional[tuple]:
+    """Genel dairesel blok bootstrap: zamana gore sirali `items` uzerinde fn(ornek) istatistiginin
+    %95 araligi (or. filtre farki = ort(tutulan) - ort(hepsi)). fn None donerse o tekrar atlanir."""
+    n = len(items)
+    if n < 2:
+        return None
+    rng = random.Random(seed)  # nosec B311 - istatistik, kasitli tekrarlanabilir; guvenlik amacli degil
+    b = max(1, min(block, n))
+    k = math.ceil(n / b)
+    vals = []
+    for _ in range(reps):
+        smp = []
+        for _ in range(k):
+            s = rng.randrange(n)
+            smp.extend(items[(s + j) % n] for j in range(b))
+        v = fn(smp[:n])
+        if v is not None:
+            vals.append(v)
+    if len(vals) < reps // 2:
+        return None
+    vals.sort()
+    m = len(vals)
+    return vals[int(alpha / 2 * m)], vals[min(m - 1, int((1 - alpha / 2) * m))]
+
+
 def permutation_filter_p(all_xs: Sequence[float], kept_mask: Sequence[bool], reps: int = 2000,
                          seed: int = 11) -> Optional[float]:
     """Tek yonlu: H1 = filtrenin tuttuklarinin ortalamasi rastgele ayni boyutlu altkumeden yuksek."""

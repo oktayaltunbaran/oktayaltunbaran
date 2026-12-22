@@ -69,7 +69,7 @@ ORION fazlarına bağlıdır; her aşama ayrı onayla başlar.
 |---|---|---|---|
 | **A0** ✅ | Tüm coin evreni (listeden çıkmışlar dahil) + Faz 3 ölçüleri + bakış-ileri testi | Hayır | Testler + gerçek veride temiz bakış-ileri testi |
 | **A1** ✅ | Sinyal hafızası + etiketleme (Supertrend sinyali → TP/SL/ST çıkış sonucu) + walk-forward koşucusu + istatistik testleri | Hayır | Sızıntı testleri; E000 taban çizgisi bu koşucuyla yeniden üretilir |
-| **A2** | Öz değerlendirme kapısı + 12 başlıklı rapor üreticisi + yeni durum modeli | Hayır | Kontrol listesi eksik sonuç kayda giremez (test) |
+| **A2** ✅ | Öz değerlendirme kapısı + 12 başlıklı rapor üreticisi + yeni durum modeli | Hayır | Kontrol listesi eksik sonuç kayda giremez (test) |
 | **A3** | İlk gerçek araştırma: E001, E002, E004, E006 | Hayır | Her deney için rapor (FAILED da kayıt) |
 | **A4** | Analistler + şüpheci + kayma/drift denetçisi (Faz 7 ve öğrenme denetçisi) | Hayır | Analist başına geçmiş isabet tablosu |
 | **A5** | Ajan katmanı: Claude API, izinli araçlar, hipotez önerisi ve rapor yorumu | **Evet** | Araç dışı eylem imkânsız (test); maliyet sınırı; anahtar kasada |
@@ -99,3 +99,34 @@ dokunulmaz testi açma (yalnızca kullanıcı).
    - Anahtar kasaya eklenir.
    - Aylık harcama sınırı belirlenir (güncel fiyatlar kullanım öncesi kontrol edilir; burada tahmin yok).
 2. Yeni durum modeline geçiş (A2). Eski kayıtlar korunur, yalnızca olay eklenir.
+
+## 6. A2 uygulaması (22.12.2026)
+
+- **Durum modeli** (`orion/lab/registry.py`):
+  - 8 durum; eski olaylar dosyada aynen kalır, okunurken eşlenir.
+  - TESTING dışındaki her geçiş gerekçe ister.
+  - Her durum olayı yazanı (`insan` / `motor` / `ajan`) kaydeder.
+  - `APPROVED_FOR_HUMAN_REVIEW` yalnızca `insan` yazabilir. Bu durum üretime geçiş değildir.
+- **Öz değerlendirme kapısı** (`orion/lab/evaluate.py`):
+  - Hipotez deneyine sonuç ancak 6 maddelik kontrol listesiyle yazılır:
+    veri · sızıntı · rejim · maliyet · örneklem · taban.
+  - Kontrolleri motor hesaplar. Hesaplanmayan kontrol "yok" sayılır, geçmiş sayılmaz.
+- **PROMISING kapısı:** 6 kontrolün hepsi "geçti" ve doğrulamada KF artışı ≥ 0.10.
+  - Kontrol eşikleri:
+    - sorunlu coin payı < %1;
+    - rejim: 4 rejim (BTC yönü × eğitim medyanına göre oynaklık), n ≥ 30, en az 2'si pozitif ve
+      pozitifler çoğunlukta;
+    - maliyet: komisyon ×2 ile hem fark hem tutulan ortalama > 0;
+    - örneklem: n ≥ 100;
+    - taban: fark bootstrap alt sınırı > 0 ve permütasyon p < 0.05.
+  - Sonraki aşamalar: SHADOW_TESTING → PAPER_TRADING → APPROVED geçişleri, önceki aşamanın
+    gölge / paper sonucunu ister (n ≥ 30, ≥ 28 gün, fark > 0).
+- **Rapor** (`orion/lab/report.py`):
+  - 12 başlık. Sayıları yalnızca kayıttaki motor sonuçlarından yazar.
+  - Yorumlar ilgili başlığın altında, yazanın etiketiyle görünür. Ajan yorumunda rakam yasak.
+- **Komutlar:**
+  - `python -m orion rapor E000`
+  - `python -m orion durum E001 TESTING`
+  - `python -m orion yorum E001 sonraki "..."`
+- **Komisyon duyarlılığı:** Etiket tablosu değişmez. Komisyon, net K/Z'den geri çözülür
+  (`baseline.fee_of`; `realized_pnl` ile tur testi).

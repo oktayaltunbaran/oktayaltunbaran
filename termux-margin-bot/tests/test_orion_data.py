@@ -209,6 +209,9 @@ class TestQuality(unittest.TestCase):
         self.assertEqual(quality.report(conn, ["XYZ"])["symbols"][0]["status"], "VERI YOK")
 
 
+CHECKS_OK = {c: {"status": "gecti", "detail": "test"} for c in ("veri", "sizinti", "rejim", "maliyet", "orneklem", "taban")}
+
+
 class TestRegistry(unittest.TestCase):
     F = dict(title="t", hypothesis="h", null="n", metric="m", baseline="b", data="d", split="s", success="c")
 
@@ -223,16 +226,18 @@ class TestRegistry(unittest.TestCase):
         with self.assertRaises(RegistryError):
             r.set_status("E001", "accepted", "x")       # planned -> accepted atlanamaz
         r.set_status("E001", "running")
-        r.add_result("E001", {"split": "validation", "avg_r": -0.01})
+        with self.assertRaises(RegistryError):
+            r.add_result("E001", {"split": "validation", "avg_r": -0.01})  # kontrol listesi yok
+        r.add_result("E001", {"split": "validation", "avg_r": -0.01, "checks": CHECKS_OK})
         with self.assertRaises(RegistryError):
             r.set_status("E001", "rejected")            # gerekcesiz sonuc yok
         r.set_status("E001", "rejected", "guven araligi 0'i iceriyor")
         with self.assertRaises(RegistryError):
-            r.add_result("E001", {"split": "validation"})  # kapanan deneye sonuc yok
+            r.add_result("E001", {"split": "validation", "checks": CHECKS_OK})  # kapanan deneye sonuc yok
         with self.assertRaises(RegistryError):
             r.set_status("E001", "running")
         e = r.get("E001")
-        self.assertEqual((e["status"], len(e["results"])), ("rejected", 1))
+        self.assertEqual((e["status"], len(e["results"])), ("FAILED", 1))   # eski ad yeni modele eslenir
         self.assertFalse(hasattr(r, "delete"))
         self.assertEqual(len(r.path.read_text().splitlines()), 4)  # her olay ayri satir
 
@@ -250,7 +255,7 @@ class TestRegistry(unittest.TestCase):
         with self.assertRaises(RegistryError):
             r.add_result("E003", {"split": "holdout"})
         r.open_holdout("E003", "son aday")
-        r.add_result("E003", {"split": "holdout", "avg_r": 0.02})
+        r.add_result("E003", {"split": "holdout", "avg_r": 0.02, "checks": CHECKS_OK})
         with self.assertRaises(RegistryError):
             r.open_holdout("E003", "ikinci kez")
 
