@@ -88,10 +88,11 @@ def setup_env():
     st = Storage(cfg.data_dir / "bot.sqlite3")
     t1 = Trade("paper", "binance", "BTC/USDT", "long", 0.5, 1.0, 98.0, 96.0, 96.0, 104.0, 1.0, 49.0, 1000, 0)
     st.insert_trade(t1)
+    now = int(time.time() * 1000)  # tek okuma: yavas telefonda kapanis sirasi karismasin
     for pnl, k in ((3.0, 1), (-1.0, 2), (2.0, 3)):
         t = Trade("paper", "binance", "ETH/USDT", "short", 1, 1, 100, 102, 102, 96, 2, 100, 1000 + k, 0)
         st.insert_trade(t)
-        t.status, t.pnl_usdt, t.closed_at, t.exit_price, t.exit_reason = "closed", pnl, int(time.time() * 1000) - k, 99, "TP"
+        t.status, t.pnl_usdt, t.closed_at, t.exit_price, t.exit_reason = "closed", pnl, now - k, 99, "TP"
         st.update_trade(t)
     st.set("paper_equity", 34.0)
     st.log_signal("ETH/USDT", "short", "opened")
