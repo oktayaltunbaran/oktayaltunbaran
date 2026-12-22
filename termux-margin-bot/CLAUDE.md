@@ -133,6 +133,15 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   panel API; yeni gösterilen sayı eklenirse buraya da ekle). Panel JS hataları `POST /api/clientlog`
   (`server.scrub` ile ayıklanır, bellekte son 30 + bot logu). Panel Ar-Ge v2 (P1–P6) bitti; P0 kullanıcı atladı.
 
+## 2d. Panel hız Ar-Ge (`docs/PANEL_HIZ_PROMPT.md`)
+
+- H0 + H1 tamam (22.12.2026, kullanıcı: "ultra hızlı, anlık"): `dashboard/live.py` LiveFeed yalnız `/api/stream`
+  abonesi varken (ekran açık) kendi ccxt istemcileriyle ham fiyat uçlarını okur (Binance ticker/price 2 sn, 24 saat
+  % 30 sn; Bybit/OKX yalnız gerekiyorsa 4 sn). İstemci EventSource; arka planda akış kapanır. Pozisyon K/Z akışta da
+  `views.position_rows` formülü. Fiyat yoksa None (uydurulmaz). `prices()` akış tazeyse ccxt'ye gitmez.
+- Bütçe kuralı: panel Binance'e ≤ ~150 ağırlık/dk (IP botla ortak); yeni yoklama eklerken `test_live` bütçe testini güncelle.
+- H2 (borsa WebSocket, saf Python) kullanıcı onayı bekliyor; önce telefondaki 🩺 "⚡ Hız" sayıları okunacak.
+
 ## 3. Değişmez kurallar
 
 - **Canlı modda demo hesap kapalı** (`cfg.is_live` → demo uçları devre dışı).

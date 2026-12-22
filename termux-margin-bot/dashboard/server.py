@@ -63,6 +63,9 @@ def csrf_for(token: str) -> str:
     return hmac.new(token.encode(), b"csrf-v1", hashlib.sha256).hexdigest()
 
 
+STREAM_MAX = 4        # ayni anda canli akis baglantisi
+STREAM_LIFE = 600     # sn; sonra kapanir, EventSource kendiliginden yeniden baglanir
+STREAM_EVERY = 2.0    # sn; olay araligi
 CLIENTLOG_MAX_BODY = 1024
 CLIENTLOG_PER_MIN = 10
 _SECRETISH = re.compile(r"[A-Za-z0-9_\-]{20,}")   # oturum anahtari, API anahtari, token benzeri her sey
@@ -155,15 +158,19 @@ def lock_page(pin_set: bool, msg: str = "") -> bytes:
 
 
 def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinStore] = None,
-                 notify=None, client_errors: Optional[deque] = None):
+                 notify=None, client_errors: Optional[deque] = None, stream_stop: Optional[threading.Event] = None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{h}" for h in allowed_hosts}
     csrf = csrf_for(token)
     limiter = RateLimiter(20)
     log_limiter = RateLimiter(CLIENTLOG_PER_MIN)  # JS hata gunlugu islem butcesini tuketmez
     client_errors = client_errors if client_errors is not None else deque(maxlen=30)
+    stream_stop = stream_stop if stream_stop is not None else threading.Event()
     seen_nonces: dict = {}
     nonce_lock = threading.Lock()
+
+    streams = [0]
+    streams_lock = threading.Lock()
 
     def _with_errors(r):
         r["data"]["client_errors"] = list(client_errors)[::-1]
@@ -193,7 +200,11 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
 
         def _json(self, status: int, obj) -> None:
             body = json.dumps(obj, default=str, separators=(",", ":")).encode()
-            self._headers(status, "application/json; charset=utf-8", {"Content-Length": str(len(body))})
+            extra = {"Content-Length": str(len(body))}
+            ms = getattr(self, "_timing", None)
+            if ms is not None:
+                extra["Server-Timing"] = f"app;dur={ms}"
+            self._headers(status, "application/json; charset=utf-8", extra)
             self.end_headers()
             self.wfile.write(body)
 
@@ -399,10 +410,55 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                                                int(q.get("limit", 300))),
                 "analysis": lambda: api.analysis(q.get("symbol", "BTC/USDT")),
             }
+            if name == "stream":
+                return self._stream(q)
             fn = routes.get(name)
             if fn is None:
                 return self._json(404, {"error": "bilinmeyen uc nokta"})
-            return self._json(200, fn())
+            t0 = time.perf_counter()
+            out = fn()
+            ms = round((time.perf_counter() - t0) * 1000, 1)
+            perf = getattr(api, "perf", None)
+            if isinstance(perf, dict):
+                perf.setdefault(name, deque(maxlen=50)).append(ms)  # H0: telefonda gercek sure (🩺 karti)
+            self._timing = ms
+            return self._json(200, out)
+
+        def _stream(self, q: dict):
+            """H1 canli akis (Server-Sent Events): 2 sn'de bir pozisyon fiyat/K-Z + izlenen coinler + DB imzasi.
+            Yalniz okur. En fazla STREAM_MAX baglanti; STREAM_LIFE sn sonra kapanir (istemci yeniden baglanir)."""
+            w = q.get("w", "")
+            if w and not re.match(r"^[A-Z0-9]{1,20}(,[A-Z0-9]{1,20}){0,39}$", w):
+                return self._json(400, {"error": "gecersiz izleme listesi"})
+            watch = [x for x in w.split(",") if x]
+            with streams_lock:
+                if streams[0] >= STREAM_MAX:
+                    return self._json(429, {"error": "cok fazla canli baglanti"})
+                streams[0] += 1
+            feed = getattr(api, "feed", None)
+            sid = feed.subscribe(watch) if feed is not None else None
+            try:
+                self._headers(200, "text/event-stream; charset=utf-8", {"X-Accel-Buffering": "no"})
+                self.end_headers()
+                if feed is not None:  # ilk olay bos gitmesin: akisin ilk fiyatini kisa sure bekle
+                    for _ in range(30):
+                        if feed.fresh() or stream_stop.is_set():
+                            break
+                        time.sleep(0.1)
+                end = time.time() + STREAM_LIFE
+                while time.time() < end and not stream_stop.is_set():
+                    data = json.dumps(api.stream_tick(watch), default=str, separators=(",", ":"))
+                    self.wfile.write(f"event: tick\ndata: {data}\n\n".encode())
+                    self.wfile.flush()
+                    stream_stop.wait(STREAM_EVERY)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass  # istemci ayrildi (sekme arka plana gecti / kapandi)
+            finally:
+                if sid is not None:
+                    feed.unsubscribe(sid)
+                with streams_lock:
+                    streams[0] -= 1
+            self.close_connection = True
 
         def _static(self, path: str):
             if path in ("", "/"):
@@ -433,6 +489,10 @@ class Dashboard:
         self.notify = notify or (q.put if q is not None else None)
         self.api = api or DashboardAPI(cfg, engine)
         self.client_errors: deque = deque(maxlen=30)  # panel JS hatalari (ayiklanmis, yalniz bellekte + log)
+        self.stream_stop = threading.Event()
+        if getattr(self.api, "feed", None) is None and api is None:  # testler kendi akisini baglar
+            from .live import LiveFeed
+            self.api.feed = LiveFeed(cfg.exec_exchange, needed_venues=self.api.needed_venues)
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 
@@ -444,13 +504,15 @@ class Dashboard:
         return f"http://127.0.0.1:{self.port}/?t={self.token}"
 
     def start(self) -> "Dashboard":
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors))
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors, self.stream_stop))
         self.httpd.daemon_threads = True
         if self.port == 0:
             self.port = self.httpd.server_address[1]
-            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors)
+            self.httpd.RequestHandlerClass = make_handler(self.api, self.token, self.port, self.pins, self.notify, self.client_errors, self.stream_stop)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="dashboard", daemon=True)
         self.thread.start()
+        if getattr(self.api, "feed", None) is not None:
+            self.api.feed.start()
         if not self.cfg.is_live:  # demo hesap izleyicisi: stop/hedef/likidasyon
             self._demo_stop = threading.Event()
             threading.Thread(target=self._demo_loop, name="demo", daemon=True).start()
@@ -466,6 +528,9 @@ class Dashboard:
                 log.info("demo izleme: %s", e)
 
     def stop(self) -> None:
+        self.stream_stop.set()
+        if getattr(self.api, "feed", None) is not None:
+            self.api.feed.stop()
         if getattr(self, "_demo_stop", None):
             self._demo_stop.set()
         if self.httpd:

@@ -85,6 +85,8 @@ class DashboardAPI:
         self._demo_lock = threading.Lock()
         self._px_cache: Dict[str, tuple] = {}
         self._vmap: Dict[str, str] = {}  # panelin kendi coin -> borsa tablosu (Piyasalar listesinden)
+        self.feed: Any = None   # dashboard.live.LiveFeed (Dashboard baglar); abone varken taze fiyat
+        self.perf: Dict[str, Any] = {}  # uc -> son 50 sure (ms); sunucu doldurur, 🩺 kartinda gosterilir
 
     # ---------------------------------------------------------------- yardimcilar
     @property
@@ -202,10 +204,41 @@ class DashboardAPI:
         }
         return wrap(data, "real", "bot")
 
+    def needed_venues(self) -> set:
+        """Canli akisin okumasi gereken borsalar: bot coinleri + acik pozisyonlarin borsalari."""
+        out = {self.cfg.exec_exchange}
+        try:
+            out |= {t.exchange for t in self._trades("open_mode", (self._mode(),)) if t.exchange}
+            out |= {self._venue(s) for s in self._symbols()[:2000]}
+        except Exception as e:  # noqa: BLE001
+            log.info("akis borsalari: %s", e)
+        return {v for v in out if v in ("binance", "bybit", "okx")}
+
+    def _feed_prices(self, syms: List[str]) -> Optional[List[Dict[str, Any]]]:
+        """Akis taze ise fiyat listesi borsaya gitmeden (ms). Degilse None (eski yol)."""
+        f = self.feed
+        if f is None or not f.active or not f.fresh(self.cfg.exec_exchange):
+            return None
+        chg: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        rows = []
+        for s in syms:
+            v = self._venue(s)
+            hit = f.price(s, v)
+            if v not in chg:
+                chg[v] = f.changes(v)
+            c = chg[v].get(s) or (f.changes(hit[2]).get(s) if hit and hit[2] != v else None) or {}
+            rows.append({"symbol": s, "last": hit[0] if hit else None, "change_pct": c.get("change_pct"),
+                         "high": None, "low": None, "quote_volume": c.get("quote_volume"),
+                         "ts": hit[1] if hit else None, "venue": hit[2] if hit else None})
+        return rows
+
     def prices(self) -> Dict[str, Any]:
         syms = self._symbols()
         # Acik pozisyonlarin coinleri her zaman (evrenden dusse bile; P4 F2)
         syms += [t.symbol for t in self._trades("open_mode", (self._mode(),)) if t.symbol not in syms]
+        fast = self._feed_prices(syms)
+        if fast is not None:
+            return wrap(fast, "real", f"{self.cfg.exec_exchange} vadeli · canli akis")
 
         def fetch():
             # Tek istek: borsanin TUM vadeli fiyatlari (yuzlerce coin icin tek tek istek panel'i kilitliyordu).
@@ -547,6 +580,52 @@ class DashboardAPI:
                 conn.close()
         return wrap(rep, "computed", "tarayici kayitlari + borsa fiyatlari")
 
+    # ------------------------------------------------------------------ H1 canli akis
+    def db_signature(self) -> str:
+        """Islem tablosu degisince degisen kisa imza (yeni/kapanan islem, hedef/stop guncellemesi)."""
+        conn = self._db()
+        if conn is None:
+            return ""
+        try:
+            r = conn.execute("SELECT COUNT(*), COALESCE(MAX(id),0), COALESCE(MAX(closed_at),0), "
+                             "COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END),0), "
+                             "COALESCE(SUM(CASE WHEN status='open' THEN tp+sl ELSE 0 END),0) FROM trades").fetchone()
+        finally:
+            conn.close()
+        pend = len(getattr(self.engine, "pending", None) or {})
+        return f"{r[0]}:{r[1]}:{r[2]}:{r[3]}:{round(r[4], 8)}:{pend}"
+
+    def stream_tick(self, watch: List[str]) -> Dict[str, Any]:
+        """/api/stream icin tek olay: pozisyon fiyat/K-Z (Telegram ile ayni formul: views.position_rows),
+        toplam, bakiye, izlenen coin fiyatlari ve DB imzasi. Fiyat yoksa None (uydurulmaz)."""
+        mode = self._mode()
+        f = self.feed
+        trades = self._trades("open_mode", (mode,), self.ALL)
+
+        def px(sym: str, venue: Optional[str] = None) -> Optional[float]:
+            hit = f.price(sym, venue) if f is not None else None
+            return hit[0] if hit else None
+        by_id = {t.id: t for t in trades}
+        rows = views.position_rows(trades, lambda s: None, self.cfg.leverage)
+        for r in rows:
+            t = by_id[r["id"]]
+            m = px(t.symbol, t.exchange)
+            r["mark"] = m
+            r["upnl"] = t.direction * (m - t.entry_price) * t.base_qty if m else None
+        known = [r["upnl"] for r in rows if r["upnl"] is not None]
+        eq = float(self._kv("paper_equity", self.cfg.paper_start_equity)) if mode == "paper" else self._live().get("equity")
+        wp = {}
+        for b in watch:
+            s = f"{b}/USDT"
+            hit = f.price(s, self._venue(s)) if f is not None else None
+            c = (f.changes(hit[2]).get(s) if (f is not None and hit) else None) or {}
+            wp[b] = {"last": hit[0], "ts": hit[1], "venue": hit[2], "change_pct": c.get("change_pct")} if hit else None
+        return {"ts": now_ms(), "mode": mode,
+                "positions": [{"id": r["id"], "symbol": r["symbol"], "mark": r["mark"], "upnl": r["upnl"]} for r in rows],
+                "unrealized": sum(known) if len(known) == len(rows) else None, "equity": eq,
+                "prices": wp, "sig": self.db_signature(),
+                "feed": f.snapshot() if f is not None else {}}
+
     # ------------------------------------------------------------------ P6 esitlik bekcisi
     PARITY_KINDS = ("int", "usd", "money", "num0", "pf")
 
@@ -599,7 +678,14 @@ class DashboardAPI:
             items.append({"key": key, "label": label, "kind": kind, "telegram": t, "panel": pn, "panel_text": p,
                           "same": t == p})
         note = None if mode == "paper" else "Canlı bakiye Telegram'da borsadan anlık okunur; burada karşılaştırılmaz."
-        return wrap({"parity": items, "all_same": all(i["same"] for i in items), "mode": mode, "note": note},
+        perf = []
+        for name, ds in sorted(self.perf.items()):
+            ds = list(ds)
+            if ds:
+                perf.append({"name": name, "last": ds[-1], "avg": round(sum(ds) / len(ds), 1), "max": max(ds), "n": len(ds)})
+        return wrap({"parity": items, "all_same": all(i["same"] for i in items), "mode": mode, "note": note,
+                     "perf": perf, "feed": self.feed.snapshot() if self.feed is not None else {},
+                     "feed_active": bool(self.feed is not None and self.feed.active)},
                     "computed", "telegram kod yolu × panel API")
 
     def experiment(self) -> Dict[str, Any]:

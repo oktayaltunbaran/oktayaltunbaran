@@ -226,3 +226,9 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .hint a { display: inline-block; padding: 14px 0; }
 .seg button { min-width: var(--tap); }
 .okbox { background: rgba(38,166,154,.12); border: 1px solid var(--up); color: #9fe3d9; border-radius: 8px; padding: 8px; font-size: 13px; margin: 8px 0; }
+/* H1 canli akis */
+.dot.live { background: var(--up); box-shadow: 0 0 0 0 rgba(38,166,154,.7); animation: livepulse 2s infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(38,166,154,.6); } 70% { box-shadow: 0 0 0 7px rgba(38,166,154,0); } 100% { box-shadow: 0 0 0 0 rgba(38,166,154,0); } }
+.flash { animation: flash .8s ease-out; }
+@keyframes flash { from { background: rgba(124,92,255,.28); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .dot.live, .flash { animation: none; } }
