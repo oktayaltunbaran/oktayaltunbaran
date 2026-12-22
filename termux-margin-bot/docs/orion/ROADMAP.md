@@ -746,3 +746,26 @@ Bakış-ileri testi temiz; hatalı mum yüzünden dışarıda 5 sinyal; funding'
 - Motorda iki defter. Biri hata verirse öteki ve gerçek işlem sürer.
 - `orion/lab/shadow5.py`: salt okunur okuma ve tek bakış kaydı. E024 kayıtta TESTING, sonuç bekleniyor.
 - Telefonda başlaması için: `bash termux/update.sh` ve `sv restart marginbot`.
+
+## 25. Kullanıcı sorusu: TP %20 → %10 ROI, SL %7 aynı (22.12.2026, betimsel ölçüm, hipotez değil)
+
+Yöntem:
+- Kümeler: yol etiketleri (l4), likidite ≥ 20M$, eğitim 21.526 ve doğrulama 13.478 sinyal (tüm FX sinyalleri). 2026'ya bakılmadı.
+- Çıkış: `paths.replay_fx`. %20 hedef l3 etiketleriyle birebir aynı (assert).
+- Funding hesaba katılmadı. Ortalama etkisi −0,0015R, iki tarafa da aynı.
+- Portföy: telefon ayarları; 300 tekrarlı Monte Carlo.
+
+| | Eğitim %20 | Eğitim %10 | Doğrulama %20 | Doğrulama %10 |
+|---|---|---|---|---|
+| İşlem başı ortalama | −0,162R | −0,221R | −0,119R | −0,211R |
+| Kazanma oranı | %21,5 | %31,6 | %22,6 | %32,0 |
+| KF | 0,79 | 0,68 | 0,85 | 0,69 |
+| Portföy MC medyan / alt sınıra inme | 1.954$ / %100 | 1.969$ / %100 | 1.959$ / %100 | 1.968$ / %100 |
+
+- %10 hedefte başabaş kazanma oranı ≈ %43 (net ≈ +28$ / −21$). Gerçekleşen ≈ %32.
+- %20 hedefte stopla kapanan 27.319 işlemin stoptan önce gördüğü lehte hareket:
+  - ≥ %1 fiyat (≈ %5 ROI): %26.
+  - ≥ %2 fiyat (≈ %10 ROI): yalnızca %14.
+- Sonuç: %10 hedef kazanma oranını artırır ama işlem başı kaybı büyütür. Portföy her iki ayarda da 2000$ alt sınırına iner.
+
+**Not (önceki rakamlar):** A3 ve E023'ün FX kümesi `st_pnl IS NOT NULL` koşulu yüzünden Supertrend boyutu RED olan sinyalleri (eğitimde ~6.300) dışarıda bırakıyordu. Bu sinyaller FX'te daha kötü. Tüm FX sinyallerinde şema daha olumsuz: eğitim −0,162R (E023 kümesinde −0,093R). Filtre deneylerinin "tutulan − hepsi" farkları aynı küme içinde olduğu için kararlar geçerli kalır.
