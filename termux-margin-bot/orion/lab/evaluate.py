@@ -255,13 +255,13 @@ def gate_failures(exp: Dict, target: str) -> List[str]:
     """Kayit (registry) gecisleri icin motor karari. exp: Registry.get() ciktisi."""
     res = exp.get("results") or []
     if target == "PROMISING":
-        cand = [r for r in res if r.get("kind") in ("filtre", "cikis") and r.get("split") == "dogrulama"]
+        cand = [r for r in res if r.get("kind") in ("filtre", "cikis", "meta") and r.get("split") == "dogrulama"]
         if not cand:
-            return ["dogrulama bolumunden motor sonucu (kind=filtre/cikis) yok"]
+            return ["dogrulama bolumunden motor sonucu (kind=filtre/cikis/meta) yok"]
         fails = promising_failures(cand[-1])
-        if cand[-1].get("kind") == "cikis":      # R3 on kaydi: PBO + portfoy kosullari motor tarafindan
+        if cand[-1].get("kind") in ("cikis", "meta"):   # R3/R4 on kaydi: ek kosullar motor tarafindan
             extra = cand[-1].get("extra_fails")
-            fails += ["cikis sonucunda ek kosullar (PBO, portfoy) yok"] if extra is None else list(extra)
+            fails += [f"{cand[-1]['kind']} sonucunda ek kosullar (PBO, portfoy) yok"] if extra is None else list(extra)
         if str(exp.get("holdout_required", "")).strip() == "evet":
             hold = [r for r in res if r.get("split") == "holdout"]
             if not hold:

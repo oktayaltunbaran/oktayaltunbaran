@@ -669,3 +669,41 @@ Kod: `orion/lab/exits.py` (aileler), `orion/lab/r3.py` (koşucu), `python -m ori
 - Doğrulama tek ölçülerle A3'te görülmüştü; bu nedenle E022 kanıt sayılmaz, yalnızca gölge adayı olur.
 - E023'ün asıl testi 2026'dır.
 - Eksik (R3 için): ARGE standardı kayma ×2'yi de istiyordu, R3 ön kaydı yalnızca komisyon ×2 içeriyordu. R3'te bütün aileler zaten FAILED olduğu için sonucu değiştirmez; R4'ten itibaren eklendi.
+
+## 23. R4 sonuçları: E022–E023 (22.12.2026) — ikisi de FAILED
+
+Kod: `orion/lab/meta.py`, `python -m orion r4 [--egitim] [--kaydet]`.
+
+Çalıştırma sırası ön kayıtla aynıydı:
+1. Eğitim (`--egitim`, doğrulamaya bakmadan).
+2. Doğrulama tek kez açıldı ve kayda yazıldı.
+
+Bakış-ileri testi temiz; hatalı mum yüzünden dışarıda 5 sinyal; funding'i bilinmeyen 78 sinyal dışarıda.
+
+| | E022 (botun risk modu, ST) | E023 (kullanıcı şeması, FX) |
+|---|---|---|
+| Eğitim n / seçilen λ | 2.415 / 100 | 15.193 / 100 |
+| Eğitim AUC (ileriye yürüyen) | 0,529 | 0,520 |
+| Eğitim Brier: model / taban oran | 0,2254 / 0,2234 (kötü) | 0,1810 / 0,1801 (kötü) |
+| PBO (sınır < 0,2) | **0,278** | **0,365** |
+| Doğrulama AUC / negatif kontrol | 0,563 / 0,563* | 0,517 / 0,491 |
+| Doğrulama tutulan | 691/970: +0,143R, hepsi +0,156R | 6.730/9.334: −0,044R, hepsi −0,058R |
+| Fark [%95] | −0,013 [−0,098, +0,056] | +0,014 [−0,028, +0,054], Holm p 0,21 |
+| Komisyon ×2 / kayma ×2: tutulanların ortalaması | +0,116R / +0,127R, fark negatif | −0,130R / −0,107R |
+| Portföy MC medyan / alt sınır | 4.261$ / %0 vs 4.462$ / %1 | 1.956$ / %93 vs 1.949$ / %100 |
+| Karar | FAILED | FAILED; 2026 **açılmadı** |
+
+\* E022'nin negatif kontrolü tek tohumla tesadüfen aynı AUC'yi verdi. Sonradan beş tohumla bakıldı: 0,44 – 0,56 aralığı. Bu sonradan yapılan bir tanılamadır, kararı değiştirmez.
+
+**Kalibrasyon (doğrulama, tahmin edilen → gerçekleşen kazanma oranı):**
+- E022: 0,27→0,31 | 0,31→0,32 | 0,34→0,30 | 0,36→0,43 | 0,42→0,42.
+- E023: 0,18→0,24 | 0,21→0,23 | 0,23→0,25 | 0,25→0,25 | 0,29→0,26.
+- Kutular arasında belirgin bir sıralama yok.
+
+**Yorum:**
+- Sinyal anındaki fiyat, hacim, oynaklık ve funding ölçüleri, doğrusal modelle birleştirildiğinde de kazanan işlemi ayırt etmiyor. Bu, A3'teki tek ölçülü sonuçlarla tutarlı.
+- E023'teki küçük pozitif fark, eski filtrelerdeki gibi kaybı biraz azaltıyor ama şemayı kârlı yapmıyor. Komisyon ya da kayma ×2'de tutulan sinyaller negatif.
+- Kullanıcı şeması için 2026 hâlâ temiz.
+- Doğrusal olmayan model (ağaç vb.) denemek yeni deney kimliği ister ve aynı doğrulamayı tekrar harcar. Önerilmez.
+
+**Veri bütçesi:** Doğrulama E022–E023 için kullanıldı; 2026 kullanılmadı.

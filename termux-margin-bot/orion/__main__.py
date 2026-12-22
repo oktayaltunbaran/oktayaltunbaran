@@ -87,6 +87,11 @@ def main(argv=None) -> int:
     rp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
     rp.add_argument("--egitim", action="store_true", help="yalnizca egitim: secim + PBO (dogrulamaya bakmaz)")
     rp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    mp = sub.add_parser("r4", help="R4: meta-etiketleme E022-E023 (on kayit ROADMAP §22)")
+    mp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    mp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
+    mp.add_argument("--egitim", action="store_true", help="yalnizca egitim: lambda, PBO, kalibrasyon (dogrulamaya bakmaz)")
+    mp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
     pp = sub.add_parser("portfoy", help="R1: portfoy simulasyonu (9 pozisyon, kilitler, Monte Carlo)")
     pp.add_argument("--sema", default="fx,st", help="fx (sizin sema), st (Supertrend) ya da ikisi")
     pp.add_argument("--bolum", default="egitim,dogrulama", help="egitim, dogrulama (2026 kilitli)")
@@ -189,6 +194,8 @@ def main(argv=None) -> int:
         return yol_cmd(conn, a)
     if a.cmd == "r3":
         return r3_cmd(conn, a)
+    if a.cmd == "r4":
+        return r4_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -197,6 +204,48 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def r4_cmd(conn, a) -> int:
+    from .lab import meta
+    t0 = time.time()
+    if a.egitim:
+        for eid, m in meta.train_only(conn, a.likidite * 1e6).items():
+            c = m["calib_train_wf"]
+            print(f"{eid}: egitim n={m['n_train']} lambda={m['lambda']:g} CV {m['cv_logloss']} PBO {m['pbo']['pbo']:.3f} "
+                  f"AUC(ileriye yuruyen) {c['auc']:.3f} Brier {c['brier']:.4f} vs {c['brier_base']:.4f}")
+            print("   katsayilar:", {k: round(v, 3) for k, v in m["coef"].items()})
+        print(f"{time.time() - t0:.0f} sn · dogrulamaya bakilmadi")
+        return 0
+    reg = Registry(REGISTRY)
+    for eid in meta.FAMILY:
+        if reg.get(eid)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"{eid} {reg.get(eid)['status']}: R4 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    res = meta.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(meta.text(res))
+    path = db_path().parent / "orion_r4.json"
+    path.write_text(json.dumps(res, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in meta.FAMILY:
+        r = res[eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", "R4 motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
+        if st == "PROMISING" and str(reg.get(eid).get("holdout_required", "")).strip() == "evet":
+            reg.open_holdout(eid, "dogrulamada R4 kapisi gecildi; on kayitli 2026 testi")
+            h = meta.holdout(conn, eid, a.likidite * 1e6)
+            h["checks"] = r["checks"]
+            reg.add_result(eid, h)
+            st, why = ("PROMISING", "dogrulama + dokunulmaz test tuttu") if h["holdout_ok"] else \
+                ("FAILED", "dokunulmaz testte tutmadi: " + "; ".join(h["holdout_fails"]))
+            print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_ok'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
+        reg.set_status(eid, st, why, actor="motor")
+        print(f"{eid}: kayda yazildi -> {st}")
+    return 0
 
 
 def r3_cmd(conn, a) -> int:
