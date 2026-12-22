@@ -482,3 +482,37 @@ Okuma:
 - **Bu bir öneri değil.** ST sonuçları görülmüş veride; 2026 ST için kirli. Temiz test yalnızca ileriye doğru gölge (R5).
 - Düşüşler alt sınırdır: açık pozisyonların kâğıt zararı dahil değil.
 - **Veri bütçesi:** Eğitim ve doğrulama bu ölçümde tekrar kullanıldı (referans, hipotez değil). 2026'ya bakılmadı.
+
+## 19. R2 yol etiketleri (l4) (22.12.2026)
+
+Kod: `orion/lab/paths.py`, `python -m orion yol [--kontrol] [--ozet]`.
+
+Her sinyal için girişten itibaren mum mum şu değerler tutulur (float64, sıkıştırılmış):
+- yüksek, düşük, kapanış;
+- o mumun kapanışındaki Supertrend stop seviyesi;
+- ATR.
+
+Yolun uzunluğu: iki çıkışın sonuncusu + 120 mum (en az 120, en çok 1000). Veri bittiyse yol `veri` olarak işaretlenir ve sonraki çalıştırmada uzatılır.
+
+**Kapı geçti:**
+- Gerçek veride (likidite ≥ 20M$, 689 coin) 41.619 sinyalin hepsinde yoldan yeniden oynatılan FX ve ST çıkışları l3 etiketleriyle birebir aynı (zaman, neden, K/Z ≤ 1e-9). Uyuşmayan 0.
+- Negatif kontrol: bozulan yolu yakalıyor (testli).
+- Bakış-ileri testi: bir mumdan sonraki mumlar bozulunca o muma kadarki yol değişmiyor (testli).
+
+Hesap 56 sn, veritabanına +234 MB.
+
+**MFE/MAE özeti (YALNIZCA eğitim dönemi; doğrulama R3 ön kaydına kadar kapalı):**
+- Birim R_st = stratejinin stop mesafesi. 21.526 sinyal.
+
+| Pencere | MFE medyan / %90 | MAE medyan |
+|---|---|---|
+| FX işlemi süresince | +0.14 / +0.63 | −0.17 |
+| ST çıkışına kadar | +0.70 / +2.76 | −0.52 |
+| İlk 12 mum | +0.32 / +1.03 | −0.32 |
+| İlk 48 mum | +0.65 / +2.15 | −0.62 |
+| İlk 120 mum | +1.08 / +3.52 | −1.03 |
+
+- FX'te stopla kapanan 16.891 işlemin yalnızca %3'ü stoptan önce ≥ 0.5 R_st gördü. Sabit %7 ROI stopu (~%1,2 fiyat) normal dalgalanmanın içinde kalıyor.
+- R3 tasarımı bu eğitim bilgisini kullanabilir. Doğrulama ve 2026 bakılmadan kalır.
+
+**Veri bütçesi:** Eğitim özeti görüldü. Doğrulamanın yol özetine bakılmadı. 2026 kilitli (ST için zaten kirli).

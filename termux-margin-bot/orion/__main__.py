@@ -76,6 +76,12 @@ def main(argv=None) -> int:
     tb.add_argument("--likidite", type=float, default=20.0, help="sinyal anindaki 30g ort. gunluk hacim alt siniri (milyon $)")
     d = sub.add_parser("deneyler", help="deney kaydi")
     d.add_argument("id", nargs="?")
+    yp = sub.add_parser("yol", help="R2: yol etiketleri (mum mum fiyat yolu + MFE/MAE) ve kapi kontrolu")
+    yp.add_argument("--coin", default="ALL")
+    yp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    yp.add_argument("--tam", action="store_true", help="tum yollari bastan hesapla")
+    yp.add_argument("--kontrol", action="store_true", help="yalnizca kapi: yoldan cikislar = l3 etiketleri")
+    yp.add_argument("--ozet", action="store_true", help="MFE/MAE ozeti (YALNIZCA egitim donemi)")
     pp = sub.add_parser("portfoy", help="R1: portfoy simulasyonu (9 pozisyon, kilitler, Monte Carlo)")
     pp.add_argument("--sema", default="fx,st", help="fx (sizin sema), st (Supertrend) ya da ikisi")
     pp.add_argument("--bolum", default="egitim,dogrulama", help="egitim, dogrulama (2026 kilitli)")
@@ -174,6 +180,8 @@ def main(argv=None) -> int:
         return topla_cmd(conn, a)
     if a.cmd == "portfoy":
         return portfoy_cmd(conn, a)
+    if a.cmd == "yol":
+        return yol_cmd(conn, a)
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)
@@ -182,6 +190,25 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def yol_cmd(conn, a) -> int:
+    from .lab import paths as PT
+    t0 = time.time()
+    if a.ozet:
+        print(PT.summary_text(PT.summary(conn)))
+        return 0
+    if not a.kontrol:
+        st = PT.build(conn, _coins(a.coin, conn), min_qv=a.likidite * 1e6, full=a.tam,
+                      progress=lambda m: print(m, flush=True))
+        print(f"yol etiketleri: {st} · {time.time() - t0:.0f} sn")
+    c = PT.check(conn)
+    print(f"kapi (yoldan cikis = l3 etiketi): {c['checked']} sinyal · FX uyusmayan {c['fx_bad']} · "
+          f"ST uyusmayan {c['st_bad']} · yol icinde kapanmamis {c['open']}")
+    for ex in c["examples"]:
+        print("  ornek:", ex)
+    print("KAPI GECTI" if c["fx_bad"] == c["st_bad"] == 0 and c["checked"] else "KAPI KALDI")
+    return 0 if c["fx_bad"] == c["st_bad"] == 0 else 1
 
 
 def portfoy_cmd(conn, a) -> int:
