@@ -107,3 +107,9 @@ Kurallar:
   - Telefondaki ilk çıktı kontrol edilmeden toplayıcı "çalışıyor" sayılmaz.
 - OKX copy-trading uç noktaları (`copytrading/public-*`) ccxt listesinde görülüyor ama henüz eklenmedi (T3).
 - Panel kartı: Yakında.
+- **Telefonda ilk gerçek çalışma (22.12.2026):** 197 istek, 98 sn, 69.700 satır, hata 0.
+  - Binance: 4 ölçü × 25 coin × 500 saat.
+  - Bybit: 25 coin × 500 saat.
+  - OKX: 3 ölçü × 24 coin × 100 saat.
+  - OKX'te `1000PEPE` eksikti: OKX adı `PEPE-USDT-SWAP`. Eşleme düzeltildi (testli).
+  - Eski "borsada yok" işareti en geç 24 saatte kalkar.

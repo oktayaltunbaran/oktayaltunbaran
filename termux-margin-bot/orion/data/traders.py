@@ -78,7 +78,9 @@ def url_for(exchange: str, metric: str, symbol: str) -> str:
     if exchange == "binance":
         q = {"symbol": f"{symbol}USDT", "period": "1h", "limit": "500"}
     elif exchange == "okx":
-        q = {"instId": f"{symbol}-USDT-SWAP", "period": "1H", "limit": "100"}
+        # Binance/Bybit "1000PEPE" = OKX "PEPE" (oran sozlesme buyuklugunden bagimsiz); kayit Binance adiyla
+        base = symbol[4:] if symbol.startswith("1000") and len(symbol) > 4 else symbol
+        q = {"instId": f"{base}-USDT-SWAP", "period": "1H", "limit": "100"}
     else:
         q = {"category": "linear", "symbol": f"{symbol}USDT", "period": "1h", "limit": "500"}
     return f"https://{host}{path}?{urllib.parse.urlencode(q)}"

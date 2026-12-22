@@ -62,6 +62,8 @@ class TestParse(unittest.TestCase):
             self.assertTrue(archive.allowed(u), u)
             self.assertNotIn("key", u.lower())
         self.assertIn("instId=BTC-USDT-SWAP", T.url_for("okx", "crowd_ls", "BTC"))
+        self.assertIn("instId=PEPE-USDT-SWAP", T.url_for("okx", "crowd_ls", "1000PEPE"))   # telefonda "borsada yok" cikti
+        self.assertIn("symbol=1000PEPEUSDT", T.url_for("bybit", "crowd_ls", "1000PEPE"))
         self.assertFalse(archive.allowed("https://www.okx.com/api/v5/trade/order"))       # emir uc noktasi asla
         self.assertFalse(archive.allowed("https://fapi.binance.com/fapi/v1/order"))
 
