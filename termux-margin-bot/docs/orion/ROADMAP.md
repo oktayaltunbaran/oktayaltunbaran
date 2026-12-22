@@ -613,3 +613,59 @@ Kod: `orion/lab/exits.py` (aileler), `orion/lab/r3.py` (koşucu), `python -m ori
 - `paths.build_symbol` artık RED çıkışı "kesik" saymıyor (testli). Kümeler yeniden sayıldı, birebir aynı çıktı; sonuç değişmez. Gerçek kesik yol 15 (yalnızca ikincilde).
 
 **Veri bütçesi:** E017–E021 için doğrulama artık kirli. 2026 kullanılmadı.
+
+## 22. R4 meta-etiketleme ön kaydı: E022–E023 (22.12.2026, kod ve sonuçlardan ÖNCE)
+
+**Soru:** Sinyal anında bilinen ölçülerden kurulan bir model "bu işlem kâr eder mi" olasılığını tahmin edip en zayıf %30'u eleyince sonuç iyileşir mi?
+
+| Deney | Sinyal kümesi | Taban | 2026 |
+|---|---|---|---|
+| E022 | Botun risk modu (stop ≤ %6), Supertrend çıkışı (`st_r`) | aynı kümenin tamamı | Kullanılmaz: ST için görüldü. PROMISING yalnızca gölge adaylığı demektir. |
+| E023 | Kullanıcı şeması (%20/%7, `fx_r`), tüm likit sinyaller | aynı kümenin tamamı | Doğrulama kapısı geçilirse **bir kez açılır** (`holdout_check`). Not: 2026 FX toplamı 25 coinde bot backtest'iyle görülmüştü; filtre etkisi görülmedi. |
+
+- Ortak: likidite ≥ 20M$, funding dahil, hatalı mum içeren sinyal dışarıda.
+- Holm ailesi E022–E023, α = 0.05.
+
+**Ölçüler** (13 adet; dönüşümler sabit, d = +1 long / −1 short):
+- Yöne göre hizalanan (× d): taker_share − 0,5; ema200_slope; btc_st_dir; btc_ema200_slope; funding; funding_pct − 50.
+- Yönsüz: ln rel_volume; ln quote_vol_30d; efficiency; adx; rv_pct; bbw_pct.
+- Ek: yön d.
+- **Kullanılmayanlar:**
+  - Trader/OI ölçüleri (top_ls, top_ls_pct, crowd_ls, crowd_ls_pct, smart_vs_crowd, taker_ls, oi_chg_24h): eğitimde %95 boş, doğrulamada dolu. Model bunları eğitimde öğrenemez ve dağılım kayar. Bu, sonuçtan önce ölçü kapsamasına bakılarak verilen bir karardır.
+  - st_dir: d ile aynı.
+
+**Ön işleme** (yalnızca eğitimden hesaplanır):
+- Boş değer yerine eğitim medyanı.
+- Uç değerler %1 / %99'dan kırpılır.
+- Standartlaştırma: eğitim ortalaması ve sapması.
+
+**Model:** L2 lojistik regresyon (saf Python, Newton/IRLS).
+- Etiket: y = 1 ise R > 0.
+- λ ∈ {1, 10, 100}: eğitim 5 ardışık zaman dilimine bölünür, ileriye yürüyen doğrulama (dilim 2–5) log-kayıpla seçilir. Eşitlikte büyük λ.
+- Son model tüm eğitimle kurulur.
+- **Karar kuralı:** skor ≥ eğitim skorlarının %30'luk dilimi → tut. Oran sabittir, ayarlanmaz.
+
+**Kapı (doğrulama):**
+- A2'nin 6 kontrolü, `evaluate_filter` ile:
+  - veri;
+  - sızıntı: ölçü bakış-ileri testi + model yalnızca eğitim satırlarıyla kurulur (kontrol edilir);
+  - rejim;
+  - maliyet (komisyon ×2);
+  - örneklem;
+  - taban (permütasyon p, Holm).
+- KF artışı ≥ 0,10.
+- Ek koşullar:
+  - **Kayma ×2:** fark > 0 ve tutulanların ortalaması > 0. Ek maliyet: girişte ve stop çıkışlarında bir kayma daha (stop/hedef tetikleri aynı kalır, yaklaşık).
+  - **PBO < 0,2:** 3 λ, eğitimin ileriye yürüyen tahminleri üzerinde CSCV, 10 blok.
+  - **Portföy:** Doğrulama Monte Carlo'su (500 tekrar, telefon ayarları); tutulan sinyallerle medyan bitiş taban kümeden yüksek, alt sınıra inme olasılığı en fazla +2 puan.
+
+**Raporlanır (karara girmez):**
+- Kalibrasyon: 5 kutu, tahmin edilen ve gerçekleşen kazanma oranı; Brier skoru ve taban oranın Brier skoru; eğitimde ileriye yürüyen tahminlerle ve doğrulamada.
+- AUC.
+- Negatif kontrol: eğitim etiketleri karıştırılarak kurulan modelin doğrulama AUC'si (~0,5 beklenir).
+- Model katsayıları.
+
+**Veri bütçesi:**
+- Doğrulama tek ölçülerle A3'te görülmüştü; bu nedenle E022 kanıt sayılmaz, yalnızca gölge adayı olur.
+- E023'ün asıl testi 2026'dır.
+- Eksik (R3 için): ARGE standardı kayma ×2'yi de istiyordu, R3 ön kaydı yalnızca komisyon ×2 içeriyordu. R3'te bütün aileler zaten FAILED olduğu için sonucu değiştirmez; R4'ten itibaren eklendi.
