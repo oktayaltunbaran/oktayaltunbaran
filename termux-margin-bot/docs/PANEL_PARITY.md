@@ -73,4 +73,4 @@ Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,002292
 | F5 | ✅ | Kayıp yoksa kâr faktörü iki yerde de "— (kayıp yok)". |
 | F6 | ✅ | `equity_ts`. Panel 2 dk'dan eski canlı bakiyede "BAYAT (zaman)" gösterir. |
 | F7 | ✅ | `views.scheme_text` iki yerde aynı metin. |
-| F8 | ✅ | Pozisyonda "hedefte +21% ROI, brüt" (işlemin kendi hedef fiyatından). Ayarlarda "açık pozisyonlar açıldıkları andaki hedefle kapanır". |
+| F8 | ✅ | Pozisyonda "hedefte +21% ROI, brüt" (işlemin kendi hedef fiyatından). Ayarlarda "açık pozisyonlar açıldıkları andaki hedefle kapanır". **Güncelleme 22.12.2026 (kullanıcı kararı):** ayar değişince açık pozisyonların hedefi de güncellenir (`Engine.retarget_open_tps`), metin buna göre değişti. |

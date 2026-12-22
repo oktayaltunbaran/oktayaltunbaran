@@ -168,7 +168,7 @@ def size_fixed(
     # FIXED_MARGIN_USDT * TP_ROI_PCT (bakiye/komisyon nedeniyle nominal biraz kucuk olsa bile)
     cost = notional * (2 * cfg.fee_rate + cfg.slippage_pct / 100)
     slf = (cfg.sl_loss_usdt - cost) / notional
-    tpf = (cfg.fixed_margin_usdt * cfg.tp_roi_pct / 100 + cost) / notional
+    tpf = fixed_tp_frac(cfg, notional)
     if slf <= 0:
         raise RiskReject("Nominal cok kucuk: stop komisyonun icinde kaliyor")
     d = 1 if side == "long" else -1
@@ -180,6 +180,19 @@ def size_fixed(
         raise RiskReject("Stop likidasyona cok yakin")
     return SizePlan(qty=qty, contract_size=contract_size, entry=entry, sl=sl, tp=tp, notional=notional,
                     margin=notional / cfg.leverage, loss_at_sl=loss, liq_est=liq, capped_by_leverage=capped)
+
+
+def fixed_tp_frac(cfg, notional: float) -> float:
+    """Sabit sema hedef fiyat orani: net kar = FIXED_MARGIN_USDT * TP_ROI_PCT/100 (komisyon+kayma dahil).
+    Yeni islem (size_fixed) ve acik pozisyon hedef guncellemesi (Engine.retarget_open_tps) ayni formul."""
+    cost = notional * (2 * cfg.fee_rate + cfg.slippage_pct / 100)
+    return (cfg.fixed_margin_usdt * cfg.tp_roi_pct / 100 + cost) / notional
+
+
+def implied_tp_roi(cfg, t) -> float:
+    """Kayitli hedef fiyatin karsiligi olan net ROI (%) — hedef ayari bilinmeyen eski islemler icin."""
+    cost = t.notional_usdt * (2 * cfg.fee_rate + cfg.slippage_pct / 100)
+    return (abs(t.tp - t.entry_price) * t.base_qty - cost) / cfg.fixed_margin_usdt * 100
 
 
 def realized_pnl(side: str, entry: float, exit_: float, base_qty: float, fee_rate: float) -> tuple:

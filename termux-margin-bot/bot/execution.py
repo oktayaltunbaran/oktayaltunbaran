@@ -202,13 +202,16 @@ class PaperBroker:
                 continue
             hi, lo = float(c[2]), float(c[3])
             hit_sl = lo <= t.sl if t.side == "long" else hi >= t.sl
-            hit_tp = t.tp > 0 and (hi >= t.tp if t.side == "long" else lo <= t.tp)
+            # Hedef sonradan guncellendiyse (retarget) yeni hedef yalniz degisiklik dakikasindan SONRAKI mumlara
+            # uygulanir; oncesi eski hedefle degerlendirilir (geriye donuk kar yok).
+            tp = t.tp if c[0] >= int(t.meta.get("tp_since_ms", 0)) else float(t.meta.get("tp_prev", t.tp))
+            hit_tp = tp > 0 and (hi >= tp if t.side == "long" else lo <= tp)
             if hit_sl:  # kotumser: ayni mumda ikisi de varsa SL
                 slip = self.cfg.slippage_pct / 100
                 ex_px = t.sl * (1 - slip) if t.side == "long" else t.sl * (1 + slip)
                 return PositionStatus(False, exit_price=ex_px, exit_reason=_exit_reason(t, t.sl))
             if hit_tp:
-                return PositionStatus(False, exit_price=t.tp, exit_reason="TP")
+                return PositionStatus(False, exit_price=tp, exit_reason="TP")
         # Son (henuz kapanmamis olabilecek) dakikayi bir sonraki turda yeniden tara;
         # 500 mumdan fazla birikmisse kaldigi yerden devam eder (veri atlanmaz).
         if len(candles) >= 2:
@@ -218,6 +221,12 @@ class PaperBroker:
 
     def move_stop(self, t: Trade, new_sl: float) -> str:
         return "paper-sl"
+
+    def retarget_tp(self, t: Trade, new_tp: float) -> Optional[str]:
+        """Simulasyon: yeni hedef su andan itibaren gecerli (oncesi eski hedefle, bkz. check)."""
+        t.meta["tp_prev"], t.meta["tp_since_ms"] = t.tp, int(time.time() * 1000)
+        t.tp = new_tp
+        return None
 
     def close_position(self, t: Trade) -> PositionStatus:
         px = self.last_price(t.symbol)
@@ -427,6 +436,24 @@ class LiveBroker:
         extra: Dict[str, Any] = {"takeProfitPrice": tp, "reduceOnly": True}
         o = self.ex.create_order(psym, "market", close_side, qty, None, self._order_params(extra))
         return str(o["id"])
+
+    def retarget_tp(self, t: Trade, new_tp: float) -> Optional[str]:
+        """Canli: once yeni hedef emri kurulur, basariliysa eskisi iptal edilir (pozisyon hedefsiz kalmaz).
+        Fiyat yeni hedefi zaten gecmisse eski emir iptal edilir ve stop bekcisi bir sonraki turda kari alir.
+        Baska hata: istisna; eski hedef ve emri aynen kalir."""
+        psym = perp_symbol(t.symbol)
+        old_id = t.tp_order_id
+        try:
+            new_id = self._place_tp(psym, t.side, float(t.qty), new_tp)
+        except Exception as e:  # noqa: BLE001
+            if not _immediate_trigger(e):
+                raise
+            self._cancel(psym, old_id)
+            t.tp, t.tp_order_id = new_tp, None
+            return "fiyat yeni hedefi gecmis; stop bekcisi bir sonraki turda kari alir"
+        self._cancel(psym, old_id)
+        t.tp, t.tp_order_id = new_tp, new_id
+        return None
 
     def _cancel(self, psym: str, order_id: Optional[str]) -> None:
         if not order_id:

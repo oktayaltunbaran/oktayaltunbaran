@@ -26,7 +26,7 @@ from .coins import RISKY, UNKNOWN, CoinUniverse
 from .config import ExchangeKeys, Settings
 from .exchanges import MarketData, MarketSnapshot, closed_candles, perp_symbol, resolve_perp
 from .execution import ExecutionError, LiveBroker, LockedBroker, PaperBroker
-from .risk import RiskReject, check_guards, size_fixed, size_position, utc_day_start_ms
+from .risk import RiskReject, check_guards, fixed_tp_frac, implied_tp_roi, size_fixed, size_position, utc_day_start_ms
 from .storage import Storage, Trade
 from .strategy import Analysis, Strategy
 from .telegram_api import Telegram, esc
@@ -519,12 +519,59 @@ class Engine:
             sl_order_id=res.get("sl_order_id"),
             tp_order_id=res.get("tp_order_id"),
             meta={"signal_close": s.entry_ref, "atr": s.atr, "adx": an.adx, "rsi": an.rsi,
-                  "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode},
+                  "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode,
+                  **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
         )
         self.storage.insert_trade(t)
         self.storage.log_signal(s.symbol, s.side, "opened", {"trade_id": t.id})
         self.notify(fmt.trade_open_text(t, self.broker.name))
         return t
+
+    # ------------------------------------------------------------ hedef guncelleme
+    def retarget_open_tps(self) -> int:
+        """TP_ROI_PCT degistiyse acik pozisyonlarin hedefini de gunceller (kullanici karari 22.12.2026).
+
+        Yalniz sabit sema + bu moddaki + hedefi olan (tp > 0) islemler. Yeni hedef = ayni giris ve nominalle
+        simdi acilsa alacagi hedef (risk.fixed_tp_frac). Ayar ayniysa (0,5 puan tolerans) dokunulmaz.
+        Stop, miktar ve risk limitleri degismez. Donus: guncellenen islem sayisi."""
+        c = self.cfg
+        if not c.fixed:
+            return 0
+        lines, n, froms = [], 0, set()
+        for t in self.storage.open_trades():
+            if t.mode != self.broker.mode or not t.tp or t.tp <= 0 or not t.notional_usdt:
+                continue
+            had = t.meta.get("tp_roi_pct")
+            cur = float(had) if had is not None else round(implied_tp_roi(c, t), 1)
+            if abs(cur - c.tp_roi_pct) < 0.5:
+                if had is None:  # eski islem: hedef ayari cikarimla kaydedilir (bir dahaki karsilastirma icin)
+                    t.meta["tp_roi_pct"] = c.tp_roi_pct
+                    self.storage.update_trade(t)
+                continue
+            d = 1 if t.side == "long" else -1
+            try:
+                new_tp = self.broker.market_info(t.symbol).price_to_precision(
+                    t.entry_price * (1 + d * fixed_tp_frac(c, t.notional_usdt)))
+                old_tp = t.tp
+                note = self.broker.retarget_tp(t, new_tp)
+            except Exception as e:  # noqa: BLE001
+                lines.append(f"⚠️ {esc(t.symbol)}: hedef guncellenemedi, eski hedef ({fmt.px(t.tp)}) gecerli: {esc(e)}")
+                log.warning("hedef guncelleme %s: %s", t.symbol, e)
+                continue
+            t.meta["tp_roi_pct"] = c.tp_roi_pct
+            t.meta.setdefault("tp_history", []).append(
+                {"ts": now_ms(), "from_roi": cur, "to_roi": c.tp_roi_pct, "old": old_tp, "new": new_tp})
+            self.storage.update_trade(t)
+            n += 1
+            froms.add(fmt.g(cur))
+            lines.append(f"{fmt.side_label(t.side)} <b>{esc(t.symbol)}</b>: {fmt.px(old_tp)} → <b>{fmt.px(new_tp)}</b>"
+                         + (f" · {esc(note)}" if note else ""))
+        if lines:
+            head = (f"🎯 <b>Hedef guncellendi</b> (ayar: %{fmt.g(c.tp_roi_pct)} ROI; onceki hedefler "
+                    f"%{', %'.join(sorted(froms))} idi)"
+                    if n else "🎯 Hedef guncelleme")
+            self.notify("\n".join([head] + lines + ["Stoplar ve miktarlar degismedi."]))
+        return n
 
     # ------------------------------------------------------------ monitor
     def monitor(self) -> None:
@@ -1229,8 +1276,8 @@ class Engine:
             f"Strateji: <b>{c.strategy}</b> · giris: Supertrend({c.st_len},{c.st_mult:g}) donusu + EMA{c.ema_slow} yonu",
         ]
         if c.fixed:
-            lines.append(f"Sabit sema: {esc(views.scheme_text(c))} (borsada stop-market; acik pozisyonlar "
-                         "acildiklari andaki hedefle kapanir)")
+            lines.append(f"Sabit sema: {esc(views.scheme_text(c))} (borsada stop-market; ayar degisince acik "
+                         "pozisyonlarin hedefi de guncellenir)")
         elif c.trailing:
             lines.append(f"Risk bazli: islem basi risk {c.risk_per_trade_usdt:g}$ · marjin {c.margin_usdt:g}$ x {c.leverage} · "
                          f"stop ST∓{c.st_stop_atr:g}ATR (%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · cikis: ST donusu")
@@ -1377,6 +1424,10 @@ class Engine:
             self.reconcile()
         except Exception as e:  # noqa: BLE001
             self.notify_error("reconcile", e)
+        try:  # TP ayari degistiyse acik pozisyonlarin hedefi de (uzlastirmadan sonra)
+            self.retarget_open_tps()
+        except Exception as e:  # noqa: BLE001
+            self.notify_error("hedef guncelleme", e)
 
         # Acilista son kapanan mum henuz islenmediyse ve tazeyse hemen analiz et
         self.next_cycle_ms = now_ms()

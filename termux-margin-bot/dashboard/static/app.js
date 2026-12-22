@@ -929,7 +929,7 @@ function renderSystem(s) {
   const box = clear($("system"));
   const kv = [
     ["Mod", d.mode === "live" ? "CANLI" : "Paper (simülasyon)"], ["Borsa", d.exchange + (d.testnet ? " (demo)" : "")],
-    ["Strateji", d.strategy + " · " + d.timeframe], ["Risk şeması", d.scheme + (d.fixed ? " · açık pozisyonlar açıldıkları andaki hedefle kapanır" : "")],
+    ["Strateji", d.strategy + " · " + d.timeframe], ["Risk şeması", d.scheme + (d.fixed ? " · ayar değişince açık pozisyonların hedefi de güncellenir" : "")],
     ["Oto işlem", d.auto_trade ? "AÇIK" : "kapalı (onaylı)"], ["Duraklatma", d.paused ? "EVET" : "hayır"],
     ["Borsa uzlaştırma", d.reconciled === null ? "—" : d.reconciled ? "✅ tamam" : "⏳ bekliyor"],
     ["Son analiz", fmtTime(d.last_cycle_ms) + (d.cycle_seconds ? " (" + TRF.num(d.cycle_seconds, 0) + " sn)" : "")],

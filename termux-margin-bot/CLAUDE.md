@@ -36,6 +36,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 | Oto işlem | `AUTO_TRADE=false` (onaylı) | açık |
 
 - `SL_LOSS_USDT` (dolar stop) yalnız `SL_ROI_PCT=0` iken geçerli; `ayar SL_LOSS_USDT=…` bunu otomatik yapar.
+- **Hedef güncelleme** (kullanıcı kararı 22.12.2026): `TP_ROI_PCT` değişip bot yeniden başlayınca açık pozisyonların
+  hedefi de güncellenir (`Engine.retarget_open_tps`, uzlaştırmadan sonra; formül `risk.fixed_tp_frac` = yeni işlem).
+  Yalnız sabit şema + bu mod + tp > 0. Açılıştaki ayar `meta.tp_roi_pct`, geçmiş `meta.tp_history`. Paper: yeni hedef
+  yalnız değişiklik dakikasından sonraki mumlara (`tp_prev`/`tp_since_ms`). Canlı: önce yeni TP emri, sonra eskisini
+  iptal; fiyat geçmişse stop bekçisi kârı alır. Stop ve miktar değişmez. SL için böyle bir güncelleme yok.
 - Testler eski 30$/%25/2.5$ şemasını `tests/helpers.settings()` içinde sabitler; yeni
   varsayılanlar `tests/test_defaults.py`'de.
 - TP/SL **net** hesaplanır (komisyon %0.06 tek yön + kayma %0.05 dahil).
