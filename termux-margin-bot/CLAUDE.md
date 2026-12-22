@@ -122,6 +122,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - P5 (onay bekliyor): her kontrol ≥ 44 px (`--tap`, `tests/test_panel_ui.py`); kart başlığındaki zaman `TRF.age`
   ("12 sn önce", 5 sn'de bir yenilenir, 2 dk'dan eski sarı). Portföy sırası: açık pozisyonlar, portföy, risk,
   performans, geçmiş, en sonda demo hesap. Yeni kontrol eklerken 44 px kuralına uy.
+- Ana ekran simgesi ve adı (kullanıcı isteği 22.12.2026): `icons/*.png` kullanıcının ORION görselinin logosundan
+  (yörünge + mumlar + PROJECT ORION), manifest adı "Project ORION" / kısa ad "ORION". Simge değişirse sw sürümü artar.
 
 ## 3. Değişmez kurallar
 

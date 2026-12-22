@@ -66,3 +66,25 @@ class TestNoDuplicateLabels(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAppIcon(unittest.TestCase):
+    """Ana ekran simgesi ve adi: kullanicinin ORION gorseli (22.12.2026 istegi)."""
+
+    def test_manifest_name_and_icons(self):
+        m = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(m["short_name"], "ORION")
+        self.assertIn("ORION", m["name"])
+        for ic in m["icons"]:
+            p = STATIC / ic["src"].lstrip("/")
+            data = p.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            w, h = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+            self.assertEqual(f"{w}x{h}", ic["sizes"])
+            self.assertLess(len(data), 300_000)
+        self.assertIn("<title>ORION</title>", HTML)
+
+    def test_sw_serves_new_icon(self):
+        """Simge degisince kabuk surumu artar; telefon eski simgeyi onbellekten gostermez."""
+        sw = (STATIC / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('"shell-v12"', sw)

@@ -1,4 +1,4 @@
-/* Kripto Terminal — mobil panel. Saf JS, derleme yok.
+/* ORION — mobil panel. Saf JS, derleme yok.
    Guvenlik: dis kaynakli metinler (coin adlari vb.) ASLA innerHTML ile yazilmaz; el() textContent kullanir. */
 "use strict";
 

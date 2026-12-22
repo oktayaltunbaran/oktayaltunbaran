@@ -320,7 +320,7 @@ class TestServer(unittest.TestCase):
     def test_security_headers_and_static(self):
         r, body = self.req("/", cookie=self.cookie())
         self.assertEqual(r.status, 200)
-        self.assertIn(b"Kripto Terminal", body)
+        self.assertIn(b"<title>ORION</title>", body)
         self.assertIn("script-src 'self'", r.getheader("Content-Security-Policy"))
         self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
         self.assertEqual(r.getheader("Cache-Control"), "no-store")
