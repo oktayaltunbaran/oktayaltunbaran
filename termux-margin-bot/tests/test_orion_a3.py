@@ -169,3 +169,21 @@ class TestFollowupWiring(unittest.TestCase):
         self.assertIn("birincil ST", a3.text({"E013": r}, ("E013",)))   # eskiden KeyError secondary_st
         r.update(secondary="fx", secondary_st={"dogrulama": {"delta": 0.05}})
         self.assertIn("FX farki +0.050R", a3.text({"E013": r}, ("E013",)))
+
+    def test_holdout_not_opened_without_2026_measurements(self):
+        from unittest import mock
+        from orion.__main__ import REGISTRY
+        from orion.lab import followup
+        from orion.lab.registry import Registry
+        recs = synth(n=200, start=W._ms(2026, 2))
+        for i, r in enumerate(recs):
+            r["symbol"] = "BTC"
+            r["features"]["crowd_ls_pct"] = 40.0 if i < 100 else None   # yarisinda metrics yok
+        with mock.patch.object(followup.baseline, "load", return_value=recs):
+            cov = followup.holdout_coverage(None, ["BTC"], "E013", Registry(REGISTRY))
+        self.assertEqual((cov["n"], cov["known"]), (200, 100))
+        self.assertFalse(cov["ok"])
+        for r in recs:
+            r["features"]["crowd_ls_pct"] = 40.0
+        with mock.patch.object(followup.baseline, "load", return_value=recs):
+            self.assertTrue(followup.holdout_coverage(None, ["BTC"], "E013", Registry(REGISTRY))["ok"])

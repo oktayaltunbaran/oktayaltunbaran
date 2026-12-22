@@ -735,7 +735,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-377 test (ağ gerektirmez):
+378 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -759,7 +759,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_features` | ORION Faz 3: arşiv listesi sayfalama ve süzme (vadeli/USDC hariç, listeden çıkmışlar dahil), sözleşme sınıfı (Binance önce, sonra elle liste, 451 engelinde güvenli geri dönüş), yalnızca var olan dosyaları planlama, izinli adresler, 14 davranış ölçüsünün değerleri, geçersiz veride boş değer, eski funding kullanılmaz, yüzdelik yalnızca geçmişten, bakış-ileri testi temiz ve sızdıran ölçüyü yakalıyor |
 | `test_orion_labels` | ORION A1: sinyal etiketleri gerçek ETH verisinde (`fixtures/eth_2h_2023.json.gz`) bot backtest'iyle birebir aynı (iki şema), hafıza backtest'in atladığı sinyalleri de tutar, giriş bir sonraki mumda, yeniden kurulum tekrarlanabilir; funding işareti/kapsamı (bilinmeyen = NULL), kısmi etiketleme = tam etiketleme, eski l1 veritabanı yükseltmesi; istatistik (özet, blok bootstrap, permütasyon, Holm); trader ölçüleri (f2) değerleri, sızdıran hesabın yakalanması, metrics sonradan inince yeniden etiketleme; walk-forward bölümleri, dokunulmaz test kilidi, arındırma + ambargo |
 | `test_orion_gate` | ORION A2: öz değerlendirme kapısı (gerçek etki 6 kontrolden geçer; rastgele filtre, eksik kalite/sızıntı testi, bilinmeyen ölçü, dokunulmaz veri, komisyon ×2, küçük örneklem geçemez), takip deneyinde 2026 onayı zorunlu, oynaklık eşiği yalnız eğitimden, durum modeli (PROMISING motor kapısı, gölge/paper atlanamaz, onay yalnız insan, son durum değişmez), ajan yorumunda rakam yasak, 12 başlıklı rapor, komisyonun net K/Z'den geri çözülmesi |
-| `test_orion_a3` | ORION A3/T1: eşikler yalnız eğitimden, hizalı ölçüler, hatalı mum yalnız onu kullanan sinyali düşürür, E006 örnekleme (boşluk, likidite, 2026 kilidi), işaret çevirme testi, Holm + motor kararı, gerçek ETH verisiyle uçtan uca, T1 ön kaydı, takip deneyleri (Holm ailesi, birincil şemanın raporda yazılması) |
+| `test_orion_a3` | ORION A3/T1: eşikler yalnız eğitimden, hizalı ölçüler, hatalı mum yalnız onu kullanan sinyali düşürür, E006 örnekleme (boşluk, likidite, 2026 kilidi), işaret çevirme testi, Holm + motor kararı, gerçek ETH verisiyle uçtan uca, T1 ön kaydı, takip deneyleri (Holm ailesi, birincil şemanın raporda yazılması, 2026 ölçüsü eksikse dokunulmaz testin açılmaması) |
 | `test_orion_traders` | ORION T2: Binance/OKX/Bybit yanıt ayrıştırma (resmî örnek biçimleri), güvenilmez değerlerin atılması (NaN, negatif, uç, gelecek tarih), borsada olmayan coin ≠ geçici hata, yalnız izinli herkese açık adresler (emir uçları asla), 429'da bekleyip yeniden deneme, tekrar yazmama, toplayıcı durunca uyarı |
 | `test_settings_cli` | `ayar` komutu: 3000$/300$ şeması, stop komisyondan küçükse red ve `.env`'ye dokunmama, gizli anahtar/geçersiz değer reddi, dosya izni 600; simülasyon bakiyesinin yeniden başlaması (açık pozisyonda dokunmama, eski kurulum) |
 | `test_demo` | Demo hesap: giriş/çıkış matematiği (kayma, iki komisyon), short, geçersiz girişlerin reddi (bakiyeye dokunmadan), fitille likidasyon (kayıp = marjin), açılış dakikası öncesi mumun yok sayılması, aynı mumda stop+hedef → stop, bakiye ekleme, 10 pozisyon sınırı, canlı modda kapalı, kalıcılık, panel uç noktası ve argüman kuralları |

@@ -20,6 +20,7 @@ from . import a3
 from . import baseline
 from . import evaluate as E
 from . import labels as L
+from . import walkforward as W
 from .registry import Registry
 
 FAMILY = ("E013", "E014", "E015")
@@ -89,6 +90,27 @@ def run(conn: sqlite3.Connection, coins: Sequence[str], reg: Registry, min_qv: f
     for eid, r in results.items():
         r["decision"] = a3.decide(eid, r)
     return results
+
+
+MIN_COVERAGE = 0.95
+
+
+def holdout_coverage(conn: sqlite3.Connection, coins: Sequence[str], eid: str, reg: Registry,
+                     min_qv: float = 20e6) -> Dict:
+    """Dokunulmaz test ACILMADAN once: 2026 sinyallerinin kacinda kuralin olcusu var (sonuca bakmaz,
+    yalnizca olcunun bos olup olmadigini sayar). Eksik veriyle acilan test geri alinamaz sekilde bosa gider."""
+    s = specs(reg)[eid]
+    recs = baseline.load(conn, min_qv=min_qv, holdout_open=True)
+    n = known = 0
+    for r in recs:
+        if W.split_of(r["bar_ts"]) != "holdout":
+            continue
+        if not (r["symbol"] in s["coins"] if s["coins"] else r["symbol"] in set(coins)):
+            continue
+        n += 1
+        known += s["keep"](r) is not None
+    share = known / n if n else 0.0
+    return {"n": n, "known": known, "share": share, "ok": n > 0 and share >= MIN_COVERAGE}
 
 
 def holdout(conn: sqlite3.Connection, coins: Sequence[str], reg: Registry, eid: str, min_qv: float = 20e6) -> Dict:

@@ -226,6 +226,12 @@ def a3_cmd(conn, a) -> int:
         reg.add_result(eid, r)
         st, why = r["decision"]
         if a.takip and st == "PROMISING":
+            cov = followup.holdout_coverage(conn, coins, eid, reg, a.likidite * 1e6)
+            if not cov["ok"]:
+                print(f"{eid}: dogrulama kapisi gecildi ama 2026 sinyallerinin yalnizca {cov['known']}/{cov['n']} "
+                      f"tanesinde olcu var (sinir %{followup.MIN_COVERAGE * 100:.0f}). Dokunulmaz test ACILMADI; "
+                      f"durum TESTING. Once 2026 metrics'i indirip yeniden calistirin.")
+                continue
             # dogrulamada kapi gecildi: dokunulmaz test bir kez acilir, ayni kural 2026'da sinanir
             reg.open_holdout(eid, "dogrulamada A2 kapisi gecildi; takip deneyi 2026 onayi ister")
             h = followup.holdout(conn, coins, reg, eid, a.likidite * 1e6)
