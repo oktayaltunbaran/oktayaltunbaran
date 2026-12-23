@@ -769,3 +769,29 @@ Yöntem:
 - Sonuç: %10 hedef kazanma oranını artırır ama işlem başı kaybı büyütür. Portföy her iki ayarda da 2000$ alt sınırına iner.
 
 **Not (önceki rakamlar):** A3 ve E023'ün FX kümesi `st_pnl IS NOT NULL` koşulu yüzünden Supertrend boyutu RED olan sinyalleri (eğitimde ~6.300) dışarıda bırakıyordu. Bu sinyaller FX'te daha kötü. Tüm FX sinyallerinde şema daha olumsuz: eğitim −0,162R (E023 kümesinde −0,093R). Filtre deneylerinin "tutulan − hepsi" farkları aynı küme içinde olduğu için kararlar geçerli kalır.
+
+## 26. Destek/direnç Ar-Ge: D1 ölçüleri ve D2 ön kaydı E025–E027 (23.12.2026, sonuçlardan ÖNCE)
+
+Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertrend girişini kırılıma ve desteğe yakın yapıyor, dirence yakın çıkıyor.
+
+**D1 (tamam):**
+- Ölçüler `orion/features/levels.py` (s1): `ext_atr`, `room_atr`, `sup_atr` (tanımlar dosyada ve görev metninde).
+- Gerçek veride bakış-ileri testi temiz. Eğitimde 21.526 likit sinyal (≥ 20M$); ölçüsüz sinyal 0.
+- Yalnız dağılım görüldü, K/Z sütunları okunmadı (`orion/lab/d1.py`, testli).
+- Betimsel: long sinyallerin ortancasında öndeki ilk direnç 0,47 ATR, short'ta ilk destek 0,39 ATR uzakta; sinyallerin üçte biri zaten kırılan seviyenin altında/üstünde kapanıyor (ext < 0).
+
+**D2 ön kaydı (kod çalıştırılmadan, eşikler eğitim tercillerinden sabit):**
+
+| Deney | Kural (en kötü üçte biri ELE) | Eşik |
+|---|---|---|
+| E025 kırılımdan uzak giriş | ext_atr ≥ eğitim üst %33 → ele | +0,46 ATR |
+| E026 önü kapalı giriş | room_atr < eğitim alt %33 → ele | +0,24 ATR |
+| E027 destekten uzak giriş | sup_atr ≥ eğitim üst %33 → ele | +1,62 ATR |
+
+- Birincil şema: kullanıcının telefondaki şeması (TP %10 / SL %7 ROI), l4 yol tekrarı (`paths.replay_fx`), funding dahil.
+- İkincil (karara girmez): Supertrend çıkışı, botun gerçek ST modu (stop ≤ %6).
+- Ölçüt: tutulan − hepsi ortalama R farkı, doğrulamada. Holm ailesi E025–E027, α 0,05.
+- Başarı: A2'nin 6 kontrolü + KF artışı ≥ 0,10 + komisyon ×2 ve kayma ×2'de fark > 0 **ve tutulanların ortalaması > 0** + portföy Monte Carlo'da alt sınıra inme olasılığı tabandan kötü değil.
+- PROMISING yalnız gölge adaylığıdır; bot ayarı değişmez.
+- Veri bütçesi: doğrulama başka ölçülerle görüldü (çoklu deneme riski raporda yazılır). 2026 yalnız PROMISING olan deney için, deney başına bir kez ve kullanıcı onayıyla.
+- Durum: **çalıştırılmadı.** Doğrulamayı açmak kullanıcı kararı.

@@ -95,6 +95,9 @@ def main(argv=None) -> int:
     mp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
     mp.add_argument("--egitim", action="store_true", help="yalnizca egitim: lambda, PBO, kalibrasyon (dogrulamaya bakmaz)")
     mp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
+    sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    sp.add_argument("--json", action="store_true")
     pp = sub.add_parser("portfoy", help="R1: portfoy simulasyonu (9 pozisyon, kilitler, Monte Carlo)")
     pp.add_argument("--sema", default="fx,st", help="fx (sizin sema), st (Supertrend) ya da ikisi")
     pp.add_argument("--bolum", default="egitim,dogrulama", help="egitim, dogrulama (2026 kilitli)")
@@ -201,6 +204,11 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "seviye":
+        from .lab import d1
+        r = d1.run(conn, a.likidite * 1e6, progress=lambda m: print(m, flush=True))
+        print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else d1.text(r))
+        return 1 if r["leak_errors"] else 0
     if a.cmd == "ozellik":
         return features_cmd(conn, _coins(a.coin, conn), max(1, a.dogrula))
     rep = quality.report(conn, _coins(a.coin, conn) if a.coin else None)

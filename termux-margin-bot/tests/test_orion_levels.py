@@ -1,0 +1,85 @@
+"""D1 destek/direnc olculeri (orion/features/levels.py): pivot ancak K mum sonra bilinir, bakis-ileri yok,
+elle hesaplanan ornek, long/short ayna, eksik veri uydurulmaz; D1 yalniz egitimi ve sonucsuz sutunlari okur."""
+import random
+import sqlite3
+import unittest
+
+from orion.features import levels as LV
+from orion.lab import d1
+from orion.lab import walkforward as W
+
+TF = 2 * 3600 * 1000
+
+
+def walk(n=600, seed=3):
+    rnd = random.Random(seed)
+    rows, p = [], 100.0
+    for k in range(n):
+        o = p
+        p = max(1.0, p * (1 + rnd.gauss(0, 0.01)))
+        hi, lo = max(o, p) * (1 + abs(rnd.gauss(0, 0.004))), min(o, p) * (1 - abs(rnd.gauss(0, 0.004)))
+        rows.append((k * TF, o, hi, lo, p))
+    return rows
+
+
+class TestLevels(unittest.TestCase):
+    def test_pivot_known_only_after_k_bars(self):
+        highs = [1, 2, 3, 9, 3, 2, 1, 1, 1, 1] + [1] * 40
+        lows = [0.5] * len(highs)
+        self.assertNotIn(9, LV.pivots(highs, lows, 3 + LV.K - 1)[0])   # K mum gecmeden bilinmez
+        self.assertIn(9, LV.pivots(highs, lows, 3 + LV.K)[0])
+
+    def test_no_lookahead_random_walks(self):
+        for seed in range(5):
+            self.assertEqual(LV.lookahead_check(walk(seed=seed), cut_points=(0.2, 0.5, 0.8, 0.99)), [])
+
+    def test_future_bars_do_not_change_value(self):
+        rows = walk()
+        i = 400
+        h, lw, c = ([r[k] for r in rows] for k in (2, 3, 4))
+        base = LV.at(h[: i + 1], lw[: i + 1], c[: i + 1], i, "long")
+        h2 = h[: i + 1] + [x * 3 for x in h[i + 1:]]
+        self.assertEqual(LV.at(h2, lw, c, i, "long"), base)
+
+    def test_hand_computed_long_and_short_mirror(self):
+        n = 80
+        highs, lows, closes = [10.0] * n, [9.0] * n, [9.5] * n
+        highs[50], lows[60] = 12.0, 8.0          # pivot tepe 12 (50), pivot dip 8 (60)
+        closes[-1], highs[-1], lows[-1] = 10.5, 10.6, 10.4
+        a = [1.0] * n
+        m = LV.at(highs, lows, closes, n - 1, "long", a)
+        self.assertAlmostEqual(m["ext_atr"], 10.5 - 10.0)            # onceki 20 mumun tepesi 10 (pivot 12 pencere disinda)
+        self.assertAlmostEqual(m["room_atr"], 12.0 - 10.5)
+        self.assertAlmostEqual(m["sup_atr"], 10.5 - 8.0)
+        s = LV.at(highs, lows, closes, n - 1, "short", a)
+        self.assertAlmostEqual(s["room_atr"], 10.5 - 8.0)            # short: ondeki engel = alttaki dip
+        self.assertAlmostEqual(s["sup_atr"], 12.0 - 10.5)
+
+    def test_missing_history_or_atr_is_none(self):
+        self.assertIsNone(LV.at([1.0] * 10, [0.5] * 10, [0.8] * 10, 9, "long"))
+        self.assertIsNone(LV.at([1.0] * 60, [0.5] * 60, [0.8] * 60, 59, "long", [None] * 60))
+
+    def test_open_sky_is_capped(self):
+        n = 80
+        highs = [float(k) for k in range(n)]
+        m = LV.at(highs, [h - 0.5 for h in highs], [h - 0.1 for h in highs], n - 1, "long", [1.0] * n)
+        self.assertEqual(m["room_atr"], LV.ROOM_CAP)                  # ustte pivot yok: acik alan
+
+
+class TestD1ReadsTrainOnly(unittest.TestCase):
+    def test_train_signals_skip_validation_and_outcomes(self):
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE signals (symbol, bar_ts, side, features, fx_pnl, st_pnl)")
+        t_in, t_out = W.TRAIN[0] + TF, W.VALID[0] + TF
+        conn.execute("INSERT INTO signals VALUES ('A', ?, 'long', '{\"quote_vol_30d\": 3e7}', 1, 1)", (t_in,))
+        conn.execute("INSERT INTO signals VALUES ('A', ?, 'long', '{\"quote_vol_30d\": 3e7}', 1, 1)", (t_out,))
+        conn.execute("INSERT INTO signals VALUES ('B', ?, 'short', '{\"quote_vol_30d\": 1e6}', 1, 1)", (t_in,))
+        self.assertEqual(d1.train_signals(conn), {"A": [(t_in, "long")]})
+        import inspect
+        src = inspect.getsource(d1)
+        self.assertNotIn("fx_pnl", src)                               # sonuc sutunu okunmaz
+        self.assertNotIn("st_pnl", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

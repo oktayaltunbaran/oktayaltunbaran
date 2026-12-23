@@ -92,6 +92,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Durum modeli: RESEARCHING → TESTING → FAILED/REJECTED/PROMISING → SHADOW_TESTING → PAPER_TRADING →
   APPROVED_FOR_HUMAN_REVIEW (yalnız insan; üretime geçiş değil). Hipotez sonucuna 6 kontrol zorunlu,
   kontrolleri yalnız `orion/lab/evaluate.py` hesaplar; eşikleri sonuca bakıp değiştirme.
+- Destek/direnç Ar-Ge (kullanıcı 23.12.2026): `docs/orion/SR_PROMPT.md` (D0–D4, her aşama onayla). D1 tamam:
+  `orion/features/levels.py` (s1: ext/room/sup ATR cinsinden), `python -m orion seviye` (bakış-ileri testi + yalnız
+  eğitim dağılımı). D2 E025–E027 ön kayıtlı (ROADMAP §26, eşikler sabit), çalıştırılmadı: doğrulamayı açmak kullanıcı
+  onayı. "Sürekli eğitim" = D4 ileriye yürüyen yeniden kestirim + gölge; bot ayarı asla otomatik değişmez.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

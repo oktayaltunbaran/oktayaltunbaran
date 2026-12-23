@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-547 test (ağ gerektirmez):
+554 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -780,6 +780,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_live` | Canlı akış (H1): Binance/Bybit/OKX ham uç ayrıştırma (teslimli/USDT dışı atlanır), abone yokken borsaya istek yok, ağırlık bütçesi ≤ 150/dk, bayat fiyat gösterilmez, hata sonrası son iyi değer yaşıyla, pozisyon K/Z = Telegram formülü, eksik fiyat uydurulmaz, DB imzası, fiyat listesi ccxt'siz, `/api/stream` kimlik/izleme listesi/4 bağlantı sınırı/Server-Timing; ilk açılış: akış yokken fiyat isteği akışı kısa süre başlatır (ccxt yok), piyasa özeti blokları paralel + eski veri hemen (tazeleme arka planda), hiç verisi olmayan blok "yükleniyor" (uydurma yok, tek uçuş) |
 | `test_entry_delay` | Alım gecikmesi ölçümü (`python main.py giris-gecikmesi`): sinyal mumu kapanışı → giriş süresi, fiyat etkisi long/short yönü, paper simüle kaymanın ayrılması, gecikme grupları, sinyal fiyatı yoksa uydurmadan atlama, veritabanı salt okunur |
 | `test_prefetch` | Paralel mum ön-çekimi: kanal başına ayrı ccxt istemcisi (botunki kullanılmaz), en fazla 4 kanal, ön-çekilen mum istek atmadan okunur (tek kullanım), artımlı istekte küçük limit (Binance ağırlığı 1), hata → eski sıralı yol, iptal; motor: sıralı yolla aynı kararlar, beklerken panel kapatma işlenir |
+| `test_orion_levels` | ORION D1 destek/direnç ölçüleri (s1): pivot ancak 3 mum sonra bilinir, rastgele yürüyüşlerde bakış-ileri yok, gelecek mumlar değeri değiştirmez, elle hesaplanmış long/short ayna örneği, eksik geçmiş/ATR uydurulmaz, açık alan sınırı; D1 yalnız eğitimi ve sonuçsuz sütunları okur |
 | `test_ws` | WebSocket (H2): RFC 6455 el sıkışma anahtarı, çerçeve uzunlukları/maske, ping→pong, parçalı + 64 KiB üstü mesaj, zaman aşımında kısmi çerçeve korunur, doğrulanamayan el sıkışma/maskeli sunucu çerçevesi/1 MiB üstü reddedilir; akış: yayın canlıyken REST fiyat ucu yok, ilk adres olmazsa ikincisi, koparsa REST yedeği, abone yokken bağlantı yok |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
