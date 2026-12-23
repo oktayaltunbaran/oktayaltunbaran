@@ -27,14 +27,21 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 | Coin evreni | `SYMBOLS=VOL100` (3 borsa, toplam hacim ≥ 20M$) | `ALL`, ≥ 5M$ |
 | Veri borsaları | binance, bybit, okx; işlem: binance | aynı |
 | Fiyat doğrulama | `MIN_PRICE_SOURCES=2` | `1` |
-| Risk modu / kaldıraç | `fixed`, 5x (izinli 1..20, izole) | aynı |
-| İşlem başı marjin | `FIXED_MARGIN_USDT=300` | aynı |
-| TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | TP **10** (22.12.2026'dan beri, kullanıcı onayladı; `.env` 21:07'de doğrulandı) / SL 7 |
+| Risk modu / kaldıraç | `fixed`, 5x (izinli 1..20, izole) | **`risk` (Supertrend çıkışı)** 23.12.2026'dan beri, 5x |
+| İşlem başı marjin / risk | `FIXED_MARGIN_USDT=300`; `MARGIN_USDT=30`, `RISK_PER_TRADE_USDT=1` | `MARGIN_USDT=300`, `RISK_PER_TRADE_USDT=21` (stop ≈ 21$; nominal ≤ 1.500$) |
+| TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | `risk` modunda kullanılmaz (`.env`'de TP 10 / SL 7 duruyor; yalnız 23.12 öncesi açılan sabit işlemler bu hedefle kapanır) |
 | Max pozisyon | `MAX_OPEN_POSITIONS=9` (izinli 1..10) | aynı |
 | Paper bakiye | `PAPER_START_EQUITY=3000` | aynı |
 | Günlük kayıp / seri / min bakiye | 200$ / 6 / 20$ | 200$ / 6 / 2000$ |
 | Oto işlem | `AUTO_TRADE=false` (onaylı) | açık |
 
+- **Şema değişikliği (kullanıcı kararı 23.12.2026, E036 sonrası, ROADMAP §38):** paper'da Supertrend moduna geçildi:
+  `ayar RISK_MODE=risk RISK_PER_TRADE_USDT=21 MARGIN_USDT=300` + `sv restart`. Kullanıcı çalıştırdığını bildirdi; çıktı
+  sohbette görülmedi (`/durum` ile doğrulanacak). Ayarlar `orion.lab.labels.schemes()[1]` (araştırmanın ST şeması) ile
+  birebir aynı (geçici `.env` ile test edildi). Stop > `MAX_SL_PCT` (6) sinyaller açılmaz → çok daha seyrek işlem.
+  Geçişten önce açılan işlemler kendi sabit TP/SL'siyle kapanır (`meta.risk_mode=fixed`). `bot/shadow.py` ve
+  `bot/level_shadow.py` yalnız sabit şemada çalışır: E024/E030 gölge kayıtları durdu; E024'ün sorusunu artık gerçek
+  paper işlemleri yanıtlar. Kanıt yalnız likit coinlerde (≥ 20M$); telefon evreni ≥ 5M$. Kâr garantisi yok.
 - `SL_LOSS_USDT` (dolar stop) yalnız `SL_ROI_PCT=0` iken geçerli; `ayar SL_LOSS_USDT=…` bunu otomatik yapar.
 - **Hedef güncelleme** (kullanıcı kararı 22.12.2026): `TP_ROI_PCT` değişip bot yeniden başlayınca açık pozisyonların
   hedefi de güncellenir (`Engine.retarget_open_tps`, uzlaştırmadan sonra; formül `risk.fixed_tp_frac` = yeni işlem).
