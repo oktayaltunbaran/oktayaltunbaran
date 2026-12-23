@@ -137,6 +137,7 @@ class LiveFeed:
         self.clock = clock
         self._lock = threading.Lock()
         self._subs: Dict[int, Set[str]] = {}
+        self._lease_until = 0.0   # panel ucu istegiyle kisa sureli calisma (akis baglanmadan acilan ekranlar)
         self._next_sub = 0
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -166,10 +167,28 @@ class LiveFeed:
         with self._lock:
             self._subs.pop(sid, None)
 
+    def lease(self, seconds: float = 30.0) -> None:
+        """Abone olmadan kisa sure calis: ekran SSE baglanmadan yuklenirken fiyati akistan versin."""
+        with self._lock:
+            self._lease_until = max(self._lease_until, self.clock() + seconds)
+        self._wake.set()
+        self._ws_wake.set()
+
+    def wait_fresh(self, timeout: float = 3.0, venue: Optional[str] = None) -> bool:
+        """Akis tazelenene kadar bekler (gercek zaman; yalniz panel istek is parcacigindan)."""
+        end = time.time() + timeout
+        while not self._stop.is_set():
+            if self.fresh(venue):
+                return True
+            if time.time() >= end:
+                return False
+            time.sleep(0.05)
+        return False
+
     @property
     def active(self) -> bool:
         with self._lock:
-            return bool(self._subs)
+            return bool(self._subs) or self.clock() < self._lease_until
 
     # ---------------------------------------------------------------- veri
     def price(self, symbol: str, venue: Optional[str] = None, max_age: float = MAX_AGE):

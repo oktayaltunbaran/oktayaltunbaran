@@ -67,7 +67,7 @@ class TestSettingsTabNeverBlocks(unittest.TestCase):
         self.assertIn("AbortController", js)
         self.assertIn("API_TIMEOUT_MS", js)
         self.assertIn("Durum alınamadı", js)    # Ayarlar bos kalmaz, nedeni yazar
-        self.assertIn('"shell-v15"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
+        self.assertIn('"shell-v16"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
 
 
 class FakeResp:

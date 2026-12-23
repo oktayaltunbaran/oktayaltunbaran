@@ -144,6 +144,7 @@ async function loadStatus() {
 /* ------------------------------------------------------------ piyasa ozeti */
 function ageTxt(s) { return s === null || s === undefined ? "" : s < 10 ? "güncel" : s < 90 ? s + " sn önce" : Math.round(s / 60) + " dk önce"; }
 function fresh(b) {  // tazelik rozeti: GUNCEL / BAYAT / VERI YOK
+  if (b && b.loading) return el("span", { class: "fresh stale" }, "YÜKLENİYOR");
   if (!b || !b.ok) return el("span", { class: "fresh none" }, "VERİ YOK");
   return el("span", { class: "fresh " + (b.stale ? "stale" : "ok") }, (b.stale ? "BAYAT " : "") + ageTxt(b.age_s));
 }
@@ -164,6 +165,11 @@ async function loadOverview() {
   try { r = await api("overview"); } catch (e) { clear($("ov-global")).append(empty("Hata: " + e.message)); return; }
   meta($("ov-meta"), r);
   const d = r.data;
+  // ilk acilista henuz gelmeyen bloklar (sunucu arka planda cekiyor): 2 sn sonra yalniz bir kez daha, en fazla 5 kez
+  clearTimeout(state.ovRetry);
+  if (Object.values(d).some((b) => b && b.loading) && (state.ovTries = (state.ovTries || 0) + 1) <= 5)
+    state.ovRetry = setTimeout(() => { if (!document.hidden && (state.tab === "home" || state.tab === "markets")) loadOverview(); }, 2000);
+  else if (!Object.values(d).some((b) => b && b.loading)) state.ovTries = 0;
   const g = $("ov-global");
   gauge($("home-fg"), d.global.ok ? d.global.data.fear_greed : null);
   if (blockHead(g, d.global)) {
@@ -1265,4 +1271,5 @@ document.addEventListener("visibilitychange", () => {
 loadPendingBadge();
 buildTfButtons();
 const startTab = location.hash.slice(1);
-loadStatus().then(() => { switchTab(LOADERS[startTab] && startTab !== "coin" ? startTab : "home"); startStream(); });
+startStream();  // akis ekranlardan once: ilk yukleme de canli fiyatla (sunucu akisi hemen baslatir)
+loadStatus().then(() => switchTab(LOADERS[startTab] && startTab !== "coin" ? startTab : "home"));

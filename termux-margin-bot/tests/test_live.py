@@ -266,3 +266,96 @@ class TestFrontendLive(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLeaseOnFirstLoad(unittest.TestCase):
+    """Telefon olcumu: /api/portfolio 2.750 ms (ekran akistan once acildi, ccxt yoluna dustu)."""
+
+    def test_prices_without_stream_starts_feed_and_skips_ccxt(self):
+        e = FeedEnv()
+        e.api.feed.start()
+        self.addCleanup(e.api.feed.stop)
+        self.assertFalse(e.api.feed.active)
+        e.api._md = None
+        e.api._md_factory = lambda: (_ for _ in ()).throw(AssertionError("ccxt yoluna girildi"))
+        r = e.api.prices()
+        self.assertIn("canli akis", r["source"])
+        self.assertTrue(e.api.feed.active)                      # kira suresince calisir
+        p = e.api.positions()["data"]
+        self.assertTrue(all(x["mark"] for x in p))
+
+    def test_lease_expires(self):
+        c = Clock()
+        f = LiveFeed("binance", client_factory=lambda v: FakeVenue(v, {}), clock=c, ws_urls=())
+        f.lease(30)
+        self.assertTrue(f.active)
+        c.t += 31
+        self.assertFalse(f.active)                               # kira bitince borsaya istek biter
+
+    def test_falls_back_when_feed_never_fresh(self):
+        import dashboard.api as dapi
+        e = FeedEnv()
+        e.venue.fail = True
+        e.api.feed.start()
+        self.addCleanup(e.api.feed.stop)
+        old, dapi.FEED_WAIT = dapi.FEED_WAIT, 0.3
+        self.addCleanup(setattr, dapi, "FEED_WAIT", old)
+        self.assertIsNone(e.api._feed_prices(["A/USDT"]))      # eski yol (uydurma yok)
+
+
+class TestOverviewFast(unittest.TestCase):
+    """Telefon olcumu: /api/overview 9.823 ms (5 blok sirayla, agda)."""
+
+    def setUp(self):
+        import dashboard.api as dapi
+        self.dapi = dapi
+        self.e = FeedEnv()
+        self.e.api.feed.subscribe([])
+        self.e.api.feed.poll_once()
+        self.slow = []
+
+        def slow(name, val, t=1.0):
+            def fn():
+                self.slow.append(name)
+                time.sleep(t)
+                return val
+            return fn
+        self.e.api._cg_global = slow("global", {"mcap": 1})
+        self.e.api._cg_trending = slow("trending", [])
+        self.e.api._funding = slow("funding", {"count": 0}, 0.2)
+        self.e.api._open_interest = slow("oi", [], 0.2)
+
+    def test_parallel_then_cached_instant(self):
+        t0 = time.time()
+        d = self.e.api.overview()["data"]
+        self.assertLess(time.time() - t0, 1.45)                 # paralel: 2 x 1 sn sirayla degil
+        self.assertTrue(all(d[k]["ok"] for k in ("global", "trending", "movers", "funding", "open_interest")))
+        self.assertIn("canli akis", d["movers"]["source"])        # hareketliler akistan (borsaya istek yok)
+        self.assertEqual(self.e.venue.calls.count("24h"), 1)    # yalniz akisin kendi ilk okumasi
+        for k in ("global", "trending", "funding", "oi"):
+            self.e.api._blocks[k]["fetched"] -= 10_000          # vadesi gecti
+        t0 = time.time()
+        d = self.e.api.overview()["data"]
+        self.assertLess(time.time() - t0, 0.3)                  # eski veri hemen, tazeleme arka planda
+        self.assertTrue(d["global"]["ok"] and d["global"]["stale"])   # yasi rozetle gosterilir
+
+    def test_slow_first_block_reports_loading_not_fake(self):
+        old, self.dapi.OVERVIEW_WAIT = self.dapi.OVERVIEW_WAIT, 0.2
+        self.addCleanup(setattr, self.dapi, "OVERVIEW_WAIT", old)
+        t0 = time.time()
+        d = self.e.api.overview()["data"]
+        self.assertLess(time.time() - t0, 0.6)
+        self.assertTrue(d["global"]["loading"])
+        self.assertFalse(d["global"]["ok"])
+        self.assertIsNone(d["global"]["data"])
+        time.sleep(1.1)
+        d = self.e.api.overview()["data"]
+        self.assertTrue(d["global"]["ok"])
+        self.assertEqual(self.slow.count("global"), 1)          # tek ucus: ikinci istek yeni cekim baslatmadi
+
+
+class TestOverviewFrontend(unittest.TestCase):
+    def test_loading_badge_and_bounded_retry(self):
+        from tests.test_panel_ui import JS
+        self.assertIn('"YÜKLENİYOR"', JS)
+        self.assertIn("<= 5", JS)

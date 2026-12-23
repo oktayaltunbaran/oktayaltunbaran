@@ -144,7 +144,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   iken `!miniTicker@arr` yayını (adres listesi `live.BINANCE_WS_URLS`, ilki olmazsa ikincisi). Yayın canlıyken
   (son mesaj ≤ 5 sn) REST fiyat ucu çağrılmaz, 60 sn'de bir 24 saat ucuyla tam liste; koparsa REST yedeği, artan
   bekleme. SSE yayın canlıyken 1 sn, değilse 2 sn. Testlerde `LiveFeed(..., ws_urls=())` ver (ağa çıkmasın).
-  Gerçek Binance WebSocket'i bu ortamdan denenemedi; telefonda 🩺 "WebSocket: ✅ canlı" görülmeli.
+  Telefonda doğrulandı (23.12.2026: WebSocket canlı, 776 coin).
+- İlk açılış (23.12.2026, telefonda portföy 2,75 sn, özet 9,8 sn ölçüldü): `prices()` akış kapalıysa `feed.lease(30)` +
+  `wait_fresh` (≤ `FEED_WAIT` 3 sn, sonra eski ccxt yolu). `overview()` blokları `_block_bg` ile paralel ve tek uçuş;
+  eski veri hemen döner (yaşı/BAYAT rozeti), hiç verisi olmayan blok `OVERVIEW_WAIT` (1,5 sn) sonra `loading` döner,
+  istemci 2 sn sonra en çok 5 kez yeniden ister. Hareketliler akış tazeyse akıştan (borsaya istek yok).
 
 ## 3. Değişmez kurallar
 

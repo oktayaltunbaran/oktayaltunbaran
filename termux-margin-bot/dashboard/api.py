@@ -67,6 +67,10 @@ def analysis_to_dict(an) -> Dict[str, Any]:
     return d
 
 
+OVERVIEW_WAIT = 1.5  # sn; verisi hic olmayan bloklar icin ilk istekte bekleme (sonra "yukleniyor")
+FEED_WAIT = 3.0   # sn; ilk istekte canli akisin ilk fiyatini bekleme siniri (asilirsa eski yol)
+
+
 class DashboardAPI:
     def __init__(self, cfg, engine: Any = None, md_factory: Optional[Callable[[], Any]] = None,
                  db_path: Optional[Path] = None):
@@ -217,7 +221,11 @@ class DashboardAPI:
     def _feed_prices(self, syms: List[str]) -> Optional[List[Dict[str, Any]]]:
         """Akis taze ise fiyat listesi borsaya gitmeden (ms). Degilse None (eski yol)."""
         f = self.feed
-        if f is None or not f.active or not f.fresh(self.cfg.exec_exchange):
+        if f is None:
+            return None
+        # Ekran akistan once acildiysa: akisi kisa sure calistir ve ilk fiyati bekle (yavas ccxt yolu yerine)
+        f.lease(30.0)
+        if not f.fresh(self.cfg.exec_exchange) and not f.wait_fresh(FEED_WAIT, self.cfg.exec_exchange):
             return None
         chg: Dict[str, Dict[str, Dict[str, Any]]] = {}
         rows = []
@@ -340,12 +348,44 @@ class DashboardAPI:
     def _block(self, key: str, ttl: float, fn: Callable[[], Any], source: str) -> Dict[str, Any]:
         """Alt blok: kendi zaman damgasi + yasi. Hata olursa ESKI veri 'stale' isaretiyle doner;
         hic veri yoksa ok=False ve hata nedeni (asla uydurma veri yok)."""
+        self._block_refresh(key, ttl, fn)
+        return self._block_view(key, ttl, source)
+
+    def _block_bg(self, key: str, ttl: float, fn: Callable[[], Any]) -> Optional[threading.Thread]:
+        """Tazeleme vadesi geldiyse arka planda baslatir (ayni blok icin tek ucus); is parcacigini doner."""
+        guard = self.__dict__.setdefault("_bg_guard", threading.Lock())
+        running = self.__dict__.setdefault("_bg_running", {})
+        with guard:
+            th = running.get(key)
+            if th is not None and th.is_alive():
+                return th
+            if not self._block_due(key, ttl):
+                return None
+
+            def job():
+                try:
+                    self._block_refresh(key, ttl, fn)
+                finally:
+                    with guard:
+                        running.pop(key, None)
+            th = threading.Thread(target=job, name=f"panel-{key}", daemon=True)
+            running[key] = th
+        th.start()
+        return th
+
+    def _block_due(self, key: str, ttl: float) -> bool:
         blocks = self.__dict__.setdefault("_blocks", {})
         now = time.time()
         hit = blocks.get(key)
         retry_wait = hit is not None and now - hit.get("fetched_try", 0) < 60  # hatadan sonra 1 dk bekle
-        if (hit is None and now - blocks.get("_fail:" + key, 0) >= 60) or (
-                hit is not None and now - hit["fetched"] >= ttl and not retry_wait):
+        return (hit is None and now - blocks.get("_fail:" + key, 0) >= 60) or (
+            hit is not None and now - hit["fetched"] >= ttl and not retry_wait)
+
+    def _block_refresh(self, key: str, ttl: float, fn: Callable[[], Any]) -> None:
+        blocks = self.__dict__.setdefault("_blocks", {})
+        now = time.time()
+        hit = blocks.get(key)
+        if self._block_due(key, ttl):
             try:
                 blocks[key] = hit = {"data": fn(), "fetched": now, "error": None}
             except Exception as e:  # noqa: BLE001
@@ -353,10 +393,17 @@ class DashboardAPI:
                 if hit is None:
                     blocks["_fail:" + key] = now
                     blocks["_err:" + key] = f"{type(e).__name__}: {str(e)[:120]}"
-                    return {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False,
-                            "source": source, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+                    return
                 hit = {**hit, "error": f"{type(e).__name__}: {str(e)[:120]}"}
                 blocks[key] = {**hit, "fetched_try": now}
+
+    def _block_view(self, key: str, ttl: float, source: str, loading: bool = False) -> Dict[str, Any]:
+        blocks = self.__dict__.setdefault("_blocks", {})
+        now = time.time()
+        hit = blocks.get(key)
+        if hit is None and loading:
+            return {"ok": False, "loading": True, "data": None, "ts": None, "age_s": None, "stale": False,
+                    "source": source, "error": "yükleniyor…"}
         if hit is None:  # basarisiz denemeden sonra bekleme suresi
             return {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": source,
                     "error": blocks.get("_err:" + key, "veri yok")}
@@ -385,18 +432,29 @@ class DashboardAPI:
         return out
 
     def _movers(self) -> Dict[str, Any]:
-        """Borsadaki TUM USDT vadeli ciftler (tek istek); 5M$ alti hacimli olanlar elenir."""
-        with self._lock:
-            ex = self.md.swap[self.cfg.exec_exchange]
-            self.md._ensure(ex)
-            tick = ex.fetch_tickers()
+        """Borsadaki TUM USDT vadeli ciftler (tek istek); 5M$ alti hacimli olanlar elenir.
+        Canli akis tazeyse borsaya gitmeden akistaki 24 saat listesinden (ayni alanlar)."""
         rows = []
-        for sym, t in tick.items():
-            if not sym.endswith("/USDT:USDT") or t.get("percentage") is None:
-                continue
-            qv = t.get("quoteVolume") or 0
-            rows.append({"symbol": sym.split("/")[0], "last": t.get("last"), "change_pct": t["percentage"],
-                         "quote_volume": qv})
+        f = self.feed
+        chg = f.changes(self.cfg.exec_exchange) if f is not None and f.fresh(self.cfg.exec_exchange) else {}
+        if chg:
+            for sym, c in chg.items():
+                hit = f.price(sym, self.cfg.exec_exchange)
+                if c.get("change_pct") is None or not hit:
+                    continue
+                rows.append({"symbol": sym.split("/")[0], "last": hit[0], "change_pct": c["change_pct"],
+                             "quote_volume": c.get("quote_volume") or 0})
+        else:
+            with self._lock:
+                ex = self.md.swap[self.cfg.exec_exchange]
+                self.md._ensure(ex)
+                tick = ex.fetch_tickers()
+            for sym, t in tick.items():
+                if not sym.endswith("/USDT:USDT") or t.get("percentage") is None:
+                    continue
+                qv = t.get("quoteVolume") or 0
+                rows.append({"symbol": sym.split("/")[0], "last": t.get("last"), "change_pct": t["percentage"],
+                             "quote_volume": qv})
         liquid = [r for r in rows if r["quote_volume"] >= 5e6]
         liquid.sort(key=lambda r: r["change_pct"])
         vol = sorted(rows, key=lambda r: r["quote_volume"], reverse=True)
@@ -442,24 +500,37 @@ class DashboardAPI:
                     continue
                 val = oi.get("openInterestValue")
                 if val is None and oi.get("openInterestAmount") is not None:
-                    px = (ex.fetch_ticker(psym) or {}).get("last")
+                    hit = self.feed.price(s, self.cfg.exec_exchange) if self.feed is not None else None
+                    px = hit[0] if hit else (ex.fetch_ticker(psym) or {}).get("last")  # canli akis varsa istek yok
                     csize = float((ex.market(psym) or {}).get("contractSize") or 1.0)
                     val = float(oi["openInterestAmount"]) * csize * px if px else None
             out.append({"symbol": s.split("/")[0], "value_usd": val})
         return out
 
     def overview(self) -> Dict[str, Any]:
+        """Bloklar paralel ve arka planda tazelenir: eski veri yasiyla hemen doner (bayatsa rozetli);
+        hic verisi olmayan blok OVERVIEW_WAIT icinde gelmezse "yukleniyor" doner, istemci kisa sure sonra yeniden ister.
+        (Telefon olcumu: sirayla 5 blok 9,8 sn.)"""
         ex = self.cfg.exec_exchange
-        data = {
-            "global": self._block("global", 300, self._cg_global, "CoinGecko"),
-            "trending": self._block("trending", 600, self._cg_trending, "CoinGecko"),
-            "movers": self._block("movers", 60, self._movers, f"{ex} vadeli (tum USDT ciftleri)"),
-            "funding": self._block("funding", 300, self._funding, f"{ex} vadeli"),
-            "open_interest": self._block("oi", 300, self._open_interest, f"{ex} vadeli"),
+        spec = [("global", "global", 300, self._cg_global, "CoinGecko"),
+                ("trending", "trending", 600, self._cg_trending, "CoinGecko"),
+                ("movers", "movers", 10 if self.feed is not None and self.feed.fresh(ex) else 60, self._movers, f"{ex} vadeli (tum USDT ciftleri)"
+                 + (" · canli akis" if self.feed is not None and self.feed.fresh(ex) else "")),
+                ("funding", "funding", 300, self._funding, f"{ex} vadeli"),
+                ("open_interest", "oi", 300, self._open_interest, f"{ex} vadeli")]
+        threads = [self._block_bg(key, ttl, fn) for _, key, ttl, fn, _ in spec]
+        end = time.time() + OVERVIEW_WAIT
+        blocks = self.__dict__.setdefault("_blocks", {})
+        for (_, key, _, _, _), th in zip(spec, threads):
+            if key not in blocks and th is not None:   # eski verisi olan bekletilmez
+                th.join(max(0.0, end - time.time()))
+        data = {name: self._block_view(key, ttl, src, loading=th is not None and th.is_alive())
+                for (name, key, ttl, _, src), th in zip(spec, threads)}
+        data.update({
             "liquidations": {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": ex,
                              "error": "Borsalar likidasyon verisini yalnizca WebSocket akisiyla yayinliyor; "
                                       "panelde bu akis henuz yok (sonraki modul)."},
-        }
+        })
         return wrap(data, "real", "coklu kaynak")
 
     # ---------------------------------------------------------------- islemler
