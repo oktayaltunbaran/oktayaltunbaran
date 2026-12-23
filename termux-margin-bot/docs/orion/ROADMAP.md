@@ -896,3 +896,42 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
 **Bilinen sınırlar (rapora yazılır):**
 - Bot evreni ALL ≥ 5M$ (hisse kontratları dahil); ORION ölçümleri kripto ≥ 20M$ idi.
 - Örnek küçük: 30 işlem kanıt değil, öldürme anahtarıdır.
+
+## 31. Ön kayıt E031 — E027 kuralı botun gerçek Supertrend modunda (23.12.2026, kullanıcı: "E027'nin Supertrend ön kaydını da yap"; kod ve yeni sonuçtan ÖNCE)
+
+**Neden ve dürüst not:**
+- Hipotez D2'nin ikincil sonucundan doğdu: botun ST modunda doğrulama farkı +0,121R, %95 [+0,052, +0,198].
+- Yani doğrulama dönemi bu hipotez için **görülmüş** veridir; tek başına karar veremez (E013 kalıbı, `holdout_required=evet`).
+- 2026 ST sonuçları E013'te başka bir kuralla (crowd_ls, 25 çekirdek coin) görülmüştü. `sup_atr` kuralı 2026'da hiç sınanmadı. Bu kısmi temizlik raporda yazılır.
+
+**Kural (birebir E027, yeniden kestirim YOK):**
+- `sup_atr ≥ +1,6197` (D1 eğitim tercili) → ELE, değilse TUT. Ölçü tanımı `levels` s1.
+
+**Evren ve şema:**
+- Likit (≥ 20M$) kripto sinyaller, yalnız botun gerçek ST modunun göreceği sinyaller (stop ≤ `MAX_SL_PCT`).
+- Ölçüt: sinyal hafızasının Supertrend çıkışı (`st_r`, funding dahil), hatalı mum dokunan sinyaller dışarıda.
+
+**Aşama 1 — doğrulama (görülmüş, kayda şeffaf yazılır):**
+- Motor kapısı: A2'nin 6 kontrolü + KF artışı ≥ 0,10.
+- Portföy Monte Carlo (ST modu, telefon ayarları): medyan bitiş tabandan yüksek ve alt sınıra inme olasılığı taban + 2 puandan kötü değil.
+- Geçmezse FAILED, 2026 harcanmaz.
+
+**Aşama 2 — dokunulmaz test (2026):**
+- Yalnız aşama 1 geçerse açılır; **kullanıcı onayıyla** ve deney başına bir kez.
+- Açmadan önce kapsama kontrolü: 2026 sinyallerinin ≥ %95'inde ölçü olmalı.
+- Başarı: TUT n ≥ 100 **ve** fark > 0, blok bootstrap %95 alt sınırı > 0 **ve** TUT ortalaması > 0 **ve** komisyon ×2'de TUT ortalaması > 0.
+
+**Aşama 3 — yalnız PROMISING olursa:**
+- Gölge: botun `st_real` gölge defteri × `level_shadow` etiketleri, ileriye dönük (≥ 30 TUT kapanan + ≥ 28 gün, tek bakış).
+- Bot ayarı ve strateji değişmez. Botu ST moduna almak ya da kuralı uygulamak yalnız kullanıcı kararıdır.
+
+## 32. E031 aşama 1 sonucu (23.12.2026; `python -m orion e031 --kaydet`)
+
+- Evren: 3.385 likit sinyal botun gerçek ST modunda (stop > `MAX_SL_PCT` olan 21.142 sinyal engellendi). Funding'i bilinmeyen 78 ve hatalı mum 5 sinyal dışarıda.
+- **Doğrulama** (görülmüş): hepsi +0,156R → tutulan +0,276R.
+  - Fark +0,120R, %95 [+0,049, +0,196], permütasyon p 0,001. KF artışı +0,36. Komisyon ×2'de tutulan +0,250R.
+  - Portföy MC medyanı 4.487$ → 5.243$. Alt sınıra inme %1 → %1.
+  - 6 kontrolün hepsi geçti → durum TESTING (2026 kullanıcı onayı bekliyor).
+- **Uyarı — eğitimde etki yok:** hepsi +0,110R → tutulan +0,113R, fark +0,003R, %95 [−0,047, +0,047], p 0,46.
+  - Etki yalnız hipotezin çıktığı dönemde görülüyor. Rastlantı ya da rejime bağlı olma riski yüksek. Bu yüzden 2026 testi belirleyici.
+- 2026 kapsama (sonuca bakmadan, yalnız ölçü sayımı): 998/998 sinyalde ölçü var. Dokunulmaz test **açılmadı**.

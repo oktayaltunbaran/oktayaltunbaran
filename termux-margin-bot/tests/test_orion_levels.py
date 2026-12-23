@@ -157,3 +157,36 @@ class TestD3Target(unittest.TestCase):
             a = PT.replay_fx(path, 100.0, side, self.fx, 3000.0)
             b = self.d3.replay_target(path, 100.0, side, self.fx, 3000.0)
             self.assertEqual(a if a is None else a[:4], b if b is None else b[:4])
+
+
+class TestE031(unittest.TestCase):
+    def test_rule_is_e027_with_fixed_cut(self):
+        from bot.level_shadow import FIRST_CUT
+        from orion.lab import e031
+        self.assertFalse(e031.keep({"lv": {"sup_atr": FIRST_CUT}}))
+        self.assertTrue(e031.keep({"lv": {"sup_atr": FIRST_CUT - 1e-9}}))
+        self.assertIsNone(e031.keep({"lv": None}))
+
+    def test_holdout_needs_stage1_and_is_refused_before(self):
+        import tempfile
+        from pathlib import Path
+        from orion import __main__ as M
+        from orion.lab.registry import Registry
+        import json
+        d = Path(tempfile.mkdtemp())
+        with open(M.REGISTRY, encoding="utf-8") as src, open(d / "r.jsonl", "w", encoding="utf-8") as dst:
+            for line in src:   # yalniz E031'in on kayit hali (asama 1 sonucu yok)
+                ev = json.loads(line)
+                if ev.get("id") == "E031" and ev["op"] != "create":
+                    continue
+                dst.write(line)
+        old = M.REGISTRY
+        M.REGISTRY = d / "r.jsonl"
+        try:
+            args = type("A", (), {"dokunulmaz": True, "likidite": 20, "mc": 0, "kaydet": False})()
+            with self.assertRaises(SystemExit) as cm:
+                M.e031_cmd(None, args)          # asama 1 yokken 2026 acilmaz (veritabanina hic dokunmadan)
+            self.assertIn("2026 acilmaz", str(cm.exception))
+            self.assertFalse(Registry(d / "r.jsonl").get("E031")["holdout"])
+        finally:
+            M.REGISTRY = old

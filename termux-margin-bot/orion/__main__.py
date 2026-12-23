@@ -107,6 +107,12 @@ def main(argv=None) -> int:
     d3p.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari")
     d3p.add_argument("--egitim", action="store_true", help="yalnizca egitim: tampon secimi + PBO (dogrulamaya bakmaz)")
     d3p.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    ep = sub.add_parser("e031", help="E031: E027 kurali botun gercek ST modunda (on kayit ROADMAP §31)")
+    ep.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    ep.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari")
+    ep.add_argument("--kaydet", action="store_true", help="asama 1 (dogrulama) sonucunu kayda yaz")
+    ep.add_argument("--dokunulmaz", action="store_true",
+                    help="asama 2: 2026 dokunulmaz testi AC (deney basina bir kez; yalniz kullanici onayiyla)")
     sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
     sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     sp.add_argument("--json", action="store_true")
@@ -218,6 +224,8 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "e031":
+        return e031_cmd(conn, a)
     if a.cmd == "d3":
         return d3_cmd(conn, a)
     if a.cmd == "d2":
@@ -297,6 +305,51 @@ def r4_cmd(conn, a) -> int:
             print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_ok'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
         reg.set_status(eid, st, why, actor="motor")
         print(f"{eid}: kayda yazildi -> {st}")
+    return 0
+
+
+def e031_cmd(conn, a) -> int:
+    from .lab import e031
+    reg = Registry(REGISTRY)
+    eid = e031.EID
+    exp = reg.get(eid)
+    if a.dokunulmaz:
+        st1 = [r for r in exp.get("results", []) if r.get("split") == "dogrulama"]
+        if exp["status"] != "TESTING" or not st1 or st1[-1]["decision"][0] != "TESTING":
+            raise SystemExit(f"{eid} {exp['status']}: asama 1 gecilip kayda yazilmadan 2026 acilmaz")
+        if exp["holdout"]:
+            raise SystemExit(f"{eid}: 2026 zaten acildi (deney basina bir kez)")
+        cov = e031.coverage(conn, a.likidite * 1e6)
+        print(f"2026 kapsama: {cov['known']}/{cov['n']} sinyalde olcu var (%{100 * cov['share']:.1f})")
+        if not cov["ok"]:
+            raise SystemExit("kapsama %95'in altinda: 2026 ACILMADI")
+        reg.open_holdout(eid, "asama 1 gecildi; kullanici onayiyla 2026 bir kez acildi")
+        h = e031.stage2(conn, a.likidite * 1e6)
+        h["checks"] = st1[-1]["checks"]
+        reg.add_result(eid, h)
+        from .lab import evaluate as E
+        fails = E.gate_failures(reg.get(eid), "PROMISING")
+        st, why = ("PROMISING", "dogrulama + 2026 tuttu (yalniz golge adayligi)") if h["holdout_ok"] and not fails else \
+            ("FAILED", "; ".join(h["holdout_fails"] + fails))
+        reg.set_status(eid, st, why, actor="motor")
+        v = h.get("stats") or {}
+        print(f"2026: hepsi n={v.get('n_all')} · tutulan n={v.get('n_kept')} · fark {v.get('delta')} %95 {v.get('delta_ci')}")
+        print(f"{eid}: {st} · {why}")
+        return 0
+    if exp["status"] not in ("RESEARCHING", "TESTING") or any(r.get("split") == "dogrulama" for r in exp.get("results", [])):
+        raise SystemExit(f"{eid} {exp['status']}: asama 1 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    r = e031.stage1(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(e031.text(r))
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    if exp["status"] == "RESEARCHING":
+        reg.set_status(eid, "TESTING", "E031 motoru", actor="motor")
+    reg.add_result(eid, r)
+    st, why = r["decision"]
+    if st != "TESTING":
+        reg.set_status(eid, st, why, actor="motor")
+    print(f"{eid}: kayda yazildi -> {st}")
     return 0
 
 
