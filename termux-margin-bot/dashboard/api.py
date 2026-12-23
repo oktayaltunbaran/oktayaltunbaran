@@ -67,7 +67,7 @@ def analysis_to_dict(an) -> Dict[str, Any]:
     return d
 
 
-OVERVIEW_WAIT = 1.5  # sn; verisi hic olmayan bloklar icin ilk istekte bekleme (sonra "yukleniyor")
+OVERVIEW_WAIT = 0.4  # sn; verisi hic olmayan bloklar icin ilk istekte bekleme (sonra "yukleniyor", istemci yeniden ister)
 FEED_WAIT = 3.0   # sn; ilk istekte canli akisin ilk fiyatini bekleme siniri (asilirsa eski yol)
 
 
@@ -293,7 +293,31 @@ class DashboardAPI:
         onbellek). Ayni coin tek satir; hacim borsalarin toplami, fiyat secilen borsadan."""
         from bot.venues import build
 
+        def from_feed():
+            """Canli akis uc borsada da tazeyse borsaya gitmeden (telefonda ccxt yolu 7 sn olculdu)."""
+            f = self.feed
+            if f is None:
+                return None
+            exs = list(self.cfg.data_exchanges)
+            f.lease(60.0, exs)
+            end = time.time() + FEED_WAIT
+            tickers = {}
+            for ex in exs:
+                while (t := f.tickers(ex)) is None and time.time() < end:
+                    time.sleep(0.05)
+                if t is None:
+                    return None
+                tickers[ex] = t
+            rows = build(tickers, self.cfg.exec_exchange, 0.0, live=self.cfg.is_live)
+            self._vmap = {r.symbol: r.venue for r in rows}
+            return {"rows": [{"symbol": r.symbol, "venue": r.venue, "last": r.last, "change_pct": r.change_pct,
+                              "quote_volume": r.total_volume, "listed": sorted(r.listed)} for r in rows],
+                    "ok": sorted(tickers), "errors": {}, "live": True}
+
         def fetch():
+            fast = from_feed()
+            if fast is not None:
+                return fast
             tickers, errors = {}, {}
             for ex in self.cfg.data_exchanges:
                 try:
@@ -311,8 +335,9 @@ class DashboardAPI:
                     "ok": sorted(tickers), "errors": errors}
 
         try:
-            d = self._cached("perps", 15, fetch)
-            src = " + ".join(d["ok"]) + " vadeli" + (f" · erisilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
+            d = self._cached("perps", 3 if self.feed is not None and self.feed.active else 15, fetch)
+            src = " + ".join(d["ok"]) + " vadeli" + (" · canli akis" if d.get("live") else "") + \
+                (f" · erisilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
             return wrap(d["rows"], "real", src)
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")

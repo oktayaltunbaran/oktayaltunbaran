@@ -94,9 +94,10 @@ def parse_okx(resp: dict) -> Dict[str, Dict[str, Optional[float]]]:
         parts = str(r.get("instId", "")).split("-")
         if len(parts) != 3 or parts[1] != "USDT" or parts[2] != "SWAP":
             continue
-        last, op = _f(r.get("last")), _f(r.get("open24h"))
+        last, op, vb = _f(r.get("last")), _f(r.get("open24h")), _f(r.get("volCcy24h"))
+        # vadelide volCcy24h taban para birimi cinsinden: USDT hacmi ~ taban hacim x son fiyat
         out[f"{parts[0]}/USDT"] = {"last": last, "change_pct": ((last / op - 1) * 100) if last and op else None,
-                                   "quote_volume": None}
+                                   "quote_volume": (vb * last) if vb and last else None}
     return out
 
 
@@ -137,7 +138,8 @@ class LiveFeed:
         self.clock = clock
         self._lock = threading.Lock()
         self._subs: Dict[int, Set[str]] = {}
-        self._lease_until = 0.0   # panel ucu istegiyle kisa sureli calisma (akis baglanmadan acilan ekranlar)
+        self._lease_until = 0.0
+        self._extra: Dict[str, float] = {}   # borsa -> kira sonu (Piyasalar: uc borsanin tam listesi)   # panel ucu istegiyle kisa sureli calisma (akis baglanmadan acilan ekranlar)
         self._next_sub = 0
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -167,10 +169,15 @@ class LiveFeed:
         with self._lock:
             self._subs.pop(sid, None)
 
-    def lease(self, seconds: float = 30.0) -> None:
-        """Abone olmadan kisa sure calis: ekran SSE baglanmadan yuklenirken fiyati akistan versin."""
+    def lease(self, seconds: float = 30.0, venues: Iterable[str] = ()) -> None:
+        """Abone olmadan kisa sure calis: ekran SSE baglanmadan yuklenirken fiyati akistan versin.
+        venues: kira suresince ayrica okunacak borsalar (yalniz bilinen uc borsa)."""
         with self._lock:
-            self._lease_until = max(self._lease_until, self.clock() + seconds)
+            until = self.clock() + seconds
+            self._lease_until = max(self._lease_until, until)
+            for v in venues:
+                if v in ("binance", "bybit", "okx"):
+                    self._extra[v] = max(self._extra.get(v, 0.0), until)
         self._wake.set()
         self._ws_wake.set()
 
@@ -207,6 +214,16 @@ class LiveFeed:
         with self._lock:
             d = self._data.get(venue or self.primary)
             return bool(d and d["prices"] and self.clock() - d["ts"] <= max_age)
+
+    def tickers(self, venue: str, max_age: float = MAX_AGE) -> Optional[Dict[str, Dict[str, Any]]]:
+        """ccxt fetch_tickers bicimi ({'BTC/USDT:USDT': {last, percentage, quoteVolume}}); taze degilse None."""
+        with self._lock:
+            d = self._data.get(venue)
+            now = self.clock()
+            if not d or not d["prices"] or now - d["ts"] > max_age or now - d.get("chg_ts", 0) > 90:
+                return None
+            return {f"{s}:USDT": {"last": p, "percentage": d["chg"].get(s), "quoteVolume": d["vol"].get(s)}
+                    for s, p in d["prices"].items()}
 
     def snapshot(self) -> Dict[str, Dict[str, Any]]:
         with self._lock:
@@ -259,7 +276,9 @@ class LiveFeed:
     def poll_once(self) -> None:
         """Vadesi gelen borsalari bir kez okur (yalniz abone varken cagrilir)."""
         now = self.clock()
-        venues = {self.primary} | set(self._needed() or ())
+        with self._lock:
+            extra = {v for v, t in self._extra.items() if now < t}
+        venues = {self.primary} | set(self._needed() or ()) | extra
         for v in sorted(venues):
             every = PRIMARY_EVERY if v == self.primary else OTHER_EVERY
             if v == self.primary and self.ws_urls and self.ws_live():
@@ -295,7 +314,8 @@ class LiveFeed:
                     self._count("okx:tickers")
                     rows = parse_okx(ex.publicGetMarketTickers({"instType": "SWAP"}))
                     self._store(v, {s: r["last"] for s, r in rows.items() if r["last"]}, t0,
-                                {s: r["change_pct"] for s, r in rows.items()}, {})
+                                {s: r["change_pct"] for s, r in rows.items()},
+                                {s: r["quote_volume"] for s, r in rows.items()})
             except Exception as e:  # noqa: BLE001
                 self._fail(v, e)
 

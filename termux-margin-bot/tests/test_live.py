@@ -37,7 +37,7 @@ class FakeVenue:
 
     def publicGetMarketTickers(self, params):
         self._chk("okx")
-        return {"data": [{"instId": s.replace("/", "-") + "-SWAP", "last": str(p), "open24h": str(p / 1.1)}
+        return {"data": [{"instId": s.replace("/", "-") + "-SWAP", "last": str(p), "open24h": str(p / 1.1), "volCcy24h": "3"}
                          for s, p in self.prices.items()]}
 
 
@@ -326,6 +326,8 @@ class TestOverviewFast(unittest.TestCase):
         self.e.api._open_interest = slow("oi", [], 0.2)
 
     def test_parallel_then_cached_instant(self):
+        old, self.dapi.OVERVIEW_WAIT = self.dapi.OVERVIEW_WAIT, 1.5   # paralellik olcumu icin bekleme uzatilir
+        self.addCleanup(setattr, self.dapi, "OVERVIEW_WAIT", old)
         t0 = time.time()
         d = self.e.api.overview()["data"]
         self.assertLess(time.time() - t0, 1.45)                 # paralel: 2 x 1 sn sirayla degil
@@ -359,3 +361,35 @@ class TestOverviewFrontend(unittest.TestCase):
         from tests.test_panel_ui import JS
         self.assertIn('"YÜKLENİYOR"', JS)
         self.assertIn("<= 5", JS)
+
+
+class TestPerpsFromFeed(unittest.TestCase):
+    """Telefon olcumu: /api/perps 7.062 ms (uc borsanin tum ccxt fiyatlari)."""
+
+    def test_perps_built_from_feed_without_ccxt(self):
+        e = FeedEnv()
+        e.h.cfg.data_exchanges = ["binance", "bybit", "okx"]
+        ven = {"binance": FakeVenue("binance", {"BTC/USDT": 100.0, "ONLYB/USDT": 5.0}),
+               "bybit": FakeVenue("bybit", {"BTC/USDT": 101.0, "ZZZ/USDT": 2.0}),
+               "okx": FakeVenue("okx", {"BTC/USDT": 99.0, "QQQ/USDT": 3.0})}
+        e.api.feed = LiveFeed("binance", client_factory=ven.__getitem__, ws_urls=()).start()
+        self.addCleanup(e.api.feed.stop)
+        e.api._md = None
+        e.api._md_factory = lambda: (_ for _ in ()).throw(AssertionError("ccxt yoluna girildi"))
+        t0 = time.time()
+        r = e.api.perps()
+        self.assertLess(time.time() - t0, 2.0)
+        self.assertIn("canli akis", r["source"])
+        rows = {x["symbol"]: x for x in r["data"]}
+        self.assertEqual(rows["BTC/USDT"]["venue"], "binance")          # islem borsasi oncelikli
+        self.assertEqual(rows["BTC/USDT"]["last"], 100.0)
+        self.assertEqual(sorted(rows["BTC/USDT"]["listed"]), ["binance", "bybit", "okx"])
+        self.assertEqual(rows["ZZZ/USDT"]["venue"], "bybit")
+        self.assertAlmostEqual(rows["QQQ/USDT"]["change_pct"], 10.0)
+        self.assertEqual(e.api._vmap["QQQ/USDT"], "okx")
+        self.assertIsNotNone(e.api.feed.tickers("okx"))
+
+    def test_okx_quote_volume(self):
+        from dashboard.live import parse_okx
+        r = parse_okx({"data": [{"instId": "ETH-USDT-SWAP", "last": "2000", "open24h": "2000", "volCcy24h": "10"}]})
+        self.assertEqual(r["ETH/USDT"]["quote_volume"], 20000.0)

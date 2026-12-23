@@ -149,6 +149,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `wait_fresh` (≤ `FEED_WAIT` 3 sn, sonra eski ccxt yolu). `overview()` blokları `_block_bg` ile paralel ve tek uçuş;
   eski veri hemen döner (yaşı/BAYAT rozeti), hiç verisi olmayan blok `OVERVIEW_WAIT` (1,5 sn) sonra `loading` döner,
   istemci 2 sn sonra en çok 5 kez yeniden ister. Hareketliler akış tazeyse akıştan (borsaya istek yok).
+- `perps()` (Piyasalar, telefonda 7 sn ölçüldü): `feed.lease(60, data_exchanges)` ile üç borsa da okunur,
+  `feed.tickers(v)` ccxt biçiminde `venues.build`'e girer; biri ≤ 3 sn'de tazelenmezse eski ccxt yolu.
 
 ## 3. Değişmez kurallar
 
