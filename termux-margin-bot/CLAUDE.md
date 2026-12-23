@@ -119,7 +119,13 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   reduceOnly piyasa emri; gecikme yalnız kuyruktaydı. Yeni panel komutu eklerken aciliyetini bu kümede belirle.
 - Alım gecikmesi (kullanıcı 23.12.2026: "zararın çoğu bundan mı"): sinyaller turun SONUNDA ADX sırasıyla açılır;
   bunu değiştirmek strateji kararıdır (kullanıcının). Ölçüm: `python main.py giris-gecikmesi [paper|live]`
-  (`bot/entry_delay.py`, salt okunur; `meta.signal_close` → giriş). Sonuç gelmeden giriş zamanlaması değiştirilmez.
+  (`bot/entry_delay.py`, salt okunur; `meta.signal_close` → giriş). Telefonda 36 işlem: ortanca 11,5 dk, fiyat
+  etkisi −24,43 $ (işlem başı ≈ −0,68 $), net K/Z −14,17 $.
+- Paralel tarama (kullanıcı onayı 23.12.2026): `MarketData.prefetch` turun mumlarını 4 kanalla (`PREFETCH_WORKERS`,
+  kanal başına ayrı ccxt istemcisi, piyasa listesi kopyalanır) sırayla önceden çeker; `run_cycle` her coinde
+  `_wait_prefetch` ile bekler (beklerken `poll_quick` + `process_urgent_commands`). Karar, sıra, DB yazımı ana iş
+  parçacığında aynen; ADX seçimi ve tur sonunda açma değişmedi. Artımlı istek küçük limitle (Binance ağırlığı 1).
+  Hedef: tur ~11 dk → ~2–3 dk (telefonda Ayarlar → Sistem "Son analiz (N sn)" ile doğrulanacak).
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

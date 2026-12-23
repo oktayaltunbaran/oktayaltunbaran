@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import statistics
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,6 +28,10 @@ from .config import SUPPORTED_EXCHANGES, ExchangeKeys
 log = logging.getLogger("bot.exchanges")
 
 _COMMON = {"enableRateLimit": True, "timeout": 15_000}
+# Tur mumlarinin paralel on-cekimi (kullanici onayi 23.12.2026: alim gecikmesi ortanca 11,5 dk olculdu).
+# 4 kanal: ~700 coin 2-3 dk; artimli istekte Binance agirligi 1 -> tur basina ~700 agirlik (sinir 2400/dk).
+PREFETCH_WORKERS = 4
+PREFETCH_TTL = 600.0
 
 
 def perp_symbol(spot_symbol: str) -> str:
@@ -189,6 +194,9 @@ class MarketData:
         self.swap: Dict[str, ccxt.Exchange] = {n: make_client(n, "swap") for n in self.names}
         self._loaded: Dict[str, float] = {}
         self._candles: Dict[tuple, List[List[float]]] = {}
+        self._prefetched: Dict[tuple, float] = {}   # paralel on-cekimle tazelenmis anahtarlar (tek kullanim)
+        self._prefetch_exec = None
+        self._client_factory = make_client
 
     def _ensure(self, ex: ccxt.Exchange) -> None:
         key = f"{ex.id}:{ex.options.get('defaultType', '')}"
@@ -204,8 +212,16 @@ class MarketData:
         ~%37, 1000 mumda ~%0.03. Bu yuzden TradingView ile tutarli EMA200 icin
         ~1000 mum gerekir. OKX tek istekte en fazla 300 mum verdigi icin 300'luk
         sayfalar kullanilir (uc borsada da calisir)."""
+        key = (exchange, symbol, timeframe)
+        t = self.__dict__.get("_prefetched", {}).pop(key, None)
+        cached = self._candles.get(key)
+        if t is not None and time.time() - t < PREFETCH_TTL and cached and len(cached) >= limit // 2:
+            return cached[-limit:]          # bu tur paralel on-cekimle zaten tazelendi: istek yok
         ex = self.swap[exchange]
         self._ensure(ex)
+        return MarketData._fetch(self, ex, exchange, symbol, timeframe, limit)  # baglanmis kopyalar da calissin
+
+    def _fetch(self, ex: ccxt.Exchange, exchange: str, symbol: str, timeframe: str, limit: int) -> List[List[float]]:
         psym = perp_symbol(symbol)
         tf_ms = int(ex.parse_timeframe(timeframe) * 1000)
         now = ex.milliseconds()
@@ -216,22 +232,68 @@ class MarketData:
         key = (exchange, symbol, timeframe)
         cached = self._candles.get(key)
         out: List[List[float]] = []
+        lim = page
         if cached and len(cached) >= limit // 2 and cached[-1][0] >= now - 50 * tf_ms:
-            # Onbellek: yalnizca son (kapanmamis) mumdan itibaren yenilerini cek (1 istek)
+            # Onbellek: yalnizca son (kapanmamis) mumdan itibaren yenilerini cek (1 istek). Kucuk limit:
+            # Binance agirligi limit < 100 iken 1 (1000'de 5); yuzlerce coinde fark eder.
             out = [c for c in cached if c[0] < cached[-1][0]]
             since = cached[-1][0]
+            lim = min(page, int((now - since) // tf_ms) + 3)
         for _ in range(limit // page + 3):
-            raw = ex.fetch_ohlcv(psym, timeframe, since=since, limit=page)
+            raw = ex.fetch_ohlcv(psym, timeframe, since=since, limit=lim)
             batch = [b for b in raw if b[0] > out[-1][0]] if out else raw
             if not batch:
                 break
             out.extend(batch)
             since = int(batch[-1][0]) + tf_ms
-            if since > now or len(raw) < page:  # kisa sayfa = guncel veriye ulasildi
+            if since > now or len(raw) < lim:  # kisa sayfa = guncel veriye ulasildi
                 break
+            lim = page
         out = out[-limit:]
         self._candles[key] = out
         return out
+
+    def prefetch(self, jobs, workers: int = PREFETCH_WORKERS) -> Dict[str, Any]:
+        """Turun mumlarini sirayla, ``workers`` paralel kanalla onceden ceker; {sembol: Future} doner.
+
+        Her kanalin KENDI ccxt istemcisi vardir (ccxt istemcisi is parcacigi guvenli degil; botun istemcisi
+        paylasilmaz), piyasa listesi ana istemciden kopyalanir. Sonuclar ayni onbellege yazilir; sonra
+        ``ohlcv`` ayni coin icin istek atmadan onbellekten doner. Hata: o coin icin normal yol (istek) calisir."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.cancel_prefetch()
+        self.__dict__.setdefault("_prefetched", {})
+        self.__dict__.setdefault("_client_factory", make_client)
+        jobs = list(jobs)
+        for v in {j[0] for j in jobs}:
+            self._ensure(self.swap[v])
+        local = threading.local()
+
+        def client(v: str) -> ccxt.Exchange:
+            cl = local.__dict__.setdefault("c", {})
+            if v not in cl:
+                c = self._client_factory(v, "swap")
+                main = self.swap[v]
+                c.set_markets(main.markets, getattr(main, "currencies", None))
+                cl[v] = c
+            return cl[v]
+
+        def job(v: str, sym: str, tf: str, lim: int) -> int:
+            out = MarketData._fetch(self, client(v), v, sym, tf, lim)
+            self._prefetched[(v, sym, tf)] = time.time()
+            return len(out)
+
+        ex = ThreadPoolExecutor(max_workers=max(1, int(workers)), thread_name_prefix="mum")
+        futs = {sym: ex.submit(job, v, sym, tf, lim) for v, sym, tf, lim in jobs}
+        ex.shutdown(wait=False)        # kuyruktakiler calismaya devam eder; is parcaciklari is bitince kapanir
+        self._prefetch_exec = ex
+        return futs
+
+    def cancel_prefetch(self) -> None:
+        """Bekleyen on-cekimleri iptal eder (kapanis / tur yarida kesildi). Calisan istek biter."""
+        ex, self._prefetch_exec = self.__dict__.get("_prefetch_exec"), None
+        if ex is not None:
+            ex.shutdown(wait=False, cancel_futures=True)
 
     def snapshot(self, symbol: str) -> MarketSnapshot:
         """Tum fiyatlar botun sembol birimine olceklenir: '1000PEPE/USDT' icin spot PEPE

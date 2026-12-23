@@ -273,7 +273,10 @@ class Engine:
         analyses: Dict[str, Any] = {}
         syms = self.symbols()
         net_fail = 0
+        futs = self._start_prefetch(syms)
         for i, sym in enumerate(syms):
+            if self.running:
+                self._wait_prefetch(futs.get(sym))
             if not self.running:
                 # Kapatma istendi (sv restart / TERM): yuzlerce coinlik turu bitirmeyi bekleme; bu turda
                 # bulunan ama acilmamis sinyallerin "islendi" isaretini sil ki yeniden baslatmada (hala
@@ -281,6 +284,7 @@ class Engine:
                 for an, _, _ in cand:
                     self.storage.set(f"last_bar:{an.symbol}", None)
                 self.live = {**self.live, "cycle_progress": None}
+                self._cancel_prefetch()
                 log.info("tur %d/%d coinde durduruldu (kapatma istegi)", i, len(syms))
                 return
             self.live = {**self.live, "cycle_progress": (i, len(syms))}
@@ -290,6 +294,7 @@ class Engine:
                 # Ag/borsa erisimi yok: yuzlerce coinde 15 sn'lik zaman asimlarini beklemek yerine
                 # turu yarida birak, 2 dk sonra kaldigi yerden dene (islenen mumlar tekrar islenmez).
                 self.live = {**self.live, "cycle_progress": None}
+                self._cancel_prefetch()
                 self.next_cycle_ms = now_ms() + 120_000
                 self.notify(f"📡 Borsaya ulasilamiyor (ust uste {net_fail} ag hatasi). Tarama {i}/{len(syms)}'de "
                             "durdu; 2 dk sonra kaldigi yerden devam edecek.", silent=True)
@@ -380,6 +385,34 @@ class Engine:
         cand.sort(key=lambda x: x[0].adx, reverse=True)
         for an, snap, oi in cand[:slots]:
             self.handle_signal(an, snap, oi)
+
+    # ------------------------------------------------------------ paralel mum on-cekimi
+    def _start_prefetch(self, syms: List[str]) -> Dict[str, Any]:
+        """Mumlar paralel cekilir; karar mantigi, sira ve DB yazimlari ana is parcaciginda aynen kalir.
+        On-cekim yoksa/hata verirse eski sirali yol (her coin kendi istegini atar) calisir."""
+        pre = getattr(self.md, "prefetch", None)
+        if not callable(pre) or len(syms) < 2:
+            return {}
+        lim = max(1000, self.strategy.min_bars + 10)
+        try:
+            return pre([(self.venue(s), s, self.cfg.timeframe, lim) for s in syms]) or {}
+        except Exception as e:  # noqa: BLE001
+            log.warning("mum on-cekimi baslatilamadi (sirali yol): %s", e)
+            return {}
+
+    def _wait_prefetch(self, fut) -> None:
+        """Bu coinin mumu gelene kadar bekler; beklerken Telegram kapat tuslari ve panel acil komutlari islenir."""
+        import concurrent.futures as cf
+        while fut is not None and not fut.done() and self.running:
+            cf.wait([fut], timeout=1.0)
+            if not fut.done():
+                self.poll_quick()
+                self.process_urgent_commands()
+
+    def _cancel_prefetch(self) -> None:
+        c = getattr(self.md, "cancel_prefetch", None)
+        if callable(c):
+            c()
 
     def _shadow_call(self, method: str, *args) -> None:
         """Golge sema hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
