@@ -117,6 +117,10 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    e6 = sub.add_parser("e036", help="E036: 2026 sema karsilastirmasi (on kayit ROADMAP §37), tek bakis")
+    e6.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
+    e6.add_argument("--dokunulmaz", action="store_true", help="2026'yi AC ve karar ver (bir kez; kullanici onayiyla)")
+    e6.add_argument("--mc", type=int, default=300)
     yo = sub.add_parser("yon", help="Y1-Y2: piyasa yonunde islem E033-E035 (docs/orion/YON_PROMPT.md)")
     yo.add_argument("--egitim", action="store_true", help="Y1: yalniz egitim betimlemesi (dogrulama gosterilmez)")
     yo.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E033-E035 on kaydini yaz (bir kez)")
@@ -238,6 +242,8 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "e036":
+        return e036_cmd(conn, a)
     if a.cmd == "yon":
         return yon_cmd(conn, a)
     if a.cmd == "e032":
@@ -409,6 +415,35 @@ def d3_cmd(conn, a) -> int:
         st, why = r["decision"]
         reg.set_status(eid, st, why, actor="motor")
         print(f"{eid}: kayda yazildi -> {st}")
+    return 0
+
+
+def e036_cmd(conn, a) -> int:
+    from .lab import e036
+    reg = Registry(REGISTRY)
+    if a.on_kayit:
+        e036.preregister(reg)
+        print(f"{e036.EID} on kaydi yazildi (TESTING)")
+    exp = reg.get(e036.EID)
+    if exp["holdout"]:
+        print(f"{e036.EID}: 2026 zaten acildi; yeniden calistirilmaz (tek bakis)")
+        return 0
+    col = e036.collect(conn, progress=lambda m: None)
+    cov = e036.coverage(col)
+    print(f"kapsam (sonucsuz): {cov['usable']}/{cov['seen']} likit sinyal hesaplanabilir (%{100 * cov['share']:.1f}) "
+          f"· sayilar {cov['counts']}")
+    if not a.dokunulmaz:
+        print("2026 acilmadi (--dokunulmaz yok).")
+        return 0
+    if exp["status"] != "TESTING":
+        raise SystemExit(f"{e036.EID} {exp['status']}: 2026 acilmaz")
+    if not cov["ok"]:
+        raise SystemExit(f"kapsam %{100 * cov['share']:.1f} < %{100 * e036.MIN_COVERAGE:.0f} ya da etiket uyusmazligi: "
+                         "2026 acilmaz (veri butcesi bosa gitmesin)")
+    reg.open_holdout(e036.EID, "kullanici onayi 23.12.2026: sema karsilastirmasi 2026 tek bakis")
+    out = e036.run(conn, col, a.mc, progress=lambda m: print(m, flush=True))
+    print(e036.text(out))
+    print(e036.record(reg, out))
     return 0
 
 

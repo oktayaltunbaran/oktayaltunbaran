@@ -56,13 +56,16 @@ def keep_fn(eid: str, cut: float):
     return keep
 
 
-def collect(conn: sqlite3.Connection, min_qv: float = 20e6, progress=lambda s: None) -> Dict:
+def collect(conn: sqlite3.Connection, min_qv: float = 20e6, progress=lambda s: None,
+            lo: int = W.TRAIN[0], hi: int = W.VALID[1], need_st: bool = True) -> Dict:
+    """lo/hi varsayilani egitim+dogrulama; 2026 yalniz dokunulmaz testi acilmis deney (E036) verir.
+    need_st=False: ST etiketi RED (risk motoru ST'de reddetti) ya da funding'i bilinmeyen sinyal FX tarafinda KALIR;
+    o sinyalde st_r None ve blocked True (ST botunda islem yok). Varsayilan eski davranis (D2/Y2 ile ayni)."""
     fx, base = user_cfg()
     _fx, st = L.schemes()
     risk = Settings().sl_loss_usdt
     fr = fx.fee_rate
     bad = A3.bad_bars(conn)
-    lo, hi = W.TRAIN[0], W.VALID[1]
     q = ("SELECT p.symbol, p.bar_ts, p.side, p.entry_ts, p.entry, p.sl_dist, p.n, p.end_reason, p.blob, "
          "s.st_pnl, s.st_funding, s.st_exit, s.features, k.close, s.fx_pnl, s.fx_exit_ts FROM paths p JOIN signals s USING (symbol, bar_ts) "
          "LEFT JOIN klines k ON k.symbol = p.symbol AND k.tf = ? AND k.open_time = p.bar_ts "
@@ -114,7 +117,7 @@ def collect(conn: sqlite3.Connection, min_qv: float = 20e6, progress=lambda s: N
         j, x, why, pnl = g
         xt = ets + (j + 1) * TF_MS
         fu = L.funding_pnl(side, qty, ets, xt, fund, fts, opens)
-        if fu is None or stf is None:
+        if fu is None or (need_st and stf is None):
             cnt["no_funding"] += 1
             continue
         if lv is None:
@@ -123,8 +126,9 @@ def collect(conn: sqlite3.Connection, min_qv: float = 20e6, progress=lambda s: N
             raise ValueError(f"{sym} {bt}: sinyal mumunun kapanisi yok")
         recs.append({"symbol": sym, "bar_ts": bt, "side": side, "features": f, "lv": lv,
                      "fx_r": (pnl + fu) / risk, "fx_fee": fee_of(side, entry, x, pnl, fr) / risk,
-                     "st_r": (stp + stf) / risk, "st_fee": fee_of(side, entry, stx, stp, fr) / risk,
-                     "blocked": sld / close * 100 > st.max_sl_pct,
+                     "st_r": None if stp is None or stf is None else (stp + stf) / risk,
+                     "st_fee": None if stp is None else fee_of(side, entry, stx, stp, fr) / risk,
+                     "blocked": stp is None or stf is None or sld / close * 100 > st.max_sl_pct,
                      "sig": P.Sig(sym, bt, side, ets, entry, sld, -1.0 if f.get("adx") is None else f["adx"],
                                   xt, x, why, pnl, fu)})
     recs.sort(key=lambda r: (r["bar_ts"], r["symbol"]))

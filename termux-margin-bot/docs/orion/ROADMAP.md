@@ -1029,3 +1029,34 @@ Doğrulama 2024-07..2025-12, 9.327 likit sinyal, kullanıcı şeması TP %10 / S
   - Sınanması istenirse yeni kimlikle ön kayıt yapılmalı. Doğrulama artık görülmüş; temiz test yalnız 2026 (FX için temiz) ya da ileriye dönük gölge olabilir.
 - **2026 açılmadı:** Hiçbir deney kapıyı geçmedi. Kullanıcı şeması için 2026 hâlâ temiz.
 - **Ortak payda (R1, D2, D3, Y2):** Zarar giriş yönünden değil, büyük olasılıkla TP %10 / SL %7 şemasının kendisinden geliyor. Aynı sinyallerde botun gerçek ST modu pozitif, ama bu sonuç görülmüş veride.
+
+## 37. E036 ön kaydı: 2026 şema karşılaştırması (23.12.2026, kullanıcı: "Şema karşılaştırmasını 2026'da tek seferlik yap")
+
+- **Karşılaştırılanlar:** Kullanıcı şeması (TP %10 / SL %7 ROI) ile botun gerçek Supertrend modu (stop ≤ `MAX_SL_PCT`, ST çıkışı).
+- **Ortak koşullar:**
+  - Aynı sinyal hafızası (l3 + yol l4), likidite ≥ 20M$, funding dahil.
+  - Telefon ayarlarıyla portföy: 9 pozisyon, 3000$ başlangıç, 2000$ alt sınır, günlük 200$, 6 seri.
+- **Pencere:** 2026-01-01 → 2026-12-01 (funding Kasım sonuna kadar biliniyor).
+- **Ölçüler:**
+  - Gerçek sıra bitiş bakiyesi.
+  - Monte Carlo (30 günlük blok, 300 tekrar): medyan bitiş ve alt sınıra inme olasılığı.
+  - İşlem başı ort R (blok bootstrap %95) ve komisyon ×2.
+- **Başarı (ST daha iyi) — beşinin birden tutması gerekir:**
+  1. ST gerçek sıra bitişi > kullanıcı şemasınınki.
+  2. ST MC medyanı > kullanıcı şemasınınki.
+  3. ST alt sınıra inme olasılığı ≤ kullanıcı şemasınınki.
+  4. ST işlem başı ort > 0.
+  5. Komisyon ×2'de ST işlem başı ort > 0.
+
+  Ayrıca iki tarafta da n ≥ 100 olmalı.
+- **Geçerse bile:** Durum TESTING kalır; bot ayarı değişmez, şema seçimi kullanıcının.
+- **Dürüstlük notu:**
+  - ST modunun 2026 işlem başı sonucu E031'de görüldü (hepsi +0,065R, 998 sinyal).
+  - Temiz olan kısımlar: TP %10 tarafı ve portföy karşılaştırması.
+- **Açmadan önce bulunan ve düzeltilen boru hattı sorunu (sonuç görülmeden):**
+  - `d2.collect`, ST etiketi `RED` olan sinyalleri (ST'de risk motoru reddediyor; doğrulamada da sinyallerin ~%31'i) iki şemadan da çıkarıyordu.
+  - Bu yüzden 2026 kapsamı %68 çıktı. Şema karşılaştırmasında bu yanlış olur, çünkü kullanıcı şeması o sinyallerde işlem açar.
+  - Yeni parametre `need_st=False` (yalnız E036): FX tarafı kendi açtığı tüm sinyalleri sayar, ST tarafı yalnız açabildiklerini.
+  - Varsayılan davranış değişmedi: eğitim + doğrulamada yine 24.509 sinyal, Y2 ile birebir.
+  - Kapsam %99,9 (6.192 / 6.200).
+- **Önceki çalışmalara yansıması:** D2, D3 ve Y2'deki TP %10 sonuçları bu %31'i dışarıda bırakan aynı alt kümede ölçüldü. Kıyaslar kendi içinde tutarlı, ama "kullanıcı şemasının tamamı" değil.
