@@ -117,6 +117,8 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    k0 = sub.add_parser("k0", help="K0: sapma bekcisinin referans bandini uret (bot/drift_ref.json)")
+    k0.add_argument("--yaz", action="store_true", help="bot/drift_ref.json dosyasina yaz")
     e6 = sub.add_parser("e036", help="E036: 2026 sema karsilastirmasi (on kayit ROADMAP §37), tek bakis")
     e6.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e6.add_argument("--dokunulmaz", action="store_true", help="2026'yi AC ve karar ver (bir kez; kullanici onayiyla)")
@@ -242,6 +244,16 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "k0":
+        from .lab import k0
+        ref = k0.build(conn, progress=lambda m: print(m, flush=True))
+        print(f"{ref['trades']} islem, ort {ref['mean_r']:+.3f}R")
+        for n, g in ref["grid"].items():
+            print(f"  N={n:>3}: kumulatif R %5 {g['cum_r']['p05']:+.1f} · medyan {g['cum_r']['p50']:+.1f} · %95 "
+                  f"{g['cum_r']['p95']:+.1f} · dusus %95 {g['dd_r']['p95']:.1f}R · seri %95 {g['streak']['p95']:.0f}")
+        if a.yaz:
+            print(f"yazildi: {k0.write(ref)}")
+        return 0
     if a.cmd == "e036":
         return e036_cmd(conn, a)
     if a.cmd == "yon":

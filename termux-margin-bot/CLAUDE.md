@@ -148,6 +148,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   en iyi %10 işlemden (büyük kazananı kaçırmak ölümcül); ≈ 1.700 işlem olmadan paper kârı kanıtlayamaz, yalnız
   bozulmayı yakalar; 2s mumların %11'inde ≥ 3 eşzamanlı ST sinyali (yığılma). Sıra: K0 sapma bekçisi → K1 kilitlerin
   kaçırdığı kazananlar → K2 yığılma → K3 yürütme/evren → K4 ileriye dönük altyapı → K5 canlı listesi (yalnız istenirse).
+- K0 sapma bekçisi tamam (23.12.2026): referans `bot/drift_ref.json` (`python -m orion k0 --yaz`, ORION portföy
+  simülatörü, ST modu telefon ayarları, gerçek sıra, kayan N işlemlik pencereler). `bot/drift.py` yalnız
+  `RISK_MODE=risk` iken, `meta.risk_mode=risk` kapanan işlemlerde son N işlemi bantla karşılaştırır; `Engine.finalize`
+  sonunda try/except ile çağrılır (işlemi asla etkilemez), "alt" durumuna giriş/çıkışta bir kez bildirir
+  (`meta` anahtarı `drift:state`). `/sapma` (hızlı komut) ve `python main.py sapma` salt okunur. Ayar/strateji değiştirmez.
+  Strateji/simülatör ayarı değişirse referans yeniden üretilmeli.
 
 ## 2c. Mobil panel Ar-Ge
 

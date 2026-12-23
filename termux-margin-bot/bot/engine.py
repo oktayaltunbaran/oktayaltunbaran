@@ -46,6 +46,7 @@ COMMANDS = [
     ("panel", "Mobil panel baglantisi (telefonun tarayicisinda acin)"),
     ("tara", "Akilli tarayicinin en guclu bulgulari (/tara yenile)"),
     ("karne", "Tarayici bulgularinin 4s/24s sonraki gercek sonucu"),
+    ("sapma", "Supertrend paper sonucu gecmis banda gore (K0 bekcisi)"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("kasa", "Sifreli API anahtari kasasinin durumu"),
@@ -702,6 +703,11 @@ class Engine:
         guard, eq = self.guards()
         if not guard.allowed:
             self.notify(f"⏸ <b>Koruma devrede</b>: {esc(guard.reason)}")
+        try:   # K0 sapma bekcisi: yalniz olcer ve uyarir; hata islemi asla etkilemez
+            from . import drift
+            drift.check(self.storage, self.cfg, self.notify, esc)
+        except Exception as e:  # noqa: BLE001
+            log.warning("sapma bekcisi: %s", e)
 
     # ------------------------------------------------------------ commands
     # Uzun analiz dongusu (or. acilista 30 coin) sirasinda bilgi komutlari beklemesin.
@@ -709,7 +715,7 @@ class Engine:
     # /kapat, /dur …) dongu bitince sirayla islenir — dongu ortasinda islem acilmaz.
     # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
     # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
-    QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "tara", "kasa",
+    QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "sapma", "tara", "kasa",
                       "pozisyon", "top30", "meme", "kapat"}
     CLOSE_CONFIRM_SEC = 60
 
@@ -1272,6 +1278,15 @@ class Engine:
         head = (f"{lt['scanned']} cift tarandi ({lt['liquid_pairs']}/{lt['total_pairs']} likit) · "
                 f"{fmt.ts_str(lt['ts'])} · {lt['duration_s']} sn")
         self.notify(alert_text(lt["results"][:10], lt["timeframe"], len(lt["results"])) + "\n" + esc(head))
+
+    def cmd_sapma(self, args):
+        from . import drift
+        r = drift.report(self.storage.closed_trades(0, mode=self.cfg.mode), self.cfg.mode,
+                         self.cfg.risk_per_trade_usdt if self.cfg.risk_mode == "risk" else 0.0)
+        if self.cfg.risk_mode != "risk":
+            self.notify("🧭 Sapma bekcisi yalniz Supertrend (RISK_MODE=risk) modunda calisir.")
+            return
+        self.notify(drift.text(r, esc))
 
     def cmd_karne(self, args):
         from scanner import scorecard

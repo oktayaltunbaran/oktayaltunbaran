@@ -12,6 +12,7 @@
   python -m bot kasa test | parola | sil
   python -m bot panel-pin [sil]      -> mobil panel icin kalici giris PIN'i belirle / kaldir
   python -m bot giris-gecikmesi [paper|live] -> alim gecikmesinin giris fiyatina etkisi (yalniz okur)
+  python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
 """
 
 from __future__ import annotations
@@ -482,6 +483,33 @@ def cmd_panel_pin(args, ask=None, base=None) -> int:
     return 0
 
 
+def cmd_drift(args, cfg=None) -> int:
+    """K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore. Veritabanini SALT OKUNUR acar."""
+    import re
+    import sqlite3
+
+    from . import drift
+    from .storage import Storage
+
+    cfg = cfg or load_settings()
+    mode = args[0] if args else cfg.mode
+    path = cfg.data_dir / "bot.sqlite3"
+    if not path.exists():
+        print(f"Veritabani yok: {path}")
+        return 3
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    conn.row_factory = sqlite3.Row
+    try:
+        trades = Storage.reader(conn).closed_trades(0, mode=mode)
+    finally:
+        conn.close()
+    r = drift.report(trades, mode, cfg.risk_per_trade_usdt)
+    print(re.sub(r"</?[bi]>", "", drift.text(r)))
+    if cfg.risk_mode != "risk":
+        print("Not: su an RISK_MODE=" + cfg.risk_mode + "; bekci yalniz risk modunda bildirim gonderir.")
+    return 0
+
+
 def cmd_entry_delay(args, cfg=None) -> int:
     """Sinyal mumu kapanisi -> gercek giris: gecikme ve fiyat etkisi. Veritabanini SALT OKUNUR acar."""
     import sqlite3
@@ -535,6 +563,8 @@ def main(argv=None) -> int:
             return cmd_vault(rest)
         if sub in ("panel-pin", "pin"):
             return cmd_panel_pin(rest)
+        if sub in ("sapma", "drift"):
+            return cmd_drift(rest)
         if sub in ("giris-gecikmesi", "entry-delay"):
             return cmd_entry_delay(rest)
         print(__doc__)

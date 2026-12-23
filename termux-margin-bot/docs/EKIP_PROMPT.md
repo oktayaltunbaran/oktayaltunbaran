@@ -66,6 +66,19 @@ Bir iş, beş rolden biri itiraz ederse durur ve kullanıcıya sorulur.
   - Amaç kârı kanıtlamak değil, **"model bozuldu mu?"** sorusunu erken yanıtlamak.
 - Kapı: Rapor testli. Bant hesabı ORION portföy simülatörüyle birebir aynı ayarı kullanıyor.
 
+**K0 durumu (23.12.2026, kullanıcı: "K0 kur"):** tamam.
+- **Referans:** `python -m orion k0 --yaz` → `bot/drift_ref.json`. 2021-01..2026-12-01 arasında gerçek sırayla 2.200 ST işlemi, ort +0,105R, ≥ 20M$.
+- **Bot tarafı:** `bot/drift.py` her kapanışta son N işlemi (N = 5, 10, 20, 30, 50, 75, 100, 150, 200, 300'den n'yi aşmayan en büyüğü) bantla karşılaştırır.
+  - Durum "alt"a girince ya da "alt"tan çıkınca bir kez Telegram bildirimi gönderir.
+  - Telegram komutu `/sapma`; Termux'ta `python main.py sapma` (salt okunur).
+- **Referans bandından örnekler:**
+  - 20 işlemde %5 alt sınır −9,7R, %95 kayıp serisi 14.
+  - 100 işlemde %5 alt sınır −20,6R, %95 düşüş 29,2R.
+  - Bu kadar derin dalgalanmalar geçmişte de normaldi.
+- **Sınırlar:**
+  - Bot paper'ında funding yok; referansta var (küçük fark).
+  - Telefon evreni ≥ 5M$, referans ≥ 20M$.
+
 ### K1 — Büyük kazananı koru (en büyük kaldıraç; risk mekaniği)
 - Ölç (sayım, karar değil): 2021–2025 verisinde en iyi %10 ST işleminin kaçı portföyde kaçırılıyor, ve neden?
   - 9 pozisyon dolu;
