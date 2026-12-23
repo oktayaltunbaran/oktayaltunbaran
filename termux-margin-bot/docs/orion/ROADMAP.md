@@ -869,3 +869,30 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
   - Bu şemada kazanan işlem başına kazanç zaten küçük (TP %10 ≈ +1,4R, stop −1R).
 - Portföy: hepsi 2000$ alt sınırına yolların %100'ünde iniyor.
 - Ders: bu sinyallerde "öndeki pivot direnç" çıkış için de giriş için de (E026) bilgi taşımıyor. Destek yakınlığı (E027) tek tutarlı etki.
+
+## 30. D4 ön kaydı: E030 — E027 kuralının ileriye dönük gölgesi (23.12.2026, kullanıcı: "D4 gölge izlemeyi kur"; veriden ÖNCE)
+
+**Ne:**
+- Bot her taze sinyalde, sinyal mumunun kapanışında `sup_atr` (D1 tanımı, `orion/features/levels.py` s1) ölçer.
+- O ayın eşiğiyle E027 tahminini yazar: `sup_atr ≥ eşik → ELE`, değilse TUT.
+- Tahmin sonuçtan önce yazılır ve değişmez (`level_shadow` tablosu).
+- Bot **hiçbir işlemi engellemez**; emirler, risk ve ayarlar aynı kalır. Gölge hatası yalnız loglanır.
+
+**Aylık yeniden kestirim ("sürekli eğitim"):**
+- Bir UTC ayın ilk sinyalinde eşik bir kez hesaplanır ve `level_cuts` tablosuna yazılır (değiştirilmez).
+- Eşik = o aydan ÖNCE botun kaydettiği tüm sinyallerin `sup_atr` üst üçte bir sınırı (D1 ile aynı hesap). En az 300 sinyal gerekir.
+- 300'den az sinyal varsa önceki ayın eşiği kullanılır. İlk ay D1 eğitim eşiği +1,6197.
+
+**Ölçüt:**
+- Botun gerçek paper işlemleri (kullanıcının şeması, TP %10 / SL %7 ROI), yalnız gölge başladıktan sonra açılanlar.
+- Fark = "TUT" etiketli kapanan işlemlerin ortalama net K/Z'si − tüm kapanan işlemlerin ortalaması ($/işlem).
+
+**Durdurma kuralı (tek bakış, E024 gibi):**
+- İlk kez "TUT" kapanan ≥ 30 işlem **ve** ≥ 28 gün sağlandığında karar verilir:
+  - Fark ≤ 0 ya da TUT ortalaması ≤ 0 → FAILED.
+  - Fark > 0 **ve** TUT ortalaması > 0 → sonuç insana. Ayar değişmez; kuralı bota uygulamak ayrı bir kullanıcı kararıdır.
+- 180 günde 30 işlem olmazsa yetersiz örnek → FAILED.
+
+**Bilinen sınırlar (rapora yazılır):**
+- Bot evreni ALL ≥ 5M$ (hisse kontratları dahil); ORION ölçümleri kripto ≥ 20M$ idi.
+- Örnek küçük: 30 işlem kanıt değil, öldürme anahtarıdır.

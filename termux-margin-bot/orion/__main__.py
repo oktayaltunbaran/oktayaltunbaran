@@ -90,6 +90,9 @@ def main(argv=None) -> int:
     gp = sub.add_parser("golge", help="R5 (E024): botun gercek ST modu golgesi vs gercek paper (salt okunur)")
     gp.add_argument("--bot-db", default=str(ROOT / "data" / "bot.sqlite3"), help="botun veritabani")
     gp.add_argument("--kaydet", action="store_true", help="durdurma kosulu saglandiysa sonucu kayda yaz (tek bakis)")
+    d4p = sub.add_parser("d4", help="D4 (E030): destek yakinligi kuralinin ileriye donuk golgesi (salt okunur)")
+    d4p.add_argument("--bot-db", default=str(ROOT / "data" / "bot.sqlite3"), help="botun veritabani")
+    d4p.add_argument("--kaydet", action="store_true", help="durdurma kosulu saglandiysa sonucu kayda yaz (tek bakis)")
     mp = sub.add_parser("r4", help="R4: meta-etiketleme E022-E023 (on kayit ROADMAP §22)")
     mp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     mp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
@@ -142,6 +145,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "golge":  # yalnizca botun veritabanini okur; ORION arsivine dokunmaz
         return golge_cmd(a)
+    if a.cmd == "d4":  # yalnizca botun veritabanini okur
+        return d4_cmd(a)
 
     if a.cmd == "deneyler":
         print(summary_text(Registry(REGISTRY).experiments(), a.id))
@@ -230,6 +235,15 @@ def main(argv=None) -> int:
     else:
         print(quality.report_text(rep))
     return 1 if rep["counts"].get("SORUNLU") else 0
+
+
+def d4_cmd(a) -> int:
+    from .lab import d4
+    r = d4.read(Path(a.bot_db))
+    print(d4.text(r))
+    if a.kaydet and r is not None:
+        print(d4.record(Registry(REGISTRY), r))
+    return 0
 
 
 def golge_cmd(a) -> int:

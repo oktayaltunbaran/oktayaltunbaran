@@ -108,6 +108,7 @@ class Analysis:
     plan: Optional[TradePlan] = None
     st_line: Optional[float] = None
     st_dir: Optional[int] = None  # +1 yukari, -1 asagi
+    levels: Optional[Dict[str, float]] = None  # ORION D4 golge olculeri (yalniz sinyalde; karara girmez)
 
     @property
     def atr_pct(self) -> float:

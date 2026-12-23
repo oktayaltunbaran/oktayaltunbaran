@@ -95,6 +95,15 @@ class Engine:
                     candles_1m=lambda sym, since: b.ex_for(sym).fetch_ohlcv(perp_symbol(sym), "1m", since=since, limit=500))
             self.shadow = book(_shadow.BOOK_ST)
             self.shadow_real = book(_shadow.BOOK_REAL)
+        # ORION D4 / E030: destek yakinligi kuralinin ileriye donuk golgesi (yalniz olcer ve yazar; islem engellemez)
+        self.level_shadow_on = False
+        if isinstance(self.broker, PaperBroker) and _shadow.enabled_for(cfg):
+            try:
+                from . import level_shadow as _lvl
+                _lvl.ensure(self.storage.conn)
+                self.level_shadow_on = True
+            except Exception as e:  # noqa: BLE001 - golge kurulamazsa bot yine calisir
+                log.warning("seviye golgesi kurulamadi: %s", e)
         self.pending: Dict[str, Dict[str, Any]] = {}
         # Kapatma menusu: {nonce: {"t": olusturma, "ids": menudeki islemler, "used": basilan tuslar}}.
         # Yalnizca en son /kapat menusu gecerli; her tus tek kullanimlik.
@@ -238,7 +247,28 @@ class Engine:
             if record_oi:
                 self.storage.add_oi(symbol, snap.ts, snap.oi_total)
         an = self.strategy.analyze(symbol, candles, snap, oi_change)
+        self._measure_levels(an, candles)
         return an, snap, oi_change
+
+    def _measure_levels(self, an, candles) -> None:
+        """D4 golgesi: sinyal mumunun kapanisinda bilinen seviye olculeri. Hata karari/islemi etkilemez."""
+        if not self.level_shadow_on or an.signal is None:
+            return
+        try:
+            from . import level_shadow as _lvl
+            an.levels = _lvl.measure(candles, an.signal.side)
+        except Exception as e:  # noqa: BLE001
+            log.warning("seviye golgesi olcu %s: %s", an.symbol, e)
+            an.levels = None
+
+    def _level_record(self, an) -> None:
+        if not self.level_shadow_on or an.signal is None:
+            return
+        try:
+            from . import level_shadow as _lvl
+            _lvl.record(self.storage.conn, an.symbol, an.signal.side, an.bar_ts, an.levels, now_ms())
+        except Exception as e:  # noqa: BLE001 - golge hatasi gercek islemi ASLA durdurmaz
+            log.warning("seviye golgesi kayit %s: %s", an.symbol, e)
 
     def plan_for(self, symbol: str, side: str, sl_dist: float, entry: Optional[float] = None):
         self.broker.prepare(symbol)
@@ -337,6 +367,7 @@ class Engine:
                                     {"blocks": an.blocks, "checks": an.checks, "fresh": fresh})
             if an.signal and fresh:
                 self._shadow_call("on_signal", an)  # ayni sinyal, golge sema (bakiyeye dokunmaz)
+                self._level_record(an)  # D4: E027 tahmini sonuctan once yazilir (islem engellenmez)
             if an.signal and fresh and self._closed_during(sym, an.bar_ts):
                 # Bu mumda kapanan pozisyonun ardindan ayni mumda yeniden giris yok
                 # (4 yillik testte "ters yone aninda donme" sinanmadi).

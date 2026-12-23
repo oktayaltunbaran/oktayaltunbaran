@@ -96,7 +96,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `orion/features/levels.py` (s1: ext/room/sup ATR cinsinden), `python -m orion seviye` (bakış-ileri testi + yalnız
   eğitim dağılımı). D2 (`orion/lab/d2.py`, `python -m orion d2`) E025–E027 hepsi FAILED (ROADMAP §27): E027 destek
   yakınlığı anlamlı ama şema yine zararda; yeniden çalıştırma kayıtlı deneyde reddedilir. D3 (`orion/lab/d3.py`, `python -m orion d3`)
-  E028–E029 (hedef = öndeki direnç) FAILED, TP %10'dan kötü (§29). `Sig.tp_px` fiyata bağlı hedef (yeniden boyutlamada korunur). "Sürekli eğitim" = D4 ileriye yürüyen yeniden kestirim + gölge; bot ayarı asla otomatik değişmez.
+  E028–E029 (hedef = öndeki direnç) FAILED, TP %10'dan kötü (§29). `Sig.tp_px` fiyata bağlı hedef (yeniden boyutlamada korunur).
+- D4 / E030 (kullanıcı 23.12.2026, ROADMAP §30): `bot/level_shadow.py` yalnız paper + sabit şemada her taze sinyalde
+  `sup_atr` (tanım `orion/features/levels.py`, bot onu tembel içe aktarır) ve E027 tahminini `level_shadow`'a bir kez
+  yazar; aylık eşik `level_cuts` (o aydan önceki ≥ 300 sinyalin üst üçte biri, yoksa önceki ay, ilk ay D1 +1,6197),
+  yazılan eşik değişmez. İşlem ASLA engellenmez; hata yalnız loglanır. Rapor `python -m orion d4 [--kaydet]` salt
+  okunur, tek bakış (≥ 30 TUT kapanan + ≥ 28 gün). Bot ayarı/strateji asla otomatik değişmez.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit
