@@ -329,7 +329,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("javascript", r.getheader("Content-Type"))
 
     def test_all_api_endpoints(self):
-        for name in ("status", "prices", "perps", "universe", "signals", "positions", "history", "risk", "portfolio",
+        for name in ("status", "prices", "perps", "universe", "signals", "watch", "positions", "history", "risk", "portfolio",
                      "candles?symbol=BTC&tf=1h&limit=100", "analysis?symbol=BTC"):
             r, body = self.req("/api/" + name, cookie=self.cookie())
             self.assertEqual(r.status, 200, name)

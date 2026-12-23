@@ -201,6 +201,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   Telefonda 23.12.2026 16:00 UTC turu 442 sn (yeniden başlatma sonrası ilk tur: mum önbelleği bellekte, soğuk).
   Analiz CPU'su coin başına ~2 ms (önemsiz); kalan süre ağ. `poll_quick` her coinde Telegram'a soruyordu (seri,
   hatada 3 sn bekleme) → `Engine.QUICK_POLL_SEC` (1,5 sn) kısıtlaması. Gerçek ölçü yeniden başlatmadan sonraki 2. tur.
+- Ana sayfa "🎯 Takip: giriş seviyeleri" (kullanıcı 23.12.2026: "takibe aldığı coinlerin giriş seviyelerini canlı
+  görmek istiyorum"): `DashboardAPI.watch` (`/api/watch`, salt okunur, istek atmaz) botun son taramasındaki
+  `plan.trigger` (bir sonraki ST tetiği) içinden yalnız tetiği kalanları (EMA200 tamam, tahmini stop ≤ `MAX_SL_PCT`;
+  stop formülü strateji ile aynı) fiyata en yakın `WATCH_N` (8) verir. İstemci bu coinleri SSE izleme listesine ekler,
+  çizgi yalnız ekran açıkken gelen gerçek fiyatlar (`WATCH_PTS`, geçmiş uydurulmaz), kesikli çizgi tetik; 60 sn'de bir
+  yenilenir. Tetik mum içinde kayabilir (yaklaşık) — kartta yazıyor.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

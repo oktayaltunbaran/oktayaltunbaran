@@ -240,6 +240,7 @@ function coinTile(node, b, r) {
 }
 async function loadHome() {
   loadOverview();
+  loadWatch();
   try {
     const r = await api("portfolio");
     const d = r.data;
@@ -267,6 +268,80 @@ async function loadHome() {
     el("div", { class: "num" }, "›")));
 }
 const fmtMoney = (v) => TRF.money(v) + " $";
+/* ------------------------------------------------------------ ana sayfa: takip (giris seviyeleri, canli)
+   Tetik = botun son taramasindaki bir sonraki Supertrend seviyesi (/api/watch). Cizgi yalniz bu ekran acikken
+   akistan gelen gercek fiyatlar; gecmis uydurulmaz. */
+const WATCH_PTS = 900;  // coin basina en fazla ~15 dk (1 sn'lik akis)
+const watchSt = { rows: [], at: 0, hist: {} };
+async function loadWatch() {
+  watchSt.at = Date.now();
+  try {
+    const r = await api("watch");
+    watchSt.rows = r.data.rows;
+    meta($("watch-meta"), r, r.data.ready + " hazır · tarama " + fmtTime(r.data.cycle_ms));
+    renderWatch();
+    startStream();  // takip coinleri canli izleme listesine girsin
+  } catch (e) { clear($("watch")).append(empty("Hata: " + e.message)); }
+}
+function watchInfo(w, px) {
+  const long = w.side === "long";
+  const crossed = long ? px >= w.trigger : px <= w.trigger;
+  if (w.closes_at && Date.now() > w.closes_at) return { crossed, text: "Mum kapandı · yeni tarama bekleniyor", c: "warn" };
+  if (crossed) return { crossed, text: "Tetik " + fmtPx(w.trigger) + " geçildi · karar mum kapanışında (" + fmtTime(w.closes_at) + ")", c: long ? "up" : "down" };
+  const d = Math.abs((w.trigger - px) / px * 100);
+  return { crossed, text: "Tetik " + fmtPx(w.trigger) + " · " + (long ? "▲ " : "▼ ") + TRF.num(d, 2) + " % uzakta · stop ≈ " + TRF.num(w.sl_pct, 1) + " %", c: "" };
+}
+function renderWatch() {
+  const box = clear($("watch"));
+  if (!watchSt.rows.length) { box.append(empty("Henüz tarama yok ya da yalnız tetiği kalan coin yok.")); return; }
+  watchSt.rows.forEach((w) => {
+    const b = base(w.symbol).toUpperCase();
+    const svg = svgEl("svg", { viewBox: "0 0 300 60", preserveAspectRatio: "none", class: "wchart", "data-watch-chart": b, "aria-label": b + " canlı fiyat ve giriş tetiği" });
+    box.append(el("div", { class: "row click wrow", onclick: () => openChart(w.symbol) },
+      el("div", { class: "grow" },
+        el("div", { class: "wtop" }, el("span", { class: "sym" }, b), el("span", { class: "pill " + w.side }, w.side === "long" ? "LONG" : "SHORT"),
+          el("span", { class: "grow" }), el("span", { class: "num", "data-watch-px": b }, fmtPx(w.close))),
+        el("div", { class: "sub", "data-watch-sub": b }, ""), svg)));
+    updateWatch(b);
+  });
+}
+function updateWatch(b) {
+  const w = watchSt.rows.find((x) => base(x.symbol).toUpperCase() === b);
+  const svg = document.querySelector('[data-watch-chart="' + b + '"]');
+  if (!w || !svg) return;
+  const pts = watchSt.hist[b] || [];
+  const px = pts.length ? pts[pts.length - 1][1] : w.close;
+  const info = watchInfo(w, px);
+  const sub = document.querySelector('[data-watch-sub="' + b + '"]');
+  if (sub) { sub.textContent = info.text; sub.className = "sub " + info.c; }
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const vals = pts.map((p) => p[1]).concat([w.trigger, px]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.12 || hi * 0.001 || 1; lo -= pad; hi += pad;
+  const y = (v) => (56 - ((v - lo) / (hi - lo)) * 52).toFixed(1);
+  svg.append(svgEl("line", { x1: 0, x2: 300, y1: y(w.trigger), y2: y(w.trigger), class: "wtrig " + w.side }));
+  if (pts.length < 2) {
+    const t = svgEl("text", { x: 150, y: 34, "text-anchor": "middle", class: "spark-empty" }); t.textContent = "canlı fiyat bekleniyor…"; svg.append(t);
+    return;
+  }
+  const xy = pts.map((p, k) => [(k / (pts.length - 1)) * 296 + 2, y(p[1])]);
+  svg.append(svgEl("path", { d: xy.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1]).join(" "), class: "wline " + (info.crossed ? "hit" : "") }));
+  const last = xy[xy.length - 1];
+  svg.append(svgEl("circle", { cx: last[0], cy: last[1], r: 3, class: "wdot" }));
+}
+function watchTick(d) {
+  watchSt.rows.forEach((w) => {
+    const b = base(w.symbol).toUpperCase(), r = d.prices[b];
+    if (!r || !r.last) return;  // fiyat yoksa nokta eklenmez (uydurulmaz)
+    const h = watchSt.hist[b] || (watchSt.hist[b] = []);
+    if (!h.length || h[h.length - 1][0] !== r.ts) { h.push([r.ts, r.last]); if (h.length > WATCH_PTS) h.shift(); }
+    if (state.tab === "home") {
+      setLiveText(document.querySelector('[data-watch-px="' + b + '"]'), fmtPx(r.last), 0);
+      updateWatch(b);
+    }
+  });
+  if (state.tab === "home" && Date.now() - watchSt.at > 60000) loadWatch();  // yeni tarama sonrasi tetikler degisir
+}
 document.querySelectorAll(".qnav button[data-go]").forEach((b) => b.addEventListener("click", () => {
   switchTab(b.dataset.go);
   if (b.dataset.anchor) setTimeout(() => { const t = $(b.dataset.anchor); if (t) t.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" }); }, 350);
@@ -1182,6 +1257,7 @@ function watchList() {
   const w = new Set(["BTC", "ETH"]);
   if (state.sym) w.add(base(state.sym).toUpperCase());
   [...favs()].slice(0, 20).forEach((b) => w.add(String(b).toUpperCase()));
+  watchSt.rows.forEach((x) => w.add(base(x.symbol).toUpperCase()));
   return [...w].filter((b) => /^[A-Z0-9]{1,20}$/.test(b)).slice(0, 40).join(",");
 }
 function startStream() {
@@ -1218,6 +1294,7 @@ function applyTick(d) {
   if (d.unrealized !== null && d.unrealized !== undefined)
     document.querySelectorAll('[data-live="unrealized"]').forEach((n) => setLiveText(n, fmtUsd(d.unrealized), d.unrealized));
   ["BTC", "ETH"].forEach((b) => { const r = d.prices[b]; if (r && state.tab === "home") coinTile($("home-" + b.toLowerCase()), b, r); });
+  watchTick(d);
   const lc = state.lastCandle, cr = state.sym && d.prices[base(state.sym).toUpperCase()];
   if (state.tab === "coin" && lc && cr && cr.last && lc.sym === state.sym && state.chart) {
     lc.close = cr.last; lc.high = Math.max(lc.high, cr.last); lc.low = Math.min(lc.low, cr.last);

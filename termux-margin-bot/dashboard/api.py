@@ -894,6 +894,37 @@ class DashboardAPI:
         return wrap({"current": current, "log": log_rows, "cycle_ms": live.get("last_cycle_ms")},
                     "computed", "bot analizleri")
 
+    WATCH_N = 8  # ana sayfada canli izlenen en yakin tetik sayisi (akis butcesi: izleme listesi <= 40)
+
+    def watch(self) -> Dict[str, Any]:
+        """Ana sayfa 'Takip: giris seviyeleri': botun son taramasinda her coin icin hesapladigi BIR SONRAKI
+        Supertrend tetigi (Strategy._st_plan). Yalniz tetigi kalan coinler (EMA200 sarti tamam, tahmini
+        stop <= MAX_SL_PCT): fiyata en yakin WATCH_N tanesi. Tetik calisan 2s mumun kapanisinda gecerlidir ve
+        o mum icinde biraz kayabilir (yaklasik). Yalniz okur, istek atmaz; tarama yoksa bos liste."""
+        live = self._live()
+        c = self.cfg
+        tf = c.timeframe_ms
+        rows = []
+        for d in (live.get("analyses") or {}).values():
+            p = d.get("plan")
+            if d.get("signal") or not p or not p.get("trigger") or p.get("sl") is None or not d.get("close"):
+                continue
+            trig = float(p["trigger"])
+            dist = max(abs(trig - float(p["sl"])), 0.5 * float(d.get("atr") or 0), trig * c.min_sl_pct / 100)
+            sl_pct = dist / trig * 100
+            rows.append({
+                "symbol": d["symbol"], "venue": self._venue(d["symbol"]), "side": p["side"], "trigger": trig,
+                "sl": trig - dist if p["side"] == "long" else trig + dist, "sl_pct": sl_pct,
+                "wide": (not c.fixed) and sl_pct > c.max_sl_pct, "close": d["close"],
+                "distance_pct": (trig - d["close"]) / d["close"] * 100, "waiting_for": list(p.get("waiting_for") or []),
+                "bar_ts": d.get("bar_ts"), "closes_at": (d["bar_ts"] + 2 * tf) if d.get("bar_ts") else None,
+            })
+        ready = [r for r in rows if not r["waiting_for"] and not r["wide"]]
+        ready.sort(key=lambda r: abs(r["distance_pct"]))
+        return wrap({"rows": ready[:self.WATCH_N], "ready": len(ready), "total": len(rows),
+                     "cycle_ms": live.get("last_cycle_ms"), "max_sl_pct": c.max_sl_pct, "tf_ms": tf},
+                    "computed", "bot taramasi (son kapanan 2s mum)")
+
     def positions(self) -> Dict[str, Any]:
         mode = self._mode()
         trades = self._trades("open_mode", (mode,))
