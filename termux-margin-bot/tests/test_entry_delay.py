@@ -61,6 +61,9 @@ class TestFormula(unittest.TestCase):
         txt = entry_delay.report(s, "paper")
         self.assertIn("ortanca", txt)
         self.assertIn("gozlemseldir", txt)                        # nedensellik iddiasi yok
+        # telefonda yakalandi: ozet satiri tablo ile ayni isaret kurali (eksi = gecikme yuzunden kotu giris)
+        self.assertIn("toplam -22,00 $", txt)
+        self.assertNotIn("toplam +22,00 $", txt)
 
 
 class TestCli(unittest.TestCase):

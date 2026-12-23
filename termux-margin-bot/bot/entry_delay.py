@@ -76,8 +76,8 @@ def report(s: Dict[str, Any], mode: str) -> str:
                 "Olcum icin en az birkac islem gerekir; veri uydurulmaz.")
     L = [f"ALIM GECIKMESI · {mode} · {s['n']} islem ({s['closed']} kapanmis)", "",
          f"Sinyal mumu kapanisindan girise: ortanca {_dur(s['delay_median_s'])}, en uzun {_dur(s['delay_max_s'])}",
-         f"Gecikmenin fiyat etkisi (kayma haric): toplam {fmt.usd(s['drift_usd_sum'])} $ · "
-         f"ortalama {fmt.pct(s['drift_pct_mean'])} · aleyhte {s['adverse']}/{s['n']} islem",
+         f"Gecikmenin fiyat etkisi (kayma haric): toplam {fmt.usd(-s['drift_usd_sum'])} $ · "
+         f"ortalama {fmt.pct(-s['drift_pct_mean'])} · aleyhte {s['adverse']}/{s['n']} islem",
          f"Simule kayma (paper SLIPPAGE_PCT): toplam {fmt.usd(-s['slip_usd_sum'])} $",
          f"Kapanmis islemlerin net K/Z toplami: {fmt.usd(s['pnl_sum'])} $", "",
          "Gecikme grubu | islem | ort. fiyat etkisi | kapanan | ort. K/Z | kazanan"]
