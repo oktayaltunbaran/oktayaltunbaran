@@ -397,6 +397,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 "universe": lambda: api.universe(),
                 "signals": lambda: api.signals(),
                 "watch": lambda: api.watch(),
+                "hyperliquid": lambda: api.hyperliquid(),
                 "positions": lambda: api.positions(),
                 "history": lambda: api.history(),
                 "risk": lambda: api.risk(),

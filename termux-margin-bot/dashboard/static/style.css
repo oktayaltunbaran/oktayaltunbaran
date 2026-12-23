@@ -241,3 +241,6 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .wline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .wline.hit { stroke: var(--warn); }
 .wdot { fill: var(--accent); }
+/* Hyperliquid balina: long/short orani */
+.lsbar { height: 4px; border-radius: 2px; background: var(--down); margin-top: 4px; overflow: hidden; }
+.lsbar .l { display: block; height: 100%; background: var(--up); }

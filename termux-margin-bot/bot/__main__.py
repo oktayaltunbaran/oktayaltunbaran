@@ -12,6 +12,7 @@
   python -m bot kasa test | parola | sil
   python -m bot panel-pin [sil]      -> mobil panel icin kalici giris PIN'i belirle / kaldir
   python -m bot giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]] -> alim gecikmesinin giris fiyatina etkisi (yalniz okur; tarih UTC)
+  python -m bot balina-sec [N]              -> Hyperliquid sira listesinden izlenecek N (<=20) cuzdani sec (~40 MB indirir; Wi-Fi)
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
 """
 
@@ -510,6 +511,34 @@ def cmd_drift(args, cfg=None) -> int:
     return 0
 
 
+def cmd_whales(args, cfg=None, opener=None) -> int:
+    """Hyperliquid balina listesi: sira listesini akis halinde okur, son 30 gunde en cok kazanan aktif
+    hesaplari data/hl_whales.json'a yazar. Panel bu dosyayi okur; panel listeyi kendisi asla indirmez."""
+    from dashboard import hyperliquid as hl
+
+    n = hl.WHALE_N
+    if args:
+        try:
+            n = int(args[0])
+        except ValueError:
+            n = 0
+        if not 1 <= n <= hl.WHALE_N:
+            print(f"Kullanim: python main.py balina-sec [1..{hl.WHALE_N}]")
+            return 2
+    cfg = cfg or load_settings()
+    print("Hyperliquid sira listesi indiriliyor (~40 MB; mobil veri yerine Wi-Fi onerilir)...")
+    try:
+        out = hl.select_whales(cfg.data_dir, opener=opener, n=n)
+    except Exception as e:  # noqa: BLE001
+        print(f"Olmadi: {type(e).__name__}: {e}")
+        return 1
+    print(f"{out['scanned']} hesap tarandi; {len(out['wallets'])} cuzdan secildi -> {out['path']}")
+    for w in out["wallets"]:
+        print(f"  {w['address'][:10]}…  hesap {w['account_value'] / 1e6:.1f}M$  30 gun K/Z {w['month_pnl'] / 1e6:+.1f}M$")
+    print("Panel: Piyasalar -> Balina takibi (pozisyonlar dakikada bir okunur).")
+    return 0
+
+
 def cmd_entry_delay(args, cfg=None) -> int:
     """Sinyal mumu kapanisi -> gercek giris: gecikme ve fiyat etkisi. Veritabanini SALT OKUNUR acar."""
     import sqlite3
@@ -579,6 +608,8 @@ def main(argv=None) -> int:
             return cmd_panel_pin(rest)
         if sub in ("sapma", "drift"):
             return cmd_drift(rest)
+        if sub in ("balina-sec", "whales"):
+            return cmd_whales(rest)
         if sub in ("giris-gecikmesi", "entry-delay"):
             return cmd_entry_delay(rest)
         print(__doc__)

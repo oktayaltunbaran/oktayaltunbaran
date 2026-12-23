@@ -207,6 +207,14 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   stop formülü strateji ile aynı) fiyata en yakın `WATCH_N` (8) verir. İstemci bu coinleri SSE izleme listesine ekler,
   çizgi yalnız ekran açıkken gelen gerçek fiyatlar (`WATCH_PTS`, geçmiş uydurulmaz), kesikli çizgi tetik; 60 sn'de bir
   yenilenir. Tetik mum içinde kayabilir (yaklaşık) — kartta yazıyor.
+- Hyperliquid (kullanıcı 23.12.2026: "Hyperliquid'in bütün verilerini incele, en çok yarayacakları ekle"; "kendin seç"):
+  `dashboard/hyperliquid.py` (salt okunur, anahtar yok) + `/api/hyperliquid` (overview gibi `_block_bg`, yalnız
+  Piyasalar sekmesi açıkken): `metaAndAssetCtxs` (funding SAATLİK → ×8, OI = adet × mark), `predictedFundings`
+  (Bin/HL/Bybit, aralığa göre 8s'e normalize), `clearinghouseState` (izlenen cüzdanlar). Balina listesi yalnız Termux
+  `python main.py balina-sec [N≤20]` ile (sıra listesi ~40 MB, `iter_leaderboard` akış halinde, ~15 MB bellek),
+  `data/hl_whales.json`; seçim aylık K/Z'ye göre (hesap değerine göre en büyük 12 hesabın hiçbirinde vadeli pozisyon
+  yoktu). Ana sayfa 🐋 düğmesi artık gerçek. Bot kararına/riskine GİRMEZ; sinyal olarak kullanmak ön kayıtlı deney ister.
+  Hyperliquid'de işlem (cüzdan anahtarı) önerilmedi/yapılmadı. Bulut ortamına api/stats-data.hyperliquid.xyz eklendi.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

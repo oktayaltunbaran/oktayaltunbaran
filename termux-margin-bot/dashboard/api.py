@@ -558,6 +558,30 @@ class DashboardAPI:
         })
         return wrap(data, "real", "coklu kaynak")
 
+    # ---------------------------------------------------------------- Hyperliquid (yalniz okur)
+    def hyperliquid(self) -> Dict[str, Any]:
+        """Piyasalar sekmesi Hyperliquid kartlari: funding + acik pozisyon, borsalar arasi funding, balina
+        pozisyonlari. Bloklar overview() gibi arka planda ve tek ucusta tazelenir; yalniz bu uc istenince
+        (sekme acikken) Hyperliquid'e gidilir. Botun karar/risk motoruna girmez."""
+        from . import hyperliquid as hlm
+        hl = self.__dict__.get("_hl") or self.__dict__.setdefault("_hl", hlm.Client())
+        blocks = self.__dict__.setdefault("_blocks", {})
+
+        def predicted():
+            liq = ((blocks.get("hl_market") or {}).get("data") or {}).get("liquid_coins")
+            return hl.predicted(set(liq) if liq else None)
+        spec = [("market", "hl_market", 60, hl.market, "Hyperliquid · tum vadeli coinler"),
+                ("predicted", "hl_predicted", 120, predicted, "Hyperliquid tahmini funding (Binance/Bybit/Hyperliquid)"),
+                ("whales", "hl_whales", 60, lambda: hl.whales(self.cfg.data_dir), "Hyperliquid cuzdan pozisyonlari")]
+        threads = [self._block_bg(key, ttl, fn) for _, key, ttl, fn, _ in spec]
+        end = time.time() + OVERVIEW_WAIT
+        for (_, key, _, _, _), th in zip(spec, threads):
+            if key not in blocks and th is not None:
+                th.join(max(0.0, end - time.time()))
+        data = {name: self._block_view(key, ttl, src, loading=th is not None and th.is_alive())
+                for (name, key, ttl, _, src), th in zip(spec, threads)}
+        return wrap(data, "real", "Hyperliquid herkese acik veri")
+
     # ---------------------------------------------------------------- islemler
     # ---------------------------------------------------------------- demo hesap
     def _demo_price(self, sym: str) -> float:

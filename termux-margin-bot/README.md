@@ -412,6 +412,16 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
    (anahtar çereze alınır, adres çubuğundan silinir; sonraki açılışlarda
    `http://127.0.0.1:8000` yeterli). Ana ekrana kısayol ekleyebilirsiniz.
 
+**Hyperliquid ve balina takibi (Piyasalar sekmesi, yalnız bilgi):** Hyperliquid'in herkese açık verisi
+(`api.hyperliquid.xyz`, anahtar yok): tüm coinlerin açık pozisyonu ve funding'i (8 saat eşdeğeri), Binance/Bybit/
+Hyperliquid tahmini funding farkı ve izlenen cüzdanların açık pozisyonları. Sekme açıkken dakikada bir okunur; botun
+kararlarına ve risk motoruna girmez. İzlenecek cüzdanları Termux'ta bir kez seçin (sıra listesi ~40 MB, Wi-Fi önerilir;
+satır satır okunur, son 30 günde en çok kazanan aktif 20 hesap):
+
+```bash
+python main.py balina-sec       # data/hl_whales.json; istediğinizde yeniden çalıştırıp listeyi tazeleyin
+```
+
 **Kalıcı giriş (PIN):** Telegram bağlantısı çoğu telefonda Telegram'ın kendi tarayıcısında açılır; giriş
 orada kalır ve ana ekrandaki uygulama tekrar şifre ister. Bunun yerine Termux'ta bir kez:
 
@@ -762,7 +772,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-639 test (ağ gerektirmez):
+645 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

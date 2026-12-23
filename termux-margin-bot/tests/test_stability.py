@@ -67,7 +67,7 @@ class TestSettingsTabNeverBlocks(unittest.TestCase):
         self.assertIn("AbortController", js)
         self.assertIn("API_TIMEOUT_MS", js)
         self.assertIn("Durum alınamadı", js)    # Ayarlar bos kalmaz, nedeni yazar
-        self.assertIn('"shell-v17"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
+        self.assertIn('"shell-v18"', (STATIC / "sw.js").read_text(encoding="utf-8"))  # yeni JS telefona gelir
 
 
 class FakeResp:
@@ -167,4 +167,6 @@ class TestOrionTheme(unittest.TestCase):
         home = html[html.index('id="tab-home"'):html.index('id="tab-markets"')]
         self.assertNotRegex(home, r"\$\s?[0-9]|[0-9],[0-9]{3}")  # tasarimdaki ornek rakamlar yok
         self.assertIn("Yakında", home[home.index("ai-card"):])
-        self.assertIn('class="soon" disabled', home)              # olmayan ozellik calisiyormus gibi degil
+        # Balina takibi artik gercek (Hyperliquid, 23.12.2026): dugme var olan karta gider, "Yakinda" degil
+        self.assertIn('data-anchor="hl-whales"', home)
+        self.assertIn('id="hl-whales"', html)

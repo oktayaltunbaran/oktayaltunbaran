@@ -376,6 +376,7 @@ function sortRows(rows, vol, chg) {
 }
 async function loadMarket() {
   loadOverview();
+  loadHL();
   buildMkFilter();
   try {
     const p = await api("prices");
@@ -399,6 +400,78 @@ async function loadMarket() {
   } catch (e) { state.mk.universe = null; clear($("top")).append(empty("Hata: " + e.message)); }
   renderMarkets();
 }
+/* ------------------------------------------------------------ Hyperliquid (yalniz bilgi, /api/hyperliquid) */
+const fpct8 = (v) => (v === null || v === undefined ? "—" : TRF.num(v * 100, 4) + "%");
+const fusd = (v) => (v === null || v === undefined ? "—" : (v < 0 ? "−" : "") + fmtBig(Math.abs(v)));
+function lsBar(longPct) {  // CSP satir ici style'a izin vermez: genislik CSSOM ile
+  const l = el("span", { class: "l" }); l.style.width = longPct + "%";
+  return el("div", { class: "lsbar", title: "long %" + longPct }, l);
+}
+const shortAddr = (a) => String(a).slice(0, 6) + "…" + String(a).slice(-4);
+async function loadHL() {
+  let r;
+  try { r = await api("hyperliquid"); } catch (e) { clear($("hl-market")).append(empty("Hata: " + e.message)); return; }
+  meta($("hl-meta"), r);
+  const d = r.data;
+  clearTimeout(state.hlRetry);
+  if (Object.values(d).some((b) => b && b.loading) && (state.hlTries = (state.hlTries || 0) + 1) <= 5)
+    state.hlRetry = setTimeout(() => { if (!document.hidden && state.tab === "markets") loadHL(); }, 2000);
+  else if (!Object.values(d).some((b) => b && b.loading)) state.hlTries = 0;
+  const m = $("hl-market");
+  if (blockHead(m, d.market)) {
+    const x = d.market.data;
+    const g = el("div", { class: "grid" });
+    [["Toplam açık pozisyon", fmtBig(x.oi_total_usd)], ["24s hacim", fmtBig(x.volume_total_usd)], ["Coin", x.coins + " · likit " + x.liquid]]
+      .forEach(([l, v]) => g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v" }, v))));
+    const oi = el("div", { class: "list" });
+    x.top_oi.forEach((c) => oi.append(el("div", { class: "row click", onclick: () => openChart(c.coin + "/USDT") },
+      el("div", { class: "grow" }, el("div", { class: "sym small" }, c.coin), el("div", { class: "sub" }, "funding " + fpct8(c.funding_8h) + " · 24s " + fmtPct(c.change_pct, 1))),
+      el("div", { class: "num small" }, fmtBig(c.oi_usd)))));
+    const col = (rows) => { const n = el("div", { class: "list" }); if (!rows.length) n.append(empty("—")); rows.forEach((c) => n.append(el("div", { class: "row" }, el("div", { class: "grow sym small" }, c.coin), el("div", { class: "num small " + cls(c.funding_8h) }, fpct8(c.funding_8h))))); return n; };
+    m.append(g, el("h3", {}, "En büyük açık pozisyon"), oi, el("h3", {}, "Funding uç değerleri ", el("span", { class: "muted small" }, "(hacim > 5M$)")),
+      el("div", { class: "two" }, col(x.highest_funding), col(x.lowest_funding)), el("div", { class: "hint" }, "", fresh(d.market)));
+  }
+  const p = $("hl-pred");
+  if (blockHead(p, d.predicted)) {
+    const V = { binance: "Bin", hyperliquid: "HL", bybit: "Byb" };
+    if (!d.predicted.data.widest.length) p.append(empty("—"));
+    d.predicted.data.widest.forEach((c) => p.append(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("div", { class: "sym small" }, c.coin),
+        el("div", { class: "sub" }, Object.entries(c.rates_8h).map(([k, v]) => (V[k] || k) + " " + fpct8(v)).join(" · "))),
+      el("div", { class: "num small" }, "fark " + fpct8(c.spread_8h)))));
+    p.append(el("div", { class: "hint" }, "Fark büyükse borsalar arasında kaldıraç talebi ayrışıyor demektir; tek başına yön sinyali değildir.", fresh(d.predicted)));
+  }
+  const w = $("hl-whales");
+  clear($("whale-meta"));
+  if (blockHead(w, d.whales)) {
+    const x = d.whales.data;
+    if (!x.configured) {
+      w.append(el("div", { class: "unavail" }, "İzlenecek cüzdan listesi yok. Termux'ta bir kez (tercihen Wi-Fi'da, ~40 MB indirir):"),
+        el("pre", { class: "small" }, "python main.py balina-sec"));
+      return;
+    }
+    $("whale-meta").append(x.read + "/" + x.tracked + " cüzdan okundu · liste " + fmtTime(x.selected_at));
+    if (x.failed) w.append(el("div", { class: "hint warn" }, x.failed + " cüzdan okunamadı; toplamlara girmedi."));
+    w.append(el("h3", {}, "Coin başına toplam (izlenen cüzdanlar)"));
+    const cl = el("div", { class: "list" });
+    if (!x.coins.length) cl.append(empty("İzlenen cüzdanlarda açık pozisyon yok."));
+    x.coins.forEach((c) => {
+      const lp = c.gross_usd ? Math.round(c.long_usd / c.gross_usd * 100) : 0;
+      cl.append(el("div", { class: "row click", onclick: () => openChart(c.coin + "/USDT") },
+        el("div", { class: "grow" }, el("div", { class: "sym small" }, c.coin),
+          el("div", { class: "sub" }, "long " + (c.long_usd ? fmtBig(c.long_usd) : "0 $") + " (" + c.n_long + ") · short " + (c.short_usd ? fmtBig(c.short_usd) : "0 $") + " (" + c.n_short + ")"),
+          lsBar(lp)),
+        el("div", { class: "num small " + cls(c.net_usd) }, "net " + fusd(c.net_usd))));
+    });
+    w.append(cl, el("h3", {}, "Cüzdanlar"));
+    const wl = el("div", { class: "list" });
+    x.wallets.forEach((r) => wl.append(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("div", { class: "sym small" }, shortAddr(r.address), el("span", { class: "muted" }, " · 30g " + fusd(r.month_pnl))),
+        el("div", { class: "sub" }, r.positions ? r.top.map((t) => (t.side === "long" ? "▲" : "▼") + t.coin + " " + fmtBig(t.value_usd)).join(" · ") : "açık pozisyon yok")),
+      el("div", { class: "num small" }, fmtBig(r.gross_usd), el("div", { class: "small " + cls(r.upnl) }, fusd(r.upnl))))));
+    w.append(wl, el("div", { class: "hint" }, "", fresh(d.whales)));
+  }
+}
 function renderMarkets() {
   const q = $("mk-search").value.trim().toUpperCase();
   const f = favs(), flt = state.mk.filter;
@@ -410,6 +483,8 @@ function renderMarkets() {
   show("mk-top-card", flt === "all" || flt === "top");
   show("mk-meme-card", flt === "all" || flt === "meme");
   show("mk-deriv-card", flt === "all" && !q);
+  show("mk-hl-card", flt === "all" && !q);
+  show("mk-whale-card", flt === "all" && !q);
   const P = state.mk.prices ? state.mk.prices.data.map((r) => ({ ...r, _b: base(r.symbol) })) : [];
   const U = state.mk.universe ? state.mk.universe.data : { top: [], memes: [] };
   const T = U.top.map((c) => ({ ...c, _b: c.symbol }));

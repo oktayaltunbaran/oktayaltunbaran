@@ -57,7 +57,7 @@
       <button data-go="markets"><i>📊</i><span>Piyasalar</span></button>
       <button data-go="portfolio" data-anchor="positions"><i>🕯️</i><span>İşlemler</span></button>
       <button data-go="scanner"><i>🔍</i><span>AI Tarayıcı</span></button>
-      <button class="soon" disabled><i>🐋</i><span>Balina takibi</span><em>Yakında</em></button>
+      <button data-go="markets" data-anchor="hl-whales"><i>🐋</i><span>Balina takibi</span></button>
       <button data-go="portfolio"><i>👛</i><span>Portföy</span></button>
       <button data-go="scanner" data-anchor="experiment"><i>🧪</i><span>Araştırma Lab</span></button>
     </div>
@@ -114,6 +114,19 @@
       <h3>Funding uç değerleri <span class="muted small">(8s eşdeğeri)</span></h3><div id="ov-funding" class="two"></div>
       <h3>Açık pozisyon (OI)</h3><div id="ov-oi" class="list"></div>
       <h3>Likidasyonlar</h3><div id="ov-liq"></div>
+    </div>
+    <div class="card" id="mk-hl-card">
+      <div class="card-h"><h2>Hyperliquid · açık pozisyon &amp; funding</h2><span id="hl-meta" class="meta"></span></div>
+      <p class="hint">Hyperliquid'in herkese açık verisi. Funding 8 saat eşdeğeri (Hyperliquid saatlik öder). Yalnız bilgi: botun kararlarına girmez.</p>
+      <div id="hl-market"></div>
+      <h3>Borsalar arası funding farkı <span class="muted small">(8s eşdeğeri · tahmini sonraki)</span></h3>
+      <div id="hl-pred" class="list"></div>
+    </div>
+    <div class="card" id="mk-whale-card">
+      <div class="card-h"><h2>🐋 Balina takibi · Hyperliquid</h2><span id="whale-meta" class="meta"></span></div>
+      <p class="hint">Son 30 günde en çok kazanan aktif hesapların AÇIK pozisyonları (blokzincir herkese açık). Geçmiş başarı
+        gelecek kazancı göstermez; ORION testlerinde trader verisi sinyal olarak tutmadı. Bilgi amaçlıdır.</p>
+      <div id="hl-whales"></div>
     </div>
   </section>
 
