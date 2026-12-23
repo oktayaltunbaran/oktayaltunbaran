@@ -67,3 +67,4 @@ Doğrulamayı/2026'yı açmak, gölgeye almak, bot ayarı veya strateji değişi
 | D2 giriş deneyleri (E025–E027) | ✅ 23.12.2026 (ROADMAP §27): üçü de FAILED. E027 (destekten uzak girişi ele) eğitim ve doğrulamada anlamlı (Holm p 0,0015) ama şemayı kârlı yapmıyor (tutulan −0,106R). E025/E026 etkisiz |
 | D3 çıkış deneyi (E028–E029) | ✅ 23.12.2026 (ROADMAP §28–29): ikisi de FAILED; dirence göre hedef TP %10'dan anlamlı biçimde kötü (−0,023R / −0,032R) |
 | D4 sürekli öğrenme (E030) | ⏳ 23.12.2026 kuruldu (ROADMAP §30): bot her taze sinyalde `sup_atr` ve E027 tahminini yazar (`bot/level_shadow.py`), eşik her ay yalnız önceki sinyallerden; işlem engellenmez. Rapor `python -m orion d4` (salt okunur), tek bakış ≥ 30 TUT işlem + ≥ 28 gün |
+| E031 (E027 + botun ST modu) | ❌ 23.12.2026 (ROADMAP §31–33): doğrulamada geçti (görülmüş) ama eğitimde etki yoktu; 2026'da ters yönde (−0,062R) → FAILED |

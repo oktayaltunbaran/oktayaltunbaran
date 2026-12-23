@@ -103,8 +103,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   yazılan eşik değişmez. İşlem ASLA engellenmez; hata yalnız loglanır. Rapor `python -m orion d4 [--kaydet]` salt
   okunur, tek bakış (≥ 30 TUT kapanan + ≥ 28 gün). Bot ayarı/strateji asla otomatik değişmez.
 - E031 (kullanıcı 23.12.2026, ROADMAP §31–32): E027 kuralı botun gerçek ST modunda; `orion/lab/e031.py`,
-  `python -m orion e031 [--kaydet] [--dokunulmaz]`. Aşama 1 (doğrulama, görülmüş) geçti → TESTING; eğitimde etki
-  yok (+0,003R). 2026 `--dokunulmaz` ile deney başına bir kez ve YALNIZ kullanıcı onayıyla açılır.
+  `python -m orion e031 [--kaydet] [--dokunulmaz]`. Aşama 1 (doğrulama, görülmüş) geçti; eğitimde etki yoktu (+0,003R).
+  2026 kullanıcı onayıyla açıldı (§33): fark −0,062R → **FAILED**; 2026 bu deney için harcandı (yeniden açılamaz).
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

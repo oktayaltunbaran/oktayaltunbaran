@@ -935,3 +935,14 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
 - **Uyarı — eğitimde etki yok:** hepsi +0,110R → tutulan +0,113R, fark +0,003R, %95 [−0,047, +0,047], p 0,46.
   - Etki yalnız hipotezin çıktığı dönemde görülüyor. Rastlantı ya da rejime bağlı olma riski yüksek. Bu yüzden 2026 testi belirleyici.
 - 2026 kapsama (sonuca bakmadan, yalnız ölçü sayımı): 998/998 sinyalde ölçü var. Dokunulmaz test **açılmadı**.
+
+## 33. E031 aşama 2: 2026 dokunulmaz test (23.12.2026, kullanıcı onayıyla, tek bakış) → FAILED
+
+| 2026 (998 sinyal, kapsama %100) | Hepsi | Tutulan (649) | Fark %95 | KF | Komisyon ×2 tutulan |
+|---|---|---|---|---|---|
+| Botun gerçek ST modu | +0,065R | +0,003R | **−0,062 [−0,133, +0,010]** | 1,17 → 1,01 | −0,028R |
+
+- Etki ters yönde: 2026'da elenen "destekten uzak" sinyaller tutulanlardan iyi (permütasyon p 0,98).
+- Üç başarı koşulu da tutmadı. E031 FAILED; 2026 bu deney için harcandı.
+- Doğrulamadaki +0,120R çoklu deneme ve döneme özgü bir sonuçtu. Eğitimdeki sıfır etki (§32) bunu önceden işaret ediyordu.
+- E030 (D4, kullanıcı şeması TP %10 gölgesi) ayrı ön kayıtlı deneydir. Kendi tek bakış kuralına göre sürer; bu sonuçla durdurulmaz ama raporda birlikte okunmalı.
