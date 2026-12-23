@@ -108,3 +108,52 @@ class TestD2Rules(unittest.TestCase):
                  "fx_fee": 0.1, "features": {}} for k in range(40)]
         res = E.evaluate_filter(recs, lambda r: True, features=["ext_atr"], leak_errors=[])
         self.assertNotIn("bilinmeyen", res["checks"]["sizinti"]["detail"])
+
+
+class TestD3Target(unittest.TestCase):
+    def setUp(self):
+        from orion.lab import d3
+        self.d3 = d3
+        self.fx, _b = __import__("orion.lab.d2", fromlist=["x"]).user_cfg()
+
+    def test_obstacle_price_matches_room(self):
+        rows = walk()
+        h, lw, c = ([r[k] for r in rows] for k in (2, 3, 4))
+        for i in (200, 350, 500):
+            for side in ("long", "short"):
+                m, o = LV.at(h, lw, c, i, side), LV.obstacle(h, lw, c, i, side)
+                if o["price"] is None:
+                    self.assertEqual(m["room_atr"], LV.ROOM_CAP)
+                elif abs(o["price"] - c[i]) / o["atr"] < LV.ROOM_CAP:
+                    self.assertAlmostEqual(abs(o["price"] - c[i]) / o["atr"], m["room_atr"])
+
+    def test_obstacle_no_lookahead(self):
+        rows = walk()
+        h, lw, c = ([r[k] for r in rows] for k in (2, 3, 4))
+        i = 400
+        base = LV.obstacle(h[: i + 1], lw[: i + 1], c[: i + 1], i, "long")
+        self.assertEqual(LV.obstacle(h[: i + 1] + [x * 2 for x in h[i + 1:]], lw, c, i, "long"), base)
+
+    def test_target_rules(self):
+        t, fr = self.d3.target, 0.0006
+        obs = {"price": 110.0, "atr": 2.0}
+        self.assertAlmostEqual(t("E028", 0.5, obs, 100.0, "long", 102.0, fr), 109.0)    # direnc - 0,5 ATR
+        self.assertIsNone(t("E029", 0.5, obs, 100.0, "long", 102.0, fr))                 # %10 hedefi daha yakin
+        self.assertAlmostEqual(t("E029", 0.5, {"price": 101.5, "atr": 1.0}, 100.0, "long", 102.0, fr), 101.0)
+        self.assertAlmostEqual(t("E028", 0.25, {"price": 90.0, "atr": 2.0}, 100.0, "short", 98.0, fr), 90.5)
+        self.assertIsNone(t("E028", 0.5, {"price": 100.05, "atr": 1.0}, 100.0, "long", 102.0, fr))  # basabas alti
+        self.assertIsNone(t("E028", 0.0, {"price": None, "atr": 1.0}, 100.0, "long", 102.0, fr))    # engel yok
+
+    def test_replay_target_default_equals_replay_fx(self):
+        from orion.lab import paths as PT
+        rnd = random.Random(5)
+        for _ in range(30):
+            p, path = 100.0, []
+            for _k in range(40):
+                q = p * (1 + rnd.gauss(0, 0.01))
+                path.append((max(p, q) * 1.003, min(p, q) * 0.997, q, float("nan"), 1.0))
+                p = q
+            side = rnd.choice(("long", "short"))
+            a = PT.replay_fx(path, 100.0, side, self.fx, 3000.0)
+            b = self.d3.replay_target(path, 100.0, side, self.fx, 3000.0)
+            self.assertEqual(a if a is None else a[:4], b if b is None else b[:4])

@@ -816,3 +816,56 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
 - Not (karar değil): botun gerçek ST modunda E027 etkisi daha büyük (+0,121R). Bu ikincil ve görülmüş veride.
   - Sınamak için yeni kimlikle ön kayıt gerekir. ST modu için 2026 da görülmüştü (E013).
   - Temiz kanıt yalnız ileriye dönük gölge (D4) olur. Karar kullanıcının.
+
+## 28. D3 ön kaydı: hedefi dirence bağla E028–E029 (23.12.2026, kullanıcı: "D3'e geç, hedefi dirence bağla"; kod ve sonuçlardan ÖNCE)
+
+**Engel (R):** Sinyal mumunun kapanışında bilinen en yakın engel.
+- Long için kapanışın üstündeki en yakın pivot tepe, short için altındaki en yakın pivot dip.
+- Tanım ve pencere D1 ile aynı (`levels`, 3+3 pivot, 120 mum). ATR(10) sinyal mumunda ölçülür.
+
+**Değişkenler:**
+- Değişken 1 — tampon b: engelin b × ATR önünde çık. Adaylar {0; 0,25; 0,5}, seçim **yalnız eğitimde** yapılır (en yüksek ortalama R; eşitlikte orta aday).
+- Değişken 2 — aile:
+  - **E028 "hedef = direnç":** TP fiyatı = R − b × ATR (short'ta + b × ATR). Engel %10 hedefinden yakınsa erken, uzaksa geç çıkar.
+  - **E029 "direnç önündeyse erken çık":** TP = (%10 hedefi, R − b × ATR) içinden girişe yakın olan. Hedef asla %10'dan uzağa taşınmaz.
+
+**Sabit kurallar (ayarlanmaz):**
+- Yedek: pencerede engel yoksa ya da hedef başabaş fiyatını (komisyon iki yön) geçmiyorsa, %10 hedefi kullanılır.
+- Stop %7 ROI, giriş ve sinyal kümesi değişmez.
+- Hedef limit emir gibi dolar (kayma yok, = bot paper TP). Aynı mumda stop ve hedef birlikteyse stop sayılır (kötümser, botla aynı).
+
+**Kıyas ve veri:**
+- Kıyas: aynı sinyallerde eşli fark (varyant R − TP %10 R).
+- Şema ve veri: kullanıcının şeması (TP %10 / SL %7 ROI), l4 yol tekrarı, gerçek funding, likidite ≥ 20M$. Sinyal kümesi D2 ile aynı.
+
+**Başarı (R3 standardı):**
+- A2'nin 6 kontrolü (Holm E028–E029, α 0,05).
+- KF artışı ≥ 0,10.
+- Komisyon ×2'de fark > 0 **ve varyant ortalaması > 0**.
+- PBO < 0,2 (eğitimde 6 yapılandırma).
+- Portföy Monte Carlo: medyan bitiş tabandan yüksek ve alt sınıra inme olasılığı taban + 2 puandan kötü değil.
+- PROMISING yalnız gölge adaylığıdır.
+
+**Veri bütçesi:**
+- Doğrulama daha önce görüldü (D2 dahil); çoklu deneme riski raporda yazılır.
+- 2026 yalnız PROMISING için, deney başına bir kez ve kullanıcı onayıyla açılır.
+
+## 29. D3 sonuçları E028–E029 (23.12.2026; `python -m orion d3 --kaydet`)
+
+- Kurulum: eğitim 15.182, doğrulama 9.326 sinyal (D2 kümesi; 1 sinyal varyant çıkışında funding bilinmediği için düştü).
+- Kapı: TP %20 tekrarı = l3 etiketi, taban tekrarı = `replay_fx` (uyuşmayan 0); seviye bakış-ileri testi temiz. Engel yok: 1.838 sinyal.
+- **Eğitim (doğrulamadan önce):** her tampon TP %10 tabanından kötü (taban −0,147R).
+  - E028: b 0 / 0,25 / 0,5 → −0,209 / −0,178 / −0,162R.
+  - E029: b 0 / 0,25 / 0,5 → −0,221 / −0,186 / −0,169R.
+  - Kural gereği b = 0,5 seçildi; aday kümesinin ucu, ızgara sonradan genişletilmedi. PBO 0,000.
+  - Tampon büyüdükçe hedef daha sık başabaş altına düşüp %10 yedeğine dönüyor (E028 b 0,5'te sinyallerin %91'i). Yani "daha iyi" görünen, dirence bağlamanın azalması.
+
+| Deney | Doğrulama TP %10 → varyant | Eşli fark %95 | KF | Karar |
+|---|---|---|---|---|
+| E028 hedef = direnç − 0,5 ATR | −0,139R → −0,162R | −0,023 [−0,039, −0,008] | 0,79 → 0,74 | FAILED |
+| E029 direnç öndeyse erken çık | −0,139R → −0,171R | −0,032 [−0,044, −0,021] | 0,79 → 0,72 | FAILED |
+
+- İkisi de anlamlı biçimde **kötü**: dirence göre erken çıkmak, kârlı işlemlerin kazancını stoptan kurtardığından fazla kesiyor.
+  - Bu şemada kazanan işlem başına kazanç zaten küçük (TP %10 ≈ +1,4R, stop −1R).
+- Portföy: hepsi 2000$ alt sınırına yolların %100'ünde iniyor.
+- Ders: bu sinyallerde "öndeki pivot direnç" çıkış için de giriş için de (E026) bilgi taşımıyor. Destek yakınlığı (E027) tek tutarlı etki.

@@ -65,5 +65,5 @@ Doğrulamayı/2026'yı açmak, gölgeye almak, bot ayarı veya strateji değişi
 | D0 kaynak | ✅ yenilik iddiası yok: pivot destek/direnç, Donchian kırılımı ve ATR ölçeği klasik teknik analiz tanımları; burada yalnız bu botun sinyallerinde sınanıyor |
 | D1 ölçüler | ✅ 23.12.2026: `orion/features/levels.py` (s1), `python -m orion seviye`. Gerçek veride bakış-ileri testi TEMİZ (BTC/ETH/SOL); eğitimde 21.526 sinyalin hepsinde ölçü var. Sonuç sütunlarına bakılmadı. Eşikler §26'da sabit |
 | D2 giriş deneyleri (E025–E027) | ✅ 23.12.2026 (ROADMAP §27): üçü de FAILED. E027 (destekten uzak girişi ele) eğitim ve doğrulamada anlamlı (Holm p 0,0015) ama şemayı kârlı yapmıyor (tutulan −0,106R). E025/E026 etkisiz |
-| D3 çıkış deneyi | — kullanıcı kararı bekliyor |
+| D3 çıkış deneyi (E028–E029) | ✅ 23.12.2026 (ROADMAP §28–29): ikisi de FAILED; dirence göre hedef TP %10'dan anlamlı biçimde kötü (−0,023R / −0,032R) |
 | D4 sürekli öğrenme | — kullanıcı kararı bekliyor |

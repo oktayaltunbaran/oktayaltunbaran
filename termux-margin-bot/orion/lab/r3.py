@@ -177,8 +177,8 @@ def select(train: Sequence[Dict]) -> Dict[str, Dict]:
     return out
 
 
-def pbo(train: Sequence[Dict], blocks: int = PBO_BLOCKS) -> Dict:
-    names = [cfg_name(e, p) for e, _k, p in X.configs()]
+def pbo(train: Sequence[Dict], blocks: int = PBO_BLOCKS, names: Optional[Sequence[str]] = None) -> Dict:
+    names = list(names) if names is not None else [cfg_name(e, p) for e, _k, p in X.configs()]
     n = len(train)
     if n < blocks * 10:
         return {"pbo": None, "detail": f"egitim n={n} PBO icin az"}
@@ -203,14 +203,14 @@ def pbo(train: Sequence[Dict], blocks: int = PBO_BLOCKS) -> Dict:
 
 
 # ------------------------------------------------------------------ 4. dogrulama
-def compare(recs: Sequence[Dict], name: str) -> Dict:
+def compare(recs: Sequence[Dict], name: str, base: str = BASE) -> Dict:
     a = [r["res"][name]["r"] for r in recs]
-    b = [r["res"][BASE]["r"] for r in recs]
+    b = [r["res"][base]["r"] for r in recs]
     d = [x - y for x, y in zip(a, b)]
     blk = E._block(len(d))
     sa, sb = S.summary(a), S.summary(b)
     fa = [r["res"][name]["r"] - (E.FEE_MULT - 1) * r["res"][name]["fee_r"] for r in recs]
-    fb = [r["res"][BASE]["r"] - (E.FEE_MULT - 1) * r["res"][BASE]["fee_r"] for r in recs]
+    fb = [r["res"][base]["r"] - (E.FEE_MULT - 1) * r["res"][base]["fee_r"] for r in recs]
     return {"n": len(d), "variant": sa, "base": sb, "delta": _mean(d),
             "delta_ci": S.block_bootstrap_ci(d, block=blk) if len(d) > 1 else None,
             "p": _boot_p(d, blk),
@@ -227,12 +227,12 @@ def _reasons(recs, name):
     return out
 
 
-def regimes(recs: Sequence[Dict], name: str, cut: float) -> Dict[str, Dict]:
+def regimes(recs: Sequence[Dict], name: str, cut: float, base: str = BASE) -> Dict[str, Dict]:
     g: Dict[str, List[float]] = {}
     for r in recs:
         k = E.regime_of(r, cut)
         if k:
-            g.setdefault(k, []).append(r["res"][name]["r"] - r["res"][BASE]["r"])
+            g.setdefault(k, []).append(r["res"][name]["r"] - r["res"][base]["r"])
     return {k: {"n_kept": len(v), "n_all": len(v), "delta": _mean(v)} for k, v in sorted(g.items())}
 
 

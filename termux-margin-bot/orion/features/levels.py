@@ -120,3 +120,33 @@ def describe(values: Sequence[Optional[float]]) -> Dict[str, Optional[float]]:
     q = lambda p: xs[min(len(xs) - 1, int(p * len(xs)))]  # noqa: E731
     return {"n": len(xs), "p10": q(0.10), "p33": q(1 / 3), "p50": q(0.5), "p67": q(2 / 3), "p90": q(0.9),
             "capped": sum(1 for x in xs if abs(x) >= ROOM_CAP)}
+
+
+def obstacle(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], i: int, side: str,
+             atr_series: Optional[Sequence[Optional[float]]] = None) -> Optional[Dict[str, Optional[float]]]:
+    """D3: sinyal mumu i'de bilinen ondeki ilk engelin FIYATI (long: ustteki en yakin pivot tepe; short:
+    alttaki en yakin pivot dip) ve ATR. Pencerede engel yoksa price None. Gecmis yetmezse None."""
+    if i < max(DONCH, LOOKBACK // 4) or i >= len(closes):
+        return None
+    a = (atr_series if atr_series is not None else atr(highs[: i + 1], lows[: i + 1], closes[: i + 1], ATR_N))[i]
+    if a is None or a <= 0:
+        return None
+    c = closes[i]
+    ph, pl = pivots(highs, lows, i)
+    if side == "long":
+        cand = [p for p in ph if p > c]
+        price = min(cand) if cand else None
+    else:
+        cand = [p for p in pl if p < c]
+        price = max(cand) if cand else None
+    return {"price": price, "atr": a}
+
+
+def obstacles_for(rows: Sequence[tuple], signals: Sequence[tuple]) -> Dict[tuple, Optional[Dict]]:
+    highs = [float(r[2]) for r in rows]
+    lows = [float(r[3]) for r in rows]
+    closes = [float(r[4]) for r in rows]
+    a = atr(highs, lows, closes, ATR_N)
+    idx = {int(r[0]): k for k, r in enumerate(rows)}
+    return {(bt, side): (None if idx.get(int(bt)) is None else obstacle(highs, lows, closes, idx[int(bt)], side, a))
+            for bt, side in signals}

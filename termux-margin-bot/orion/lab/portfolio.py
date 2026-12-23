@@ -69,6 +69,7 @@ class Sig:
     funding: Optional[float]
     off: int = 0                  # bootstrap zaman kaydirmasi (yol aramasi orijinal zamanla)
     legs: Optional[Tuple[Tuple[float, float], ...]] = None   # R3 cok bacakli cikis: (fiyat, miktar payi)
+    tp_px: Optional[float] = None  # D3: fiyata bagli hedef (yeniden boyutlamada da ayni fiyat); None = sema hedefi
 
 
 @dataclass
@@ -298,7 +299,7 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                 if cfg.fixed:          # stop/hedef fiyati yeni nominale gore degisti: yolu yeniden yuru
                     if paths is None:
                         raise ValueError("FX yeniden boyutlama mum yolu ister (paths)")
-                    exit_ts, xp, why, pnl = fx_path(cfg, s, pl.sl, pl.tp, qty, paths)
+                    exit_ts, xp, why, pnl = fx_path(cfg, s, pl.sl, pl.tp if s.tp_px is None else s.tp_px, qty, paths)
                     fund = paths.funding(s.symbol, s.side, qty, s.entry_ts, exit_ts) if (
                         exit_ts is not None and pol.funding) else None
                 else:                  # ST: cikis yolu miktardan bagimsiz
