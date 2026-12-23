@@ -1114,3 +1114,23 @@ Bulgular:
 - Bu döneme defalarca bakıldı ve ST şeması için 2026 harcandı (E031, E036): buradan çıkacak bir kural ancak ön kayıt +
   ileriye dönük gölgeyle sınanabilir. K1 karşı-olgusal deneyleri (seri kilidi yerine düşüş kilidi vb.) gerekçesi
   çıkmadığı için **açılmadı**.
+
+## 40. K2: portföy yığılması (23.12.2026, kullanıcı: "K2'ye başla"; sayım, karar değil)
+
+`orion/lab/k2.py`, `python -m orion k2` (salt okunur, kayıt defterine yazmaz). Botun gerçek ST modu, telefon ayarları,
+2021-01..2025-12, ≥ 20M$; **2026 kullanılmadı**. 1.631 işlem, bitiş 7.105$, en büyük düşüş 753$.
+
+- **Yığılma yaygın:** pozisyon açık mumların %39,9'unda aynı yönde ≥ 5 pozisyon (7–9: %22,2).
+- **Eş hareket güçlü:** aynı mumda ≥ 3 giriş olan 106 mumun 64'ünde hepsi aynı sonuç; bağımsız olsalardı beklenen 27,4
+  (kazanma oranı %34,3). Aynı mumdaki girişler ayrı bahis değil.
+- **Kalabalığa giriş ortalamayı bozmuyor:** girişte aynı yön sayısına göre ort R: 1 → +0,148, 2 → +0,027, 3–4 → +0,222,
+  5–6 → −0,019, 7–9 → +0,173 (gün-küme GA'lar geniş, düzenli bir eğim yok).
+- **Kuyruk yığılmada:** en kötü %5 günün (≤ −58,5$) 34'ünden 28'i ≥ 5 aynı yön gördü (tüm kapanışlı günlerde oran
+  391/679 = %58). Yığılmalı günler: ort +1,1$, en kötü %5 −69,0$; sakin günler: ort +12,8$, en kötü %5 −38,4$
+  (gün sınıfı o günün en yüksek doluluğuna göre; seçim etkisi olabilir).
+- **Kuyruk büyüklüğü:** en kötü gün −139,4$ (≈ 6,6R; günlük 200$ limitinin altında), en kötü ay 2023-04 −408$.
+- Yorum: yığılma ortalamayı değil kuyruğu belirliyor; ölçülen kuyruk bu ayarlarda 3.000$ bakiyeye göre ılımlı.
+  Aynı yön sınırı kuyruğu kısaltabilir ama K1'e göre atlanacak sinyaller alınanlarla aynı ortalamada → ortalama kâr da
+  düşebilir. Kural adayı (aynı yönde en çok N, net yön sınırı, mum başına en çok K giriş) **sınanmadı**; ön kayıt ve
+  kullanıcı onayı gerekir. Dönem görülmüş (bu bölüm dahil): değerlendirme ancak 2021–2025 gün-blok MC (görülmüş, betimleyici) +
+  ileriye dönük teyit olabilir.

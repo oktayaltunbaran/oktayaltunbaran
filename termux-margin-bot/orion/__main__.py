@@ -117,6 +117,7 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    sub.add_parser("k2", help="K2: portfoy yigilmasi olcumu (sayim, salt okunur)")
     sub.add_parser("k1", help="K1: kilitlerin kacirdigi buyuk kazananlar (sayim, salt okunur)")
     k0 = sub.add_parser("k0", help="K0: sapma bekcisinin referans bandini uret (bot/drift_ref.json)")
     k0.add_argument("--yaz", action="store_true", help="bot/drift_ref.json dosyasina yaz")
@@ -245,6 +246,10 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "k2":
+        from .lab import k2
+        print(k2.text(k2.run(conn, progress=lambda m: print(m, flush=True))))
+        return 0
     if a.cmd == "k1":
         from .lab import k1
         print(k1.text(k1.run(conn, progress=lambda m: print(m, flush=True))))

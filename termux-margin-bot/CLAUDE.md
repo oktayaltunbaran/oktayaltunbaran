@@ -158,6 +158,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   her sinyalin kaderini `Result.skips`/`taken`'a yazar (sonuç değişmez). Kilitler kazananı kesmiyor; seri kilidi
   koruyor; günlük limit/alt sınır hiç devreye girmedi; atlamaların %36'sı 9 slot sınırından → K2. Karşı-olgusal deney
   açılmadı. Güven aralıklarında gün-küme bootstrap kullan (aynı gün sinyalleri bağımsız değil).
+- K2 ölçümü tamam (23.12.2026, ROADMAP §40): `python -m orion k2` (sayım, 2021–2025). Yığılma yaygın (%40 mumda ≥ 5
+  aynı yön), eş sonuç beklenenin 2,3 katı, en kötü %5 günün %82'si yığılmalı; ortalama R kalabalıkta bozulmuyor.
+  Kural adayları sınanmadı: ön kayıt + kullanıcı onayı bekliyor.
 
 ## 2c. Mobil panel Ar-Ge
 

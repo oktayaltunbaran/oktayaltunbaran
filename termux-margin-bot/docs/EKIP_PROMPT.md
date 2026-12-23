@@ -107,6 +107,12 @@ Bir iş, beş rolden biri itiraz ederse durur ve kullanıcıya sorulur.
 - **Başarı:** En kötü gün ve en kötü ay iyileşir, MC alt sınır olasılığı düşer, medyan bitiş anlamlı kötüleşmez.
 - Kullanıcıya açıkça söylenir: Bu kural ortalama kârı artırmak için değil, iflas riskini düşürmek için.
 
+**K2 durumu (23.12.2026, kullanıcı: "K2'ye başla"):** ölçüm tamam (`python -m orion k2`, ROADMAP §40).
+- Açık mumların %40'ında aynı yönde ≥ 5 pozisyon; aynı mumdaki girişler beklenenin 2,3 katı sıklıkla aynı sonucu veriyor.
+- En kötü %5 günün %82'si yığılmalı; ama ortalama R kalabalığa girişte bozulmuyor.
+- En kötü gün −139$, en kötü ay −408$.
+- Kural adayları sınanmadı (ön kayıt + onay bekliyor).
+
 ### K3 — Yürütme ve evren
 - **Giriş gecikmesi:** ST modunda yeniden ölç (`giris-gecikmesi`).
   - Gecikme hâlâ büyükse "mum kapanışında hemen aç" seçeneğini yürütme deneyi olarak hazırla.
