@@ -117,6 +117,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `python -m orion yon [--egitim] [--kaydet]`. E004 (BTC ST yönü) zaten FAILED, tekrar edilmez. E033–E035 ön kayıtlı
   (§35); Y1 eğitimde çift yönlü anlar = tek yönlü (−0,147R). Y2 (§36): E033–E035 hepsi FAILED; BTC EMA200'e
   hizalı sinyaller daha KÖTÜ (zayıf ipucu, kural değil). 2026 açılmadı (FX için temiz).
+- E036 (kullanıcı 23.12.2026, ROADMAP §37–38): 2026 şema karşılaştırması `orion/lab/e036.py`, `python -m orion e036`;
+  2026 açıldı (tek bakış, yeniden açılamaz). Kullanıcı şeması TP %10: −0,205R [−0,270, −0,143], portföy 1.999$ (alt
+  sınır), MC %100 alt sınır; botun gerçek ST modu: 3.754$, MC %18 alt sınır, +0,065R (CI sıfırı kapsar, E031'de
+  görülmüş). 5 koşul tuttu → TESTING, karar kullanıcının; bot ayarı değişmedi. `d2.collect(need_st=False)`: ST'de
+  RED olan sinyaller (~%31) FX tarafında kalır; varsayılan eski davranış (D2/D3/Y2 bu %31'i dışarıda ölçtü).
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

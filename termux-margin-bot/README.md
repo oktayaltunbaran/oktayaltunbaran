@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-597 test (ağ gerektirmez):
+602 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -785,6 +785,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_focus` | Odak motoru: kanıt seviyesi yalnız motor kaydından, zayıf ipucu odak sayılmaz, alan = parent kökü, çapa = ilk bulunan, takip bütçesi + alfa harcama + üst üste iki düşüşte durma, gerçek kayda hiç yazmaz |
 | `test_orion_e032` | E032 (E013 ileriye dönük gölge): pencere ön kayıttan sonra ve sabit, kural E013'ün aynısı, hazır olmadan sonuca bakılmaz ve kayda yazılmaz, tek bakış, ön kayıtlı karar kuralları |
 | `test_orion_market` | Y1 piyasa yönü ölçüleri: bakış-ileri yok (sızıntı yakalanır), 30 günlük likidite kuralı, genişlik sayımı, doğal sabit eşikler, hizalı/ters, E004 tekrarı yok, iki yönlü mum betimlemesi |
+| `test_orion_e036` | E036 2026 şema karşılaştırması: ön kayıt zorunlu, kapsam < %95 ise 2026 açılmaz, beş ön kayıtlı koşul, geçse de TESTING (bot ayarı değişmez), ikinci bakış reddedilir |
 | `test_ws` | WebSocket (H2): RFC 6455 el sıkışma anahtarı, çerçeve uzunlukları/maske, ping→pong, parçalı + 64 KiB üstü mesaj, zaman aşımında kısmi çerçeve korunur, doğrulanamayan el sıkışma/maskeli sunucu çerçevesi/1 MiB üstü reddedilir; akış: yayın canlıyken REST fiyat ucu yok, ilk adres olmazsa ikincisi, koparsa REST yedeği, abone yokken bağlantı yok |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |

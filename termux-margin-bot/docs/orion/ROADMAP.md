@@ -1060,3 +1060,23 @@ Doğrulama 2024-07..2025-12, 9.327 likit sinyal, kullanıcı şeması TP %10 / S
   - Varsayılan davranış değişmedi: eğitim + doğrulamada yine 24.509 sinyal, Y2 ile birebir.
   - Kapsam %99,9 (6.192 / 6.200).
 - **Önceki çalışmalara yansıması:** D2, D3 ve Y2'deki TP %10 sonuçları bu %31'i dışarıda bırakan aynı alt kümede ölçüldü. Kıyaslar kendi içinde tutarlı, ama "kullanıcı şemasının tamamı" değil.
+
+## 38. E036 sonucu: 2026 şema karşılaştırması (23.12.2026, kullanıcı onayıyla tek bakış) → ön kayıtlı 5 koşul tuttu
+
+| 2026-01..2026-11 (kapsam %99,9) | Kullanıcı şeması TP %10 / SL %7 | Botun gerçek ST modu |
+|---|---|---|
+| Sinyal / açılan işlem | 6.192 / 409 | 998 / 569 |
+| Gerçek sıra bitiş (3000$ başlangıç) | **1.999$** (2000$ alt sınırında durdu) | **3.754$** |
+| En büyük düşüş · KF | 1.553$ · 0,82 | 817$ · 1,17 |
+| MC medyan [%5, %95] | 1.956$ [1.889, 1.995] | 3.468$ [1.955, 5.365] |
+| Alt sınıra inme olasılığı | %100 | %18 |
+| İşlem başı ort (%95) | −0,205R [−0,270, −0,143] | +0,065R [−0,096, +0,252] |
+| Komisyon ×2 | −0,291R | +0,033R |
+
+- **Kullanıcı şeması (temiz veri):** 2026'da işlem başı anlamlı biçimde zararda. Güven aralığının tamamı sıfırın altında. Portföy her Monte Carlo yolunda 2000$ sınırına iniyor; bu, R1/E016'daki eğitim ve doğrulama bulgusunun temiz veride tekrarı.
+- **ST modu:** Beş koşul tuttu. Ancak:
+  - İşlem başı güven aralığı sıfırı kapsıyor (kanıt kesin değil).
+  - 2026 işlem başı sonucu E031'de görülmüştü.
+  - Yolların %18'inde de alt sınıra iniyor; düşüş riski var.
+- **Durum:** E036 TESTING (insan kararı). Bot ayarı değişmedi; şema seçimi kullanıcının.
+- 2026 bu karşılaştırma için harcandı.
