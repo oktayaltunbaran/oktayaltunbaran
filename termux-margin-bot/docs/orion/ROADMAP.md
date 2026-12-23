@@ -1009,3 +1009,23 @@ Kullanıcı: "Piyasa yukarı giderken long, aşağı giderken short; çift yönl
 - **TP %10 şeması her grupta zararda.** Piyasaya hizalı sinyaller de negatif. Yön filtresi tek başına şemayı kâra geçirmiyor görünüyor.
 - **Eğitimde en olumlu görünen genişlik (+0,063R hizalı lehine).** BTC eğimi ters yönde, 24 saat getirisi nötr. Kurallar ön kayıtlı olduğu için bu tablo hiçbir eşiği değiştirmez.
 - Y2 (doğrulama) kullanıcı onayı bekliyor.
+
+## 36. Y2 sonuçları E033–E035 (23.12.2026, kullanıcı onayıyla; `python -m orion yon --kaydet`) → hepsi FAILED
+
+Doğrulama 2024-07..2025-12, 9.327 likit sinyal, kullanıcı şeması TP %10 / SL %7 (taban −0,139R). Etiket kapısı 0 uyuşmazlık, bakış-ileri 0 hata.
+
+| Deney | Tutulan / hepsi | Tutulan ort | Fark %95 | Holm p | Botun ST modu fark | Karar |
+|---|---|---|---|---|---|---|
+| E033 BTC EMA200 eğimi | 5.346 / 9.327 | −0,211R | **−0,073 [−0,129, −0,022]** | 1,00 | −0,025 | FAILED |
+| E034 Genişlik | 6.117 / 9.318 | −0,142R | −0,004 [−0,044, +0,035] | 1,00 | −0,094 | FAILED |
+| E035 BTC 24 saat | 7.607 / 9.327 | −0,130R | +0,009 [−0,016, +0,035] | 0,16 | +0,005 | FAILED |
+
+- Portföy (9 poz, telefon ayarları): Her durumda Monte Carlo yollarının %100'ü 2000$ alt sınırına iniyor; filtre bunu değiştirmiyor.
+- **Sonuç:** "Piyasa yönünde işlem" bu üç tanımla kullanıcı şemasını iyileştirmiyor.
+  - E004 ile birlikte dört tanım denendi, hiçbiri tutmadı.
+  - E034'ün eğitimdeki küçük üstünlüğü (+0,022R) doğrulamada kayboldu.
+- **Beklenmeyen bulgu (zayıf ipucu, kural DEĞİL):** BTC uzun trendine hizalı sinyaller hem eğitimde (−0,041R) hem doğrulamada (−0,073R) **daha kötü**.
+  - Bu ön kayıtlı hipotezin tersi. Ondan kural türetmek sonuca bakarak eşik seçmek olur.
+  - Sınanması istenirse yeni kimlikle ön kayıt yapılmalı. Doğrulama artık görülmüş; temiz test yalnız 2026 (FX için temiz) ya da ileriye dönük gölge olabilir.
+- **2026 açılmadı:** Hiçbir deney kapıyı geçmedi. Kullanıcı şeması için 2026 hâlâ temiz.
+- **Ortak payda (R1, D2, D3, Y2):** Zarar giriş yönünden değil, büyük olasılıkla TP %10 / SL %7 şemasının kendisinden geliyor. Aynı sinyallerde botun gerçek ST modu pozitif, ama bu sonuç görülmüş veride.
