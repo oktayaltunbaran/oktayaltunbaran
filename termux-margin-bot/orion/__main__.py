@@ -117,6 +117,12 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    yo = sub.add_parser("yon", help="Y1-Y2: piyasa yonunde islem E033-E035 (docs/orion/YON_PROMPT.md)")
+    yo.add_argument("--egitim", action="store_true", help="Y1: yalniz egitim betimlemesi (dogrulama gosterilmez)")
+    yo.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E033-E035 on kaydini yaz (bir kez)")
+    yo.add_argument("--kaydet", action="store_true", help="Y2 dogrulama sonucunu kayda yaz")
+    yo.add_argument("--likidite", type=float, default=20)
+    yo.add_argument("--mc", type=int, default=300)
     sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
     sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     sp.add_argument("--json", action="store_true")
@@ -232,6 +238,8 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "yon":
+        return yon_cmd(conn, a)
     if a.cmd == "e032":
         from .lab import e032
         reg = Registry(REGISTRY)
@@ -397,6 +405,42 @@ def d3_cmd(conn, a) -> int:
         r = out["results"][eid]
         if reg.get(eid)["status"] == "RESEARCHING":
             reg.set_status(eid, "TESTING", "D3 motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
+        reg.set_status(eid, st, why, actor="motor")
+        print(f"{eid}: kayda yazildi -> {st}")
+    return 0
+
+
+def yon_cmd(conn, a) -> int:
+    from .lab import yon
+    reg = Registry(REGISTRY)
+    if a.on_kayit:
+        print("on kayit: " + ", ".join(yon.preregister(reg)))
+        return 0
+    if a.egitim:
+        col = yon.collect(conn, a.likidite * 1e6, progress=lambda m: None)
+        print(yon.training_text(yon.describe_training(col["recs"])))
+        return 0
+    for eid in yon.FAMILY:
+        if reg.get(eid)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"{eid} {reg.get(eid)['status']}: Y2 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    t0 = time.time()
+    out = yon.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(yon.text(out))
+    path = db_path().parent / "orion_yon.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if out["counts"]["label_mismatch"]:
+        print("UYARI: TP %20 tekrari etiketle uyusmadi; kayda yazilmaz.")
+        return 1
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in yon.FAMILY:
+        r = out["results"][eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", "Y2 motoru", actor="motor")
         reg.add_result(eid, r)
         st, why = r["decision"]
         reg.set_status(eid, st, why, actor="motor")

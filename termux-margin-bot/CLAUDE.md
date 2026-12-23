@@ -112,6 +112,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - E032 (kullanıcı 23.12.2026, ROADMAP §34): odak kuralının ilk takibi, E013'ün ileriye dönük gölgesi. `orion/lab/e032.py`,
   `python -m orion e032 [--karar]`. Pencere 24.12.2026–01.07.2027, Binance arşivi (aynı tanım; bot değişmedi). Ara çıktı
   getiri göstermez; karar hazırlık tamamken (en erken Ağu 2027) TEK bakış. Pencere kuralı/eşiği değiştirilmez.
+- Piyasa yönü Ar-Ge (kullanıcı 23.12.2026: "yukarıda long, aşağıda short"): `docs/orion/YON_PROMPT.md` (Y0–Y4, her aşama
+  onayla), ölçüler `orion/features/market.py` (m1: genişlik, BTC 24s getiri, BTC EMA200 eğimi), `orion/lab/yon.py`,
+  `python -m orion yon [--egitim] [--kaydet]`. E004 (BTC ST yönü) zaten FAILED, tekrar edilmez. E033–E035 ön kayıtlı
+  (§35); Y1 eğitimde çift yönlü anlar = tek yönlü (−0,147R). Y2 doğrulama kullanıcı onayı bekliyor.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

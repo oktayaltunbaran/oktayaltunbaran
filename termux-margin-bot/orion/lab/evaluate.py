@@ -119,7 +119,8 @@ def evaluate_filter(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]]
     None olcu yok (o sinyal karsilastirmaya girmez, sayisi raporlanir). Sonuc kayda yazilabilir bicimde."""
     from ..features.behavior import NAMES as _B
     from ..features.levels import NAMES as _LV
-    NAMES = tuple(_B) + tuple(_LV)   # bilinen olculer: Faz 3 + D1 destek/direnc (ikisinin de bakis-ileri testi var)
+    from ..features.market import NAMES as _MK
+    NAMES = tuple(_B) + tuple(_LV) + tuple(_MK)   # bilinen olculer: Faz 3 + D1 destek/direnc + Y1 piyasa yonu (hepsinin bakis-ileri testi var)
     if scheme not in ("fx", "st"):
         raise GateError("scheme fx ya da st")
     key, fee_key = f"{scheme}_r", f"{scheme}_fee"

@@ -972,3 +972,40 @@ Odak kuralının (`docs/orion/ODAK.md`) ilk takibi: alan E010, çapa E013, alfa 
   - 2026 etkisi (+0,032R) gerçek olsa bile tutma olasılığı düşük (kabaca %20–30).
   - Düşmesi etkinin yokluğunu kanıtlamaz. Tutması ise yeni, temiz bir kanıt olur.
 - **Veri bütçesi:** Pencere, ST şeması ve çekirdek coinler için "görülmüş" sayılır.
+
+## 35. Piyasa yönü Ar-Ge: Y0–Y1 + E033–E035 ön kaydı (23.12.2026, sonuçlardan ÖNCE)
+
+Kullanıcı: "Piyasa yukarı giderken long, aşağı giderken short; çift yönlü işlem genelde zarar ettiriyor." Görev metni `docs/orion/YON_PROMPT.md`.
+
+- **Y0:** Fikrin en basit hali E004 (BTC 2s Supertrend yönü) FAILED (doğrulama −0,010R); tekrar edilmez. E032 ön kayıtlı, değişmez.
+- **Y1 ölçüleri** (`orion/features/market.py`, m1; yalnız kapanışta bilinen veri, bakış-ileri testi sentetik + gerçek veri):
+  - genişlik (likit coinlerin Supertrend'i yukarı olanların payı);
+  - BTC 24 saat getirisi;
+  - BTC EMA200 eğimi.
+- **Ön kayıt** (registry, parent E004; eşikler doğal ve veriden önce sabit):
+
+| Kimlik | Piyasa yönü | Yukarı / aşağı |
+|---|---|---|
+| E033 | BTC EMA200 eğimi | > 0 / < 0 |
+| E034 | Piyasa genişliği | > %50 / < %50 |
+| E035 | BTC 24 saat getirisi | > 0 / < 0 |
+
+- **Kural:** Sinyal yönü piyasa yönüyle aynıysa tut, tersse ele.
+- **Şemalar:** Birincil kullanıcı şeması TP %10 / SL %7 (D2 boru hattı); ikincil botun gerçek ST modu.
+- **Kapı:** A2 altı kontrol + Holm (E033–E035) p < 0,05 + KF artışı ≥ 0,10 + kayma ×2 + portföy alt sınır.
+- **2026:** Yalnız geçen deney için, kullanıcı onayıyla, bir kez.
+- **Uyarı:** Doğrulama dönemi E004 ve başka ölçülerle görüldü (çoklu deneme riski); karar Holm ile düzeltilir.
+
+**Y1 sonucu (ön kayıttan SONRA, yalnız eğitim 2021-01..2024-06, 15.182 likit sinyal; doğrulama açılmadı):**
+- Gerçek veride bakış-ileri testi (10 büyük coin): 0 hata.
+
+| Ölçü | Kapsam | Hizalı pay | TP %10 hizalı / ters | ST (gerçek mod) hizalı / ters |
+|---|---|---|---|---|
+| BTC EMA200 eğimi | %100 | %59 | −0,187 / −0,089R | +0,083 / +0,150R |
+| Genişlik | %99,7 | %66 | −0,124 / −0,187R | +0,109 / +0,122R |
+| BTC 24 saat | %100 | %84 | −0,145 / −0,155R | +0,128 / +0,032R |
+
+- **"Çift yönlü" iddiası eğitimde desteklenmedi:** Aynı mumda iki yönlü sinyal çıkan anlar 644 sinyal, ort −0,147R; tek yönlü anlar 14.538 sinyal, ort −0,147R. Fark yok, iki yönlü anlar da nadir (%4).
+- **TP %10 şeması her grupta zararda.** Piyasaya hizalı sinyaller de negatif. Yön filtresi tek başına şemayı kâra geçirmiyor görünüyor.
+- **Eğitimde en olumlu görünen genişlik (+0,063R hizalı lehine).** BTC eğimi ters yönde, 24 saat getirisi nötr. Kurallar ön kayıtlı olduğu için bu tablo hiçbir eşiği değiştirmez.
+- Y2 (doğrulama) kullanıcı onayı bekliyor.
