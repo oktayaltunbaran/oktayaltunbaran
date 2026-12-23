@@ -198,6 +198,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `_wait_prefetch` ile bekler (beklerken `poll_quick` + `process_urgent_commands`). Karar, sıra, DB yazımı ana iş
   parçacığında aynen; ADX seçimi ve tur sonunda açma değişmedi. Artımlı istek küçük limitle (Binance ağırlığı 1).
   Hedef: tur ~11 dk → ~2–3 dk (telefonda Ayarlar → Sistem "Son analiz (N sn)" ile doğrulanacak).
+  Telefonda 23.12.2026 16:00 UTC turu 442 sn (yeniden başlatma sonrası ilk tur: mum önbelleği bellekte, soğuk).
+  Analiz CPU'su coin başına ~2 ms (önemsiz); kalan süre ağ. `poll_quick` her coinde Telegram'a soruyordu (seri,
+  hatada 3 sn bekleme) → `Engine.QUICK_POLL_SEC` (1,5 sn) kısıtlaması. Gerçek ölçü yeniden başlatmadan sonraki 2. tur.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

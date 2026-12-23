@@ -80,13 +80,30 @@ class TestCloseMenu(unittest.TestCase):
         h = opened()
         queue = [{"message": {"chat": {"id": h.cfg.telegram_chat_id}, "text": "/kapat"}}]
         h.tg.get_updates = lambda timeout=0: [queue.pop(0)] if queue else []
+        h.eng._quick_at = 0.0                                # acilis turu yoklamasi sayilmasin
         h.eng.poll_quick()                                   # analiz turunun icinden cagrilir
         self.assertEqual(h.eng._deferred, [])
         datas, _ = menu(h)
         queue.append(press_upd(h, datas[0]))
+        h.eng._quick_at = 0.0                                # kisitlama araligi gecmis gibi
         h.eng.poll_quick()
         self.assertEqual(h.eng._deferred, [])
         self.assertEqual(len(h.st.open_trades()), 2)
+
+    def test_quick_poll_is_throttled_during_cycle(self):
+        """Tur icinde her coinde Telegram'a sorulmaz (271 coin x ag gecikmesi = dakikalar); en cok
+        QUICK_POLL_SEC'de bir sorulur, aralik gecince /kapat yine hemen islenir."""
+        h = opened()
+        calls = []
+        h.tg.get_updates = lambda timeout=0: calls.append(1) or []
+        clock = [1000.0]
+        with mock.patch("bot.engine.time.monotonic", lambda: clock[0]):
+            for _ in range(50):
+                h.eng.poll_quick()
+            self.assertEqual(len(calls), 1)
+            clock[0] += h.eng.QUICK_POLL_SEC + 0.01
+            h.eng.poll_quick()
+            self.assertEqual(len(calls), 2)
 
     def test_mode_filter(self):
         h = opened()

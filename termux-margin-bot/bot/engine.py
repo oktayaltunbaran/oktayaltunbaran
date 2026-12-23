@@ -118,6 +118,7 @@ class Engine:
         self.commands: "queue.Queue[Dict[str, Any]]" = queue.Queue()  # panel -> ana dongu
         self._capture: Optional[List[str]] = None
         self._deferred: List[Dict[str, Any]] = []  # dongu sirasinda gelen, sonra islenecek komutlar
+        self._quick_at = 0.0  # son tur-ici Telegram yoklamasi (monotonic)
         self._held_commands: List[Dict[str, Any]] = []  # tur sirasinda gelen acil olmayan panel komutlari
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
@@ -719,9 +720,17 @@ class Engine:
                       "pozisyon", "top30", "meme", "kapat"}
     CLOSE_CONFIRM_SEC = 60
 
+    QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
+
     def poll_quick(self) -> None:
         if not self.running:
             return
+        # Her coinde bir Telegram istegi turu seri olarak uzatiyordu (271 coin x ag gecikmesi; hatada
+        # 3 sn bekleme). /kapat ve kapat tuslari en gec ~1,5 sn gecikir; panel acil komutlari etkilenmez.
+        t = time.monotonic()
+        if t - self._quick_at < self.QUICK_POLL_SEC:
+            return
+        self._quick_at = t
         try:
             updates = self.tg.get_updates(timeout=0)
         except Exception as e:  # noqa: BLE001
