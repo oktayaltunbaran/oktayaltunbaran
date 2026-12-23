@@ -96,6 +96,7 @@ class TestCloseMenu(unittest.TestCase):
         h = opened()
         calls = []
         h.tg.get_updates = lambda timeout=0: calls.append(1) or []
+        h.eng._quick_at = 0.0          # acilis turu yoklamasi gercek saatle yazildi (telefonda acilis suresi buyuk)
         clock = [1000.0]
         with mock.patch("bot.engine.time.monotonic", lambda: clock[0]):
             for _ in range(50):
