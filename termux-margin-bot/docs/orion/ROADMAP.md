@@ -1182,3 +1182,34 @@ en kötü ay −408$, 1.631 işlem; eşli MC (300) medyan bitiş 6.705$, düşü
 - Yan bulgu (taban): telefon ayarlarıyla ST modu 5 yıllık MC yollarının **%14'ünde 2.000$ alt sınırına iniyor**; gerçek
   sıra (7.105$) MC medyanının (6.705$) üstünde, yani tarih ortalamadan şanslı geçmiş.
 - Bot ayarı değişmedi. K2 kapandı.
+
+## 43. K3: evren bandı + kazanma oranı haritası (23.12.2026, kullanıcı: "K3'e geç ama … 9 işlemden 7-8'i başarılı oluyorsa bu bot mükemmel demektir"; sayım)
+
+`orion/lab/k3.py`, `python -m orion k3` (salt okunur). 2021-01..2025-12 (görülmüş), 2026 kullanılmadı.
+
+**1) Evren (botun gerçek ST modu, sinyal başına R, gün-küme %95 GA):** ≥ 20M$: n 3.405, +0,122R [+0,014, +0,231],
+kazanma %34,1. 5–20M$ (telefonun ek evreni): n 2.694, +0,095R [−0,023, +0,229], kazanma %34,3. Band zarar ettiriyor
+diye kanıt yok, kâr ettiriyor diye de yok (GA sıfırı kapsar). Hisse kontratları arşivde yok (ölçülemez).
+
+**2) Kazanma oranı haritası:** sabit şemanın 35.006 sinyali (≥ 20M$), giriş = sinyal hafızası, sabit fiyat TP/SL,
+30 gün üst sınır, komisyon %0,06 × 2 + stopta %0,05 kayma. 2s mumda TP ve SL birlikteyse SL (kötümser); iyimser sınır
+o mumları kazanç sayar.
+
+| TP fiyat % | SL fiyat % | Kazanma | Net (nominal %) | İyimser sınır (kazanma / net) |
+|---|---|---|---|---|
+| 0,5 | 3 | %78,7 | −0,377 | %86,4 / −0,103 |
+| 0,5 | 6 | %90,4 | −0,248 | %92,1 / −0,138 |
+| 1 | 6 | %84,5 | −0,214 | %85,8 / −0,124 |
+| 1 | 10 | %90,4 | −0,184 | %90,7 / −0,142 |
+| 2 | 10 | %83,1 | −0,152 | %83,4 / −0,116 |
+| 4 | 6 | %61,0 | −0,034 | %61,5 / +0,015 |
+
+(Tam ızgara 4 × 4 komut çıktısında.) Bulgular:
+- **9'da 7–8 kazanma (%78–89) bu sinyallerle kolayca elde ediliyor**: TP'yi yakın, SL'yi uzak koymak yeter.
+- **Ama kazanma oranı %75'i aşan her hücre zararda**, iyimser sınırda bile. Örnek TP %1 / SL %6 (5x'te ROI %5 / %30):
+  %84,5 kazanma, işlem başı −0,214% × 1.500$ ≈ −3,2$; bir kayıp ≈ 6 kazancı siler.
+- Ters yön: ST modu %34 kazanır ama +0,12R (az ama büyük kazançlar). Kazanma oranı ile kârlılık farklı şeylerdir;
+  kazanma oranı tek başına hedef olursa bu sinyallerle zarar garantisine yakın.
+- Hiçbir hücre GA'sı sıfırın üstünde değil. Bu bir sabit TP/SL araştırması değil (D3/R3'te FAILED); yalnız kullanıcının
+  hedefini veriyle karşılaştırma.
+- Giriş gecikmesi ölçülmedi: telefondaki `python main.py giris-gecikmesi paper` çıktısı gerekiyor (kullanıcıdan).

@@ -123,6 +123,11 @@ Bir iş, beş rolden biri itiraz ederse durur ve kullanıcıya sorulur.
   - 5–20M$ hacim bandı ve hisse kontratları için ayrı ölçüm. Kanıt yoksa kullanıcıya `VOLUME_MIN_USD` / sembol listesi seçeneği sunulur; otomatik değişmez.
   - Paper dolum modeli (1 dk mum, kötümser aynı mum) ile arşivdeki 2 saatlik etiket arasındaki farkı ölç.
 
+**K3 durumu (23.12.2026):** evren + kazanma oranı haritası tamam (`python -m orion k3`, ROADMAP §43).
+- 5–20M$ bandı ≥ 20M$'a benziyor (+0,095R, GA sıfırı kapsar).
+- Kullanıcı hedefi "9'da 7–8 kazanç": yakın TP / uzak SL ile %78–90 kazanma mümkün, ama %75 üstü her kombinasyon zararda (iyimser sınırda bile).
+- Giriş gecikmesi telefondan ölçüm bekliyor.
+
 ### K4 — İleriye dönük araştırma altyapısı (geçmiş veri bitti)
 - **Karar defteri:** Her sinyal için, alınmasa bile, sinyal anındaki ölçüler ve alınmama nedeni yazılır: slot dolu, kilit, stop > `MAX_SL_PCT`, likidite.
   - Böylece kaçırılan işlemler de sonradan değerlendirilebilir.

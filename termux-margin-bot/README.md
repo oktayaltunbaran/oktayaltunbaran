@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-629 test (ağ gerektirmez):
+631 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -790,6 +790,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_k1` | K1 atlama kaydı: kayıt simülasyon sonucunu değiştirmez, her sinyalin tam bir kaderi (alındı/açık/aynı mum/slot/seri/red), tek başına R ve en iyi %10 payı, gün-küme güven aralığı |
 | `test_orion_k2` | K2 yığılma sayımı: mum doluluğu [giriş, çıkış), girişte aynı yön sayısı, eş sonuç oranı vs bağımsızlık beklentisi, kapanış gününe göre günlük K/Z |
 | `test_orion_k2mc` | K2 sigorta kuralları E037–E039: kurallar kapalıyken sonuç aynı, aynı yön / net yön / mum başına giriş sınırı doğru sinyali atlar (slot harcamaz), RED slot harcar, ön kayıtlı beş koşul, kayıt defteri akışı |
+| `test_orion_k3` | K3 kazanma oranı haritası: ilk dokunuş indeksleri (long/short), aynı mumda TP+SL = SL, ücretler, 30 gün sonu piyasa kapanışı |
 | `test_ws` | WebSocket (H2): RFC 6455 el sıkışma anahtarı, çerçeve uzunlukları/maske, ping→pong, parçalı + 64 KiB üstü mesaj, zaman aşımında kısmi çerçeve korunur, doğrulanamayan el sıkışma/maskeli sunucu çerçevesi/1 MiB üstü reddedilir; akış: yayın canlıyken REST fiyat ucu yok, ilk adres olmazsa ikincisi, koparsa REST yedeği, abone yokken bağlantı yok |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
