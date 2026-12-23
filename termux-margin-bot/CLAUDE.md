@@ -117,6 +117,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (close, close_all, emergency, pause, auto_off, reject) tur sırasında her coin arasında `process_urgent_commands` ile
   hemen işlenir; işlem açan/kasa komutları `_held_commands`'da sırayla tur sonunu bekler. Canlıda kapatma zaten
   reduceOnly piyasa emri; gecikme yalnız kuyruktaydı. Yeni panel komutu eklerken aciliyetini bu kümede belirle.
+- Alım gecikmesi (kullanıcı 23.12.2026: "zararın çoğu bundan mı"): sinyaller turun SONUNDA ADX sırasıyla açılır;
+  bunu değiştirmek strateji kararıdır (kullanıcının). Ölçüm: `python main.py giris-gecikmesi [paper|live]`
+  (`bot/entry_delay.py`, salt okunur; `meta.signal_close` → giriş). Sonuç gelmeden giriş zamanlaması değiştirilmez.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.
