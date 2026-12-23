@@ -117,7 +117,9 @@ def evaluate_filter(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]]
                     leak_errors: Optional[List[str]] = None, no_funding: int = 0, bad_excluded: int = 0) -> Dict:
     """recs: baseline.load ciktisi (zaman sirali, dokunulmaz test haric). keep(rec): True tut / False ele /
     None olcu yok (o sinyal karsilastirmaya girmez, sayisi raporlanir). Sonuc kayda yazilabilir bicimde."""
-    from ..features.behavior import NAMES
+    from ..features.behavior import NAMES as _B
+    from ..features.levels import NAMES as _LV
+    NAMES = tuple(_B) + tuple(_LV)   # bilinen olculer: Faz 3 + D1 destek/direnc (ikisinin de bakis-ileri testi var)
     if scheme not in ("fx", "st"):
         raise GateError("scheme fx ya da st")
     key, fee_key = f"{scheme}_r", f"{scheme}_fee"

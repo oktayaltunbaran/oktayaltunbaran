@@ -95,6 +95,10 @@ def main(argv=None) -> int:
     mp.add_argument("--mc", type=int, default=500, help="portfoy Monte Carlo tekrari")
     mp.add_argument("--egitim", action="store_true", help="yalnizca egitim: lambda, PBO, kalibrasyon (dogrulamaya bakmaz)")
     mp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    dp = sub.add_parser("d2", help="D2: destek/direnc giris filtreleri E025-E027 (on kayit ROADMAP §26)")
+    dp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    dp.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari")
+    dp.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
     sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
     sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     sp.add_argument("--json", action="store_true")
@@ -204,6 +208,8 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "d2":
+        return d2_cmd(conn, a)
     if a.cmd == "seviye":
         from .lab import d1
         r = d1.run(conn, a.likidite * 1e6, progress=lambda m: print(m, flush=True))
@@ -268,6 +274,35 @@ def r4_cmd(conn, a) -> int:
             st, why = ("PROMISING", "dogrulama + dokunulmaz test tuttu") if h["holdout_ok"] else \
                 ("FAILED", "dokunulmaz testte tutmadi: " + "; ".join(h["holdout_fails"]))
             print(f"{eid} dokunulmaz test: {'TUTTU' if h['holdout_ok'] else 'TUTMADI'} {'; '.join(h['holdout_fails'])}")
+        reg.set_status(eid, st, why, actor="motor")
+        print(f"{eid}: kayda yazildi -> {st}")
+    return 0
+
+
+def d2_cmd(conn, a) -> int:
+    from .lab import d2
+    t0 = time.time()
+    reg = Registry(REGISTRY)
+    for eid in d2.FAMILY:
+        if reg.get(eid)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"{eid} {reg.get(eid)['status']}: D2 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    out = d2.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(d2.text(out))
+    path = db_path().parent / "orion_d2.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if out["counts"]["label_mismatch"]:
+        print("UYARI: TP %20 tekrari etiketle uyusmadi; kayda yazilmaz.")
+        return 1
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in d2.FAMILY:
+        r = out["results"][eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", "D2 motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
         reg.set_status(eid, st, why, actor="motor")
         print(f"{eid}: kayda yazildi -> {st}")
     return 0

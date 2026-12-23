@@ -83,3 +83,28 @@ class TestD1ReadsTrainOnly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestD2Rules(unittest.TestCase):
+    def test_keep_direction_matches_preregistration(self):
+        from orion.lab import d2
+        e25, e26, e27 = (d2.keep_fn(e, 0.5) for e in d2.FAMILY)
+        r = lambda **kw: {"lv": {"ext_atr": 0.0, "room_atr": 1.0, "sup_atr": 0.0, **kw}}  # noqa: E731
+        self.assertFalse(e25(r(ext_atr=0.5)))      # kirilimdan uzak (>= esik) elenir
+        self.assertTrue(e25(r(ext_atr=0.49)))
+        self.assertFalse(e26(r(room_atr=0.49)))    # onu kapali (< esik) elenir
+        self.assertTrue(e26(r(room_atr=0.5)))
+        self.assertFalse(e27(r(sup_atr=0.5)))      # destekten uzak (>= esik) elenir
+        self.assertIsNone(e25({"lv": None}))       # olcu yok: karsilastirmaya girmez
+
+    def test_user_scheme_is_tp10(self):
+        from orion.lab import d2
+        fx, base = d2.user_cfg()
+        self.assertEqual((fx.tp_roi_pct, fx.risk_mode), (10.0, "fixed"))
+
+    def test_gate_knows_level_features(self):
+        from orion.lab import evaluate as E
+        recs = [{"symbol": "A", "bar_ts": W.VALID[0] + k * TF, "side": "long", "fx_r": 0.1 * (k % 3 - 1),
+                 "fx_fee": 0.1, "features": {}} for k in range(40)]
+        res = E.evaluate_filter(recs, lambda r: True, features=["ext_atr"], leak_errors=[])
+        self.assertNotIn("bilinmeyen", res["checks"]["sizinti"]["detail"])

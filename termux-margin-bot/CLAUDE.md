@@ -94,8 +94,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   kontrolleri yalnız `orion/lab/evaluate.py` hesaplar; eşikleri sonuca bakıp değiştirme.
 - Destek/direnç Ar-Ge (kullanıcı 23.12.2026): `docs/orion/SR_PROMPT.md` (D0–D4, her aşama onayla). D1 tamam:
   `orion/features/levels.py` (s1: ext/room/sup ATR cinsinden), `python -m orion seviye` (bakış-ileri testi + yalnız
-  eğitim dağılımı). D2 E025–E027 ön kayıtlı (ROADMAP §26, eşikler sabit), çalıştırılmadı: doğrulamayı açmak kullanıcı
-  onayı. "Sürekli eğitim" = D4 ileriye yürüyen yeniden kestirim + gölge; bot ayarı asla otomatik değişmez.
+  eğitim dağılımı). D2 (`orion/lab/d2.py`, `python -m orion d2`) E025–E027 hepsi FAILED (ROADMAP §27): E027 destek
+  yakınlığı anlamlı ama şema yine zararda; yeniden çalıştırma kayıtlı deneyde reddedilir. "Sürekli eğitim" = D4 ileriye yürüyen yeniden kestirim + gölge; bot ayarı asla otomatik değişmez.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

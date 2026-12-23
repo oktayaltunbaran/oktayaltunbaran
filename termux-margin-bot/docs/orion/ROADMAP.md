@@ -795,3 +795,24 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
 - PROMISING yalnız gölge adaylığıdır; bot ayarı değişmez.
 - Veri bütçesi: doğrulama başka ölçülerle görüldü (çoklu deneme riski raporda yazılır). 2026 yalnız PROMISING olan deney için, deney başına bir kez ve kullanıcı onayıyla.
 - Durum: **çalıştırılmadı.** Doğrulamayı açmak kullanıcı kararı.
+
+## 27. D2 sonuçları E025–E027 (23.12.2026, kullanıcı onayıyla; `python -m orion d2 --kaydet`)
+
+- Kurulum: 24.509 likit sinyal (eğitim 15.182, doğrulama 9.327). Kullanıcı şeması TP %10 / SL %7 ROI, l4 yol tekrarı, funding dahil.
+- Kapı: TP %20 tekrarı sinyal hafızası etiketiyle birebir (uyuşmayan 0); portföy simülatörü tek işlemde yol tekrarına eşit.
+- Dışarıda: funding'i bilinmeyen 10.465 (taban yükleyicisiyle aynı), hatalı mum 17, yol kesik 15. Eşikler §26'daki eğitim tercilleri (değiştirilmedi).
+
+| Deney | Doğrulama: hepsi → tutulan | Fark %95 | Holm p | Botun ST modu (ikincil) | Karar |
+|---|---|---|---|---|---|
+| E025 kırılımdan uzak ele | −0,139R → −0,129R | +0,010 [−0,018, +0,037] | 0,18 | +0,035 [−0,026, +0,088] | FAILED |
+| E026 önü kapalı ele | −0,139R → −0,151R | −0,012 [−0,030, +0,006] | 0,93 | +0,025 [−0,041, +0,098] | FAILED |
+| E027 destekten uzak ele | −0,139R → −0,106R | **+0,033 [+0,011, +0,055]** | **0,0015** | **+0,121 [+0,052, +0,198]** | FAILED |
+
+- E027 eğitimde de aynı yönde (+0,022R, %95 [+0,007, +0,039]): destekten uzak girişler gerçekten daha kötü. Ama kaybı yalnız azaltıyor.
+  - Tutulanların ortalaması hâlâ −0,106R; komisyon ×2'de −0,177R. KF artışı 0,047 < 0,10.
+  - Portföy Monte Carlo: taban ve tutulan, 2000$ alt sınırına yolların %100'ünde iniyor.
+- E025 / E026 etkisiz. "Dirence dayalı giriş kötü" (E026) bu veride görülmedi.
+- Sonuç: kullanıcının gözlemindeki **destek yakınlığı** kısmı doğrulandı (istatistiksel olarak), ama TP %10 / SL %7 şemasını kârlı yapmıyor. Önceki giriş filtreleriyle aynı tablo (E001, E010, E015).
+- Not (karar değil): botun gerçek ST modunda E027 etkisi daha büyük (+0,121R). Bu ikincil ve görülmüş veride.
+  - Sınamak için yeni kimlikle ön kayıt gerekir. ST modu için 2026 da görülmüştü (E013).
+  - Temiz kanıt yalnız ileriye dönük gölge (D4) olur. Karar kullanıcının.
