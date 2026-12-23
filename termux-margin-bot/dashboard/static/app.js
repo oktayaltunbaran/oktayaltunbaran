@@ -1146,10 +1146,14 @@ async function loadDiag() {
     // H0 hiz olcumu: telefondaki gercek sureler
     box.append(el("h3", { class: "mt8" }, "⚡ Hız"));
     const fv = Object.entries(d.feed || {});
-    box.append(el("div", { class: "sub wrap" }, "Canlı akış: " + (liveOk() ? "✅ bağlı (2 sn)" : d.feed_active ? "⏳ bağlanıyor" : "kapalı (yoklama 20 sn)")));
+    const wsOn = fv.some(([, x]) => x.ws && x.ws.state === "canli");
+    box.append(el("div", { class: "sub wrap" }, "Canlı akış: " + (liveOk() ? "✅ bağlı (" + (wsOn ? "WebSocket, 1 sn" : "yoklama, 2 sn") + ")"
+      : d.feed_active ? "⏳ bağlanıyor" : "kapalı (yoklama 20 sn)")));
     fv.forEach(([v, x]) => box.append(el("div", { class: "row" },
       el("div", { class: "grow" }, el("div", { class: "sym small" }, v + " fiyat akışı"),
-        el("div", { class: "sub" }, x.n + " coin · borsa gidiş-dönüş " + (x.rtt_ms === null ? "—" : x.rtt_ms + " ms") + (x.errors ? " · hata " + x.errors : ""))),
+        el("div", { class: "sub" }, x.n + " coin · borsa gidiş-dönüş " + (x.rtt_ms === null ? "—" : x.rtt_ms + " ms") + (x.errors ? " · hata " + x.errors : "")),
+        x.ws ? el("div", { class: "sub" }, "WebSocket: " + ({ canli: "✅ canlı", bagli: "⏳ bağlandı", hata: "⚠️ hata, REST yedeği", kapali: "kapalı" }[x.ws.state] || x.ws.state)
+          + " · " + x.ws.msgs + " mesaj" + (x.ws.errors ? " · " + x.ws.errors + " kopma" : "")) : null),
       el("div", { class: "num small" }, TRF.age(x.ts ? x.ts * 1000 : null)))));
     (d.perf || []).filter((x) => x.name !== "diag").forEach((x) => box.append(el("div", { class: "row" },
       el("div", { class: "grow" }, el("div", { class: "sym small" }, "/api/" + x.name), el("div", { class: "sub" }, "ort. " + TRF.num(x.avg, 0) + " ms · en kötü " + TRF.num(x.max, 0) + " ms · " + x.n + " istek")),

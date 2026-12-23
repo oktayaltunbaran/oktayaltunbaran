@@ -8,7 +8,7 @@ Son denetim: **2026-12-21** · kod `bot/`, `dashboard/`, `main.py`, `termux/`
 | **Semgrep** 1.190 | `p/python`, `p/security-audit`, `p/secrets` · 266 kural · 31 dosya | **0 bulgu** |
 | **pip-audit** 2.10 | `requirements.txt` bağımlılık ağacı | orjson 3.13.0: 4 açık (PYSEC-2026-4403..4406), düzeltilmiş sürüm yok → **etkilenmiyoruz** (aşağıda) |
 | **Gizli bilgi taraması** | detect-secrets (çalışma dosyaları) + tüm git geçmişi (10 commit) Gitleaks tarzı kalıplarla | **0 gerçek bulgu**; `.env`, panel anahtarı ve veritabanı hiç commit edilmemiş |
-| **Pytest/unittest** | 514 test (canlı akış H1: 15, açık pozisyon hedef güncellemesi: 11, eşitlik bekçisi + JS hata günlüğü P6: 14, panel arayüzü P5 + ana ekran simgesi: 8, Telegram–panel eşliği P4: 11, ORION görünümü: 1, panel PIN P2: 13, pozisyon kapatma P1: 10, ORION R5 gölge defteri: 7, ORION R4 meta-etiketleme: 11, ORION R3 çıkış aileleri: 14, ORION R2 yol etiketleri: 6, ORION R1 portföy simülatörü: 14, ORION T2 trader toplayıcısı: 6, ORION A3/T1/takip deneyleri: 13, ORION öz değerlendirme kapısı + durum modeli + rapor: 16, ORION sinyal hafızası + funding + kısmi etiketleme + istatistik: 17, ORION evren + davranış ölçüleri + ağ dayanıklılığı: 13, ORION veri + deney kaydı: 19, şema deneyi: 14, duman: 6, kararlılık: 6, varsayılanlar: 6, çoklu borsa: 12, demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
+| **Pytest/unittest** | 524 test (WebSocket H2: 10, canlı akış H1: 15, açık pozisyon hedef güncellemesi: 11, eşitlik bekçisi + JS hata günlüğü P6: 14, panel arayüzü P5 + ana ekran simgesi: 8, Telegram–panel eşliği P4: 11, ORION görünümü: 1, panel PIN P2: 13, pozisyon kapatma P1: 10, ORION R5 gölge defteri: 7, ORION R4 meta-etiketleme: 11, ORION R3 çıkış aileleri: 14, ORION R2 yol etiketleri: 6, ORION R1 portföy simülatörü: 14, ORION T2 trader toplayıcısı: 6, ORION A3/T1/takip deneyleri: 13, ORION öz değerlendirme kapısı + durum modeli + rapor: 16, ORION sinyal hafızası + funding + kısmi etiketleme + istatistik: 17, ORION evren + davranış ölçüleri + ağ dayanıklılığı: 13, ORION veri + deney kaydı: 19, şema deneyi: 14, duman: 6, kararlılık: 6, varsayılanlar: 6, çoklu borsa: 12, demo hesap: 12, kasa: 17, çekim izni isteği: 2, panel işlem + PWA: 19, bulgu karnesi: 11, ayar komutu: 8) | geçiyor |
 
 Gitleaks ikili dosyası bu ortamdan indirilemediği için git geçmişi aynı türden
 kalıplarla (Telegram token, borsa API anahtar/secret, özel anahtar, AWS/GitHub
@@ -52,6 +52,9 @@ içinde gerçek HTTP istekleriyle test edildi.
 - Canlı akış (`GET /api/stream`, Server-Sent Events, H1): diğer GET uçları gibi çerez + Host kontrolü; izleme listesi
   regex beyaz liste (≤ 40 coin); en fazla 4 bağlantı, 10 dk ömür; yalnız okur. Fiyatı panelin kendi ccxt istemcileri
   (`dashboard/live.py`) okur, botun istemcilerine dokunmaz; abone yokken borsaya istek yok; Binance ≤ ~150 ağırlık/dk.
+- Borsa WebSocket'i (H2, `dashboard/ws.py`, yalnız stdlib): yalnız herkese açık piyasa yayını okunur (anahtar/emir yok);
+  TLS sertifika + ana bilgisayar adı doğrulanır, el sıkışma `Sec-WebSocket-Accept` ile doğrulanır, maskeli sunucu
+  çerçevesi ve 1 MiB üstü mesaj reddedilir. Bağlantıyı panel sunucusu kurar; tarayıcının CSP'si (`connect-src 'self'`) değişmedi.
 - Eşitlik bekçisi (`GET /api/diag`): Telegram'ın sorgu yolunu panelin salt okunur bağlantısıyla çalıştırır
   (`Storage.reader`); yazma, bildirim veya işlem yok.
 - API anahtarları: yalnızca okuma + işlem, **çekim kapalı**; loglarda maskeleme.

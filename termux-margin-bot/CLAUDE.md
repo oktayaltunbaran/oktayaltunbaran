@@ -140,7 +140,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   % 30 sn; Bybit/OKX yalnız gerekiyorsa 4 sn). İstemci EventSource; arka planda akış kapanır. Pozisyon K/Z akışta da
   `views.position_rows` formülü. Fiyat yoksa None (uydurulmaz). `prices()` akış tazeyse ccxt'ye gitmez.
 - Bütçe kuralı: panel Binance'e ≤ ~150 ağırlık/dk (IP botla ortak); yeni yoklama eklerken `test_live` bütçe testini güncelle.
-- H2 (borsa WebSocket, saf Python) kullanıcı onayı bekliyor; önce telefondaki 🩺 "⚡ Hız" sayıları okunacak.
+- H2 tamam (23.12.2026, kullanıcı: "H2'ye geç"): `dashboard/ws.py` saf stdlib WebSocket istemcisi; ana borsa Binance
+  iken `!miniTicker@arr` yayını (adres listesi `live.BINANCE_WS_URLS`, ilki olmazsa ikincisi). Yayın canlıyken
+  (son mesaj ≤ 5 sn) REST fiyat ucu çağrılmaz, 60 sn'de bir 24 saat ucuyla tam liste; koparsa REST yedeği, artan
+  bekleme. SSE yayın canlıyken 1 sn, değilse 2 sn. Testlerde `LiveFeed(..., ws_urls=())` ver (ağa çıkmasın).
+  Gerçek Binance WebSocket'i bu ortamdan denenemedi; telefonda 🩺 "WebSocket: ✅ canlı" görülmeli.
 
 ## 3. Değişmez kurallar
 

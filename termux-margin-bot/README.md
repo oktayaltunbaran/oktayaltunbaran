@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-514 test (ağ gerektirmez):
+524 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -778,6 +778,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_panel_diag` | Eşitlik bekçisi (P6): Telegram kod yolu = panel API (9 sayı), farkı yakalar, salt okunur; JS hata günlüğü: anahtar/token/e-posta ayıklanır, çerez + Origin + CSRF + boyut + ayrı hız sınırı (işlem bütçesini yemez) |
 | `test_retarget` | TP ayarı değişince açık pozisyonların hedefi: yeni işlemle aynı formül, ayar aynıysa dokunulmaz (eski işlemlerde çıkarımla), iz süren/başka mod/risk modu hariç, simülasyonda geriye dönük kâr yok, canlıda önce yeni hedef emri sonra eskisinin iptali, fiyat geçmişse stop bekçisi kârı alır, hata olursa eski hedef kalır |
 | `test_live` | Canlı akış (H1): Binance/Bybit/OKX ham uç ayrıştırma (teslimli/USDT dışı atlanır), abone yokken borsaya istek yok, ağırlık bütçesi ≤ 150/dk, bayat fiyat gösterilmez, hata sonrası son iyi değer yaşıyla, pozisyon K/Z = Telegram formülü, eksik fiyat uydurulmaz, DB imzası, fiyat listesi ccxt'siz, `/api/stream` kimlik/izleme listesi/4 bağlantı sınırı/Server-Timing |
+| `test_ws` | WebSocket (H2): RFC 6455 el sıkışma anahtarı, çerçeve uzunlukları/maske, ping→pong, parçalı + 64 KiB üstü mesaj, zaman aşımında kısmi çerçeve korunur, doğrulanamayan el sıkışma/maskeli sunucu çerçevesi/1 MiB üstü reddedilir; akış: yayın canlıyken REST fiyat ucu yok, ilk adres olmazsa ikincisi, koparsa REST yedeği, abone yokken bağlantı yok |
 | `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |

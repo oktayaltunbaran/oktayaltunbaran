@@ -74,7 +74,8 @@ class TestFeed(unittest.TestCase):
         self.clock = Clock()
         self.ven = {"binance": FakeVenue("binance", {"BTC/USDT": 100.0, "ETH/USDT": 10.0}),
                     "bybit": FakeVenue("bybit", {"ZZZ/USDT": 2.0}), "okx": FakeVenue("okx", {"QQQ/USDT": 3.0})}
-        return LiveFeed("binance", client_factory=self.ven.__getitem__, needed_venues=lambda: set(needed), clock=self.clock)
+        return LiveFeed("binance", client_factory=self.ven.__getitem__, needed_venues=lambda: set(needed), clock=self.clock,
+                        ws_urls=())
 
     def test_no_requests_without_subscribers(self):
         f = self.make().start()
@@ -84,7 +85,7 @@ class TestFeed(unittest.TestCase):
         self.assertEqual(f.calls, {})
 
     def test_thread_polls_when_subscribed_and_stops_after(self):
-        f = LiveFeed("binance", client_factory=lambda v: FakeVenue(v, {"BTC/USDT": 1.0}))
+        f = LiveFeed("binance", client_factory=lambda v: FakeVenue(v, {"BTC/USDT": 1.0}), ws_urls=())
         f.start()
         sid = f.subscribe(["BTC"])
         for _ in range(30):
@@ -137,7 +138,8 @@ class FeedEnv(Env):
         self.clock = Clock()
         prices = {f"{s}": p for s, p in self.h.md.prices.items()}
         self.venue = FakeVenue("binance", prices)
-        self.api.feed = LiveFeed(self.h.cfg.exec_exchange, client_factory=lambda v: self.venue, clock=time.time)
+        self.api.feed = LiveFeed(self.h.cfg.exec_exchange, client_factory=lambda v: self.venue, clock=time.time,
+                                 ws_urls=())
 
 
 class TestApiFromFeed(unittest.TestCase):

@@ -65,7 +65,8 @@ def csrf_for(token: str) -> str:
 
 STREAM_MAX = 4        # ayni anda canli akis baglantisi
 STREAM_LIFE = 600     # sn; sonra kapanir, EventSource kendiliginden yeniden baglanir
-STREAM_EVERY = 2.0    # sn; olay araligi
+STREAM_EVERY = 2.0    # sn; olay araligi (REST yoklamasi)
+STREAM_EVERY_WS = 1.0  # H2: borsa WebSocket yayini canliyken (Binance saniyede bir yayinlar)
 CLIENTLOG_MAX_BODY = 1024
 CLIENTLOG_PER_MIN = 10
 _SECRETISH = re.compile(r"[A-Za-z0-9_\-]{20,}")   # oturum anahtari, API anahtari, token benzeri her sey
@@ -425,7 +426,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
             return self._json(200, out)
 
         def _stream(self, q: dict):
-            """H1 canli akis (Server-Sent Events): 2 sn'de bir pozisyon fiyat/K-Z + izlenen coinler + DB imzasi.
+            """H1/H2 canli akis (Server-Sent Events): 1-2 sn'de bir pozisyon fiyat/K-Z + izlenen coinler + DB imzasi.
             Yalniz okur. En fazla STREAM_MAX baglanti; STREAM_LIFE sn sonra kapanir (istemci yeniden baglanir)."""
             w = q.get("w", "")
             if w and not re.match(r"^[A-Z0-9]{1,20}(,[A-Z0-9]{1,20}){0,39}$", w):
@@ -450,7 +451,8 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                     data = json.dumps(api.stream_tick(watch), default=str, separators=(",", ":"))
                     self.wfile.write(f"event: tick\ndata: {data}\n\n".encode())
                     self.wfile.flush()
-                    stream_stop.wait(STREAM_EVERY)
+                    live_ws = feed is not None and getattr(feed, "ws_live", lambda: False)()
+                    stream_stop.wait(STREAM_EVERY_WS if live_ws else STREAM_EVERY)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass  # istemci ayrildi (sekme arka plana gecti / kapandi)
             finally:

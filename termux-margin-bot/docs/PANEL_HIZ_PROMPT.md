@@ -57,4 +57,4 @@ Testler (akış ayrıştırma, abonesiz istek yok, bütçe, SSE güvenliği, K/Z
 |---|---|
 | H0 ölçüm | ✅ 22.12.2026: Server-Timing + uç başına son 50 süre ve akışın borsa gidiş-dönüşü Ayarlar → 🩺 "⚡ Hız" bölümünde |
 | H1 canlı akış | ✅ 22.12.2026: `dashboard/live.py` + `/api/stream` (SSE); tarayıcı testi: borsada %1 hareket → ekranda 0,6 sn; abonesiz istek yok; Binance ≤ 136 ağırlık/dk; 15 test, 514 OK. Telefon ölçümü bekleniyor |
-| H2 WebSocket | — (onay gerekir) |
+| H2 WebSocket | ✅ 23.12.2026 (kullanıcı onayı "H2'ye geç"): `dashboard/ws.py` saf stdlib RFC 6455 istemcisi; Binance `!miniTicker@arr` (iki adres, ilki olmazsa ikincisi); yayın canlıyken REST fiyat ucu yok, 60 sn'de bir tam liste; koparsa REST yedeği; panele 1 sn'de bir. Yerel test sunucusuyla 10 test, 524 OK; tarayıcıda yalnız WebSocket'ten gelen %1 hareket ekranda 0,6 sn. Gerçek Binance bağlantısı bu ortamdan denenemedi (451): telefon 🩺 ile doğrulanacak |
