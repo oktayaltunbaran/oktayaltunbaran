@@ -171,6 +171,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `docs/orion/SUREKLI_PROMPT.md` (S0–S6, her aşama onayla; K4'ün ayrıntısı). Kanıt yalnız yeni (görülmemiş) aylardan,
   ön kayıt + tek bakış + yıllık alfa 0,05; geçmiş veri yalnız hipotez üretir. Döngü bot ayarını asla değiştirmez,
   öneri insana gider. Yer (telefon / bulut zamanlanmış oturum) ve bütçe kullanıcı kararı (S0).
+  Kullanıcı 23.12.2026: "Mevcut halde kalsın" → döngü kurulmadı (yalnız belge); S0 kullanıcı isteyince başlar.
 - Giriş gecikmesi telefon ölçümü (23.12.2026, 41 işlem): ortanca 11,5 dk, fiyat etkisi −31,48$ (≈ −0,037R/işlem,
   ST'nin simüle +0,12R'sinin ~üçte biri; anlamlı değil, aykırı değerli). Telefon K0 sürümünde (612 test). Paralel
   ön-çekim sonrası tur süresi ("Son analiz") ve yeni işlemlerin gecikmesi henüz doğrulanmadı.
