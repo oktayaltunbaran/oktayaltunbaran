@@ -117,6 +117,10 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    km = sub.add_parser("k2mc", help="K2 sigorta kurallari E037-E039: on kayit ve esli Monte Carlo")
+    km.add_argument("--on-kayit", action="store_true", help="E037-E039 on kaydini yaz (TESTING)")
+    km.add_argument("--kaydet", action="store_true", help="sonucu kayit defterine yaz (tek bakis)")
+    km.add_argument("--mc", type=int, default=300, help="esli Monte Carlo tekrari (on kayit: 300)")
     sub.add_parser("k2", help="K2: portfoy yigilmasi olcumu (sayim, salt okunur)")
     sub.add_parser("k1", help="K1: kilitlerin kacirdigi buyuk kazananlar (sayim, salt okunur)")
     k0 = sub.add_parser("k0", help="K0: sapma bekcisinin referans bandini uret (bot/drift_ref.json)")
@@ -246,6 +250,22 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "k2mc":
+        from .lab import k2mc
+        reg = Registry(REGISTRY)
+        if a.on_kayit:
+            print("on kayit: " + ", ".join(k2mc.preregister(reg)))
+            return 0
+        for eid in k2mc.FAMILY:
+            if reg.get(eid)["status"] != "TESTING" or reg.get(eid).get("results"):
+                raise SystemExit(f"{eid} {reg.get(eid)['status']}: zaten degerlendirildi (tek bakis)")
+        if a.kaydet and a.mc != k2mc.REPS:
+            raise SystemExit(f"kayit yalniz on kayitli tekrar sayisiyla ({k2mc.REPS})")
+        out = k2mc.run(conn, a.mc, progress=lambda m: print(m, flush=True))
+        print(k2mc.text(out))
+        if a.kaydet:
+            print("\n".join(k2mc.record(reg, out)))
+        return 0
     if a.cmd == "k2":
         from .lab import k2
         print(k2.text(k2.run(conn, progress=lambda m: print(m, flush=True))))

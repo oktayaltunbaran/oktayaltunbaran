@@ -1134,3 +1134,31 @@ Bulgular:
   düşebilir. Kural adayı (aynı yönde en çok N, net yön sınırı, mum başına en çok K giriş) **sınanmadı**; ön kayıt ve
   kullanıcı onayı gerekir. Dönem görülmüş (bu bölüm dahil): değerlendirme ancak 2021–2025 gün-blok MC (görülmüş, betimleyici) +
   ileriye dönük teyit olabilir.
+
+## 41. K2 sigorta kuralları E037–E039 ön kaydı (23.12.2026, kullanıcı: "Üç kuralı ön kayda al ve Monte Carlo ile karşılaştır")
+
+Kayıt: `python -m orion k2mc --on-kayit` (sonuçlar görülmeden önce commit edildi). Kod `orion/lab/k2mc.py`; simülatöre
+`Policy.max_same_side` / `max_net` / `max_new_per_bar` (0 = kapalı, kapalıyken sonuç aynı, testli). ADX sırasıyla
+yürürken kuralı bozacak sinyal atlanır ve slot harcamaz; RED sinyal motordaki gibi slot harcar, kural sayımına girmez.
+
+| Kimlik | Kural |
+|---|---|
+| E037 | Aynı yönde en çok 5 açık pozisyon |
+| E038 | Net yön: long − short (ve tersi) en çok 5 |
+| E039 | Aynı 2s mumda en çok 3 yeni giriş |
+
+- **Taban:** botun gerçek ST modu, telefon ayarları (9 poz, 3.000$, alt sınır 2.000$, günlük 200$, 6 seri), kural yok.
+- **Veri:** 2021-01..2025-12, ≥ 20M$, funding dahil. **Görülmüş** (K1/K2 dahil; K2'de yığılmalı günlerin kuyruğu görüldü).
+  2026 kullanılmaz (ST için harcandı).
+- **Yöntem:** eşli gün-blok Monte Carlo — 300 tekrar, 30 günlük blok, tohum 13; her tekrarda aynı yeniden örneklenmiş
+  sinyal dizisi tabana ve üç kurala verilir. Ayrıca gerçek sıra.
+- **Başarı (hepsi):**
+  1. Gerçek sıra en kötü gün tabandan iyi VE eşli MC medyan en kötü gün farkı > 0.
+  2. Aynısı en kötü ay için.
+  3. MC alt sınıra inme olasılığı ≤ taban.
+  4. Gerçek sıra en büyük düşüş ≤ taban VE eşli MC medyan düşüş farkı ≤ 0.
+  5. Eşli MC medyan bitiş farkı ≥ −%10 VE gerçek sıra bitiş ≥ tabanın %90'ı; işlem ≥ 100.
+- Günler/aylar kapanış zamanına göre (botun günlük limit sayımı gibi).
+- **Karar:** geçen TESTING kalır (görülmüş veri: kanıt değil, ön değerlendirme; teyit yalnız ileriye dönük + kullanıcı
+  kararı); kalan FAILED. Birden fazlası geçerse seçim kullanıcının. Bot ayarı değişmez. Tek bakış: kayıt yalnız 300
+  tekrarla, sonuç yazılmış deney yeniden çalıştırılmaz.

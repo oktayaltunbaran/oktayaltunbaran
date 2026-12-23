@@ -51,6 +51,9 @@ class Policy:
     funding: bool = True
     fee_mult: float = 1.0              # stres: komisyon x2 (yaklasik: stop/hedef fiyatlari ayni kalir)
     min_qv: float = 20e6
+    max_same_side: int = 0             # K2/E037: ayni yonde en cok N acik pozisyon (0 = kapali)
+    max_net: int = 0                   # K2/E038: |long - short| en cok N (0 = kapali)
+    max_new_per_bar: int = 0           # K2/E039: ayni mumda en cok K yeni giris (0 = kapali)
     log_skips: bool = False            # K1: atlanan her sinyali nedeniyle Result.skips'e yaz (sonuc degismez)
 
 
@@ -91,6 +94,7 @@ class Result:
     skipped_slots: int = 0
     skipped_guard: int = 0
     skipped_held: int = 0
+    skipped_rule: int = 0               # K2 kurallari (yalniz Policy.max_* acikken)
     rejected: int = 0
     resized: int = 0
     no_funding: int = 0
@@ -288,10 +292,37 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                 res.skips.extend((s, g) for s in cand)
             continue
         cand.sort(key=lambda s: (-s.adx, s.symbol))
-        res.skipped_slots += max(0, len(cand) - slots)
-        if pol.log_skips:
-            res.skips.extend((s, "slot_adx") for s in cand[slots:])
-        for s in cand[:slots]:
+        if pol.max_same_side or pol.max_net or pol.max_new_per_bar:
+            # K2 kurallari: ADX sirasiyla yururken kurali bozacak sinyal atlanir (slot harcamaz); RED sinyal motordaki
+            # gibi slot harcar ve kural sayimina girmez. Kurallar kapaliyken asagidaki cand[:slots] ile ayni.
+            n_side = {"long": 0, "short": 0}
+            for p_ in open_.values():
+                n_side[p_.sig.side] += 1
+            chosen, new = [], 0
+            for s in cand:
+                if len(chosen) >= slots:
+                    res.skipped_slots += 1
+                    if pol.log_skips:
+                        res.skips.append((s, "slot_adx"))
+                    continue
+                if s.reason != L.REJECTED and s.entry is not None:
+                    other = "short" if s.side == "long" else "long"
+                    if ((pol.max_same_side and n_side[s.side] + 1 > pol.max_same_side)
+                            or (pol.max_net and n_side[s.side] + 1 - n_side[other] > pol.max_net)
+                            or (pol.max_new_per_bar and new + 1 > pol.max_new_per_bar)):
+                        res.skipped_rule += 1
+                        if pol.log_skips:
+                            res.skips.append((s, "kural"))
+                        continue
+                    n_side[s.side] += 1
+                    new += 1
+                chosen.append(s)
+        else:
+            chosen = cand[:slots]
+            res.skipped_slots += max(0, len(cand) - slots)
+            if pol.log_skips:
+                res.skips.extend((s, "slot_adx") for s in cand[slots:])
+        for s in chosen:
             if s.reason == L.REJECTED or s.entry is None:
                 res.rejected += 1
                 if pol.log_skips:
