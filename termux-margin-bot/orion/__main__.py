@@ -114,6 +114,9 @@ def main(argv=None) -> int:
     ep.add_argument("--kaydet", action="store_true", help="asama 1 (dogrulama) sonucunu kayda yaz")
     ep.add_argument("--dokunulmaz", action="store_true",
                     help="asama 2: 2026 dokunulmaz testi AC (deney basina bir kez; yalniz kullanici onayiyla)")
+    e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
+    e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
+    e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
     sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
     sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     sp.add_argument("--json", action="store_true")
@@ -229,6 +232,15 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "e032":
+        from .lab import e032
+        reg = Registry(REGISTRY)
+        if a.on_kayit:
+            print(e032.preregister(reg))
+        if a.karar:
+            print(e032.decide(conn, reg))
+        print(e032.text(e032.coverage(conn, reg), reg.get(e032.EID)))
+        return 0
     if a.cmd == "e031":
         return e031_cmd(conn, a)
     if a.cmd == "d3":

@@ -109,6 +109,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `python -m orion odak` (salt okunur öneri). Her araştırma oturumu odak çıktısının ilk önerisiyle başlar. Kanıt
   seviyesi yalnız motor kaydından: 2 = PROMISING, 3 = ileriye dönük gölge; zayıf ipucu (FAILED ama CI > 0) odak
   DEĞİL. Alan başına ≤ 3 takip, alfa 0,05/2^k, üst üste 2 düşüş odağı bitirir; ön kayıt + kullanıcı onayı atlanmaz.
+- E032 (kullanıcı 23.12.2026, ROADMAP §34): odak kuralının ilk takibi, E013'ün ileriye dönük gölgesi. `orion/lab/e032.py`,
+  `python -m orion e032 [--karar]`. Pencere 24.12.2026–01.07.2027, Binance arşivi (aynı tanım; bot değişmedi). Ara çıktı
+  getiri göstermez; karar hazırlık tamamken (en erken Ağu 2027) TEK bakış. Pencere kuralı/eşiği değiştirilmez.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit

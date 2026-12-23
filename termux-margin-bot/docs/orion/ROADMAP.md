@@ -946,3 +946,29 @@ Görev metni: `docs/orion/SR_PROMPT.md`. Kullanıcı gözlemi: traderlar Supertr
 - Üç başarı koşulu da tutmadı. E031 FAILED; 2026 bu deney için harcandı.
 - Doğrulamadaki +0,120R çoklu deneme ve döneme özgü bir sonuçtu. Eğitimdeki sıfır etki (§32) bunu önceden işaret ediyordu.
 - E030 (D4, kullanıcı şeması TP %10 gölgesi) ayrı ön kayıtlı deneydir. Kendi tek bakış kuralına göre sürer; bu sonuçla durdurulmaz ama raporda birlikte okunmalı.
+
+## 34. E032 ön kaydı: E013 ileriye dönük gölge (23.12.2026, kullanıcı onayıyla, sonuçtan ÖNCE)
+
+Odak kuralının (`docs/orion/ODAK.md`) ilk takibi: alan E010, çapa E013, alfa 0,05. Kod `orion/lab/e032.py`, komut `python -m orion e032`.
+
+- **Kural, şema, evren:** E013'ün birebir aynısı.
+  - Hizalı `crowd_ls_pct` < 64,63 (E010 kayıtlı eşiği) → tut.
+  - Supertrend çıkışı, 25 çekirdek coin, likidite ≥ 20M$, funding dahil. Eşik yeniden hesaplanmaz.
+- **Neden bot değil arşiv:**
+  - Telefondaki T2 toplayıcısı oranı saatlik uçtan alıyor. E013'ün ölçüsü ise Binance arşivinin 5 dakikalık oranı (2 saatlik kovanın son ölçümü). İkisi aynı tanım değil.
+  - Arşiv aynı tanımı birkaç gün gecikmeyle `data.binance.vision`'a koyuyor. Değerlendirme aynı boru hattıyla sonradan yapılır; ölçü yine yalnız mum kapanışında bilinen veriden gelir.
+  - Bot ayarına, işleme, kasaya dokunulmaz. Kod değişikliği yalnız `orion/`.
+- **Pencere:** 24.12.2026 00:00 UTC → 01.07.2027 (dahil değil). Ön kayıt anında arşivin son mumu 21.12.2026; pencerede hiç veri yoktu.
+- **Hazırlık (sonuca bakmaz):**
+  - Arşiv pencere sonunu geçmiş olmalı.
+  - Pencere sinyallerinin ≥ %95'i kapanmış ve funding'i belli olmalı. Temmuz funding dosyası Ağustos başında gelir, yani karar en erken Ağustos 2027.
+  - ≥ %95'inde ölçü olmalı.
+- **Tek bakış:** `python -m orion e032 --karar` hazırlık tamamsa bir kez değerlendirir. Erken bakış yok, uzatma yok. Ara çıktılar getiri göstermez.
+- **Başarı:** TUT n ≥ 100, fark > 0, tek yönlü permütasyon p < 0,05, TUT ortalaması > 0, komisyon ×2'de TUT ortalaması > 0.
+- **Sonrası:**
+  - Geçerse durum TESTING kalır; SHADOW_TESTING / paper kararı kullanıcının.
+  - Düşerse FAILED. Odak kuralında bir düşüş sayılır; üst üste ikinci düşüş odağı bitirir.
+- **Güç (plan, sonuç değil):** 2026'da fark standart hatası ≈ 0,027R (1.181 sinyal). Pencerede beklenen ≈ 700 sinyal; standart hata ≈ 0,035R.
+  - 2026 etkisi (+0,032R) gerçek olsa bile tutma olasılığı düşük (kabaca %20–30).
+  - Düşmesi etkinin yokluğunu kanıtlamaz. Tutması ise yeni, temiz bir kanıt olur.
+- **Veri bütçesi:** Pencere, ST şeması ve çekirdek coinler için "görülmüş" sayılır.
