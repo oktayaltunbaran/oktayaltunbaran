@@ -107,6 +107,7 @@ def main(argv=None) -> int:
     d3p.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari")
     d3p.add_argument("--egitim", action="store_true", help="yalnizca egitim: tampon secimi + PBO (dogrulamaya bakmaz)")
     d3p.add_argument("--kaydet", action="store_true", help="sonuclari deney kaydina yaz (motor karari)")
+    sub.add_parser("odak", help="odak motoru: kazanc kaniti olan alani one alir (yalniz oneri, docs/orion/ODAK.md)")
     ep = sub.add_parser("e031", help="E031: E027 kurali botun gercek ST modunda (on kayit ROADMAP §31)")
     ep.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     ep.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari")
@@ -151,6 +152,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "golge":  # yalnizca botun veritabanini okur; ORION arsivine dokunmaz
         return golge_cmd(a)
+    if a.cmd == "odak":  # yalnizca deney kaydini okur
+        from .lab import focus
+        print(focus.text(focus.analyze(Registry(REGISTRY).experiments())))
+        return 0
     if a.cmd == "d4":  # yalnizca botun veritabanini okur
         return d4_cmd(a)
 

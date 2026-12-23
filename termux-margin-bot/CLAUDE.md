@@ -105,6 +105,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - E031 (kullanıcı 23.12.2026, ROADMAP §31–32): E027 kuralı botun gerçek ST modunda; `orion/lab/e031.py`,
   `python -m orion e031 [--kaydet] [--dokunulmaz]`. Aşama 1 (doğrulama, görülmüş) geçti; eğitimde etki yoktu (+0,003R).
   2026 kullanıcı onayıyla açıldı (§33): fark −0,062R → **FAILED**; 2026 bu deney için harcandı (yeniden açılamaz).
+- **Odak kuralı** (kullanıcı 23.12.2026: "kazanç bulunca o alana odaklan"): `docs/orion/ODAK.md`, `orion/lab/focus.py`,
+  `python -m orion odak` (salt okunur öneri). Her araştırma oturumu odak çıktısının ilk önerisiyle başlar. Kanıt
+  seviyesi yalnız motor kaydından: 2 = PROMISING, 3 = ileriye dönük gölge; zayıf ipucu (FAILED ama CI > 0) odak
+  DEĞİL. Alan başına ≤ 3 takip, alfa 0,05/2^k, üst üste 2 düşüş odağı bitirir; ön kayıt + kullanıcı onayı atlanmaz.
 - Trader verisi + kendini geliştirme görev metni: `docs/orion/TRADER_PROMPT.md` (T1–T5; liderlik tablosu kazıma yok).
 - Ar-Ge görev metni: `docs/orion/ARGE_PROMPT.md` (R1–R5, her aşama onayla). R1 portföy simülatörü
   `orion/lab/portfolio.py` (`python -m orion portfoy`): tek pozisyonda `bot/backtest.py` ile birebir eşit
