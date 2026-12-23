@@ -30,6 +30,7 @@ MAX_AGE = 15.0          # bundan eski fiyat "taze" sayilmaz
 WS_FRESH = 5.0          # son WebSocket mesaji bundan yeniyse yayin "canli"
 RESYNC_EVERY = 60.0     # yayin canliyken tam liste tazeleme (24 saat ucu, agirlik 40)
 WS_BACKOFF_MAX = 60.0
+WS_SILENT = 15.0        # baglanti bu kadar sn veri getirmezse kopar (ilk baglantida siradaki adres denenir)
 # Binance USD-M herkese acik piyasa yayini; ilki reddedilirse sonraki denenir (adres degisikligine karsi)
 BINANCE_WS_URLS = ("wss://fstream.binance.com/market/ws/!miniTicker@arr",
                    "wss://fstream.binance.com/ws/!miniTicker@arr")
@@ -348,7 +349,11 @@ class LiveFeed:
         self._count("binance:ws-connect")
         try:
             ws.settimeout(1.0)
+            last_data = time.monotonic()
             while not self._stop.is_set() and self.active:
+                # Telefonda goruldu: el sikismasi tamam ama veri hic gelmeyen adreste sonsuza kadar kalinmasin
+                if time.monotonic() - last_data > WS_SILENT:
+                    raise TimeoutError(f"{WS_SILENT:g} sn veri yok (sessiz baglanti)")
                 msg = ws.recv()
                 if msg is None:
                     continue
@@ -357,6 +362,7 @@ class LiveFeed:
                 except ValueError:
                     continue
                 if rows:
+                    last_data = time.monotonic()
                     self._ws_merge(rows)
         finally:
             ws.close()

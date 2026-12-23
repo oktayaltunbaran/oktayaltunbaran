@@ -37,7 +37,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - **Şema değişikliği (kullanıcı kararı 23.12.2026, E036 sonrası, ROADMAP §38):** paper'da Supertrend moduna geçildi:
   `ayar RISK_MODE=risk RISK_PER_TRADE_USDT=21 MARGIN_USDT=300` + `sv restart`. Kullanıcı çalıştırdığını bildirdi; çıktı
-  sohbette görülmedi (`/durum` ile doğrulanacak). Ayarlar `orion.lab.labels.schemes()[1]` (araştırmanın ST şeması) ile
+  sohbette görülmedi; 23.12.2026 17:48'de `/sapma` yanıtıyla doğrulandı (risk modu dışında komut "yalnız Supertrend" derdi). Ayarlar `orion.lab.labels.schemes()[1]` (araştırmanın ST şeması) ile
   birebir aynı (geçici `.env` ile test edildi). Stop > `MAX_SL_PCT` (6) sinyaller açılmaz → çok daha seyrek işlem.
   Geçişten önce açılan işlemler kendi sabit TP/SL'siyle kapanır (`meta.risk_mode=fixed`). `bot/shadow.py` ve
   `bot/level_shadow.py` yalnız sabit şemada çalışır: E024/E030 gölge kayıtları durdu; E024'ün sorusunu artık gerçek
@@ -225,6 +225,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (son mesaj ≤ 5 sn) REST fiyat ucu çağrılmaz, 60 sn'de bir 24 saat ucuyla tam liste; koparsa REST yedeği, artan
   bekleme. SSE yayın canlıyken 1 sn, değilse 2 sn. Testlerde `LiveFeed(..., ws_urls=())` ver (ağa çıkmasın).
   Telefonda doğrulandı (23.12.2026: WebSocket canlı, 776 coin).
+  Sessizlik bekçisi (23.12.2026, telefonda "bağlandı · 0 mesaj" görüldü, REST 2 sn yedeğine düşmüştü): bağlantı
+  `WS_SILENT` (15 sn) veri getirmezse koparılır; hiç veri gelmediyse sıradaki adres denenir.
 - İlk açılış (23.12.2026, telefonda portföy 2,75 sn, özet 9,8 sn ölçüldü): `prices()` akış kapalıysa `feed.lease(30)` +
   `wait_fresh` (≤ `FEED_WAIT` 3 sn, sonra eski ccxt yolu). `overview()` blokları `_block_bg` ile paralel ve tek uçuş;
   eski veri hemen döner (yaşı/BAYAT rozeti), hiç verisi olmayan blok `OVERVIEW_WAIT` (1,5 sn) sonra `loading` döner,

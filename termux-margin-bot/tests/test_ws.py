@@ -228,6 +228,38 @@ class TestFeedWebSocket(unittest.TestCase):
         self.assertFalse(f.ws_live())
         self.assertGreaterEqual(f.snapshot()["binance"]["ws"]["errors"], 1)
 
+    def test_silent_connection_switches_url(self):
+        """Telefonda goruldu (23.12.2026): WebSocket 'baglandi · 0 mesaj' kaldi, ikinci adrese hic gecilmedi."""
+        from unittest import mock
+        tried = []
+
+        class Silent:                                  # el sikismasi tamam, veri hic gelmiyor
+            def settimeout(self, t):
+                pass
+
+            def recv(self):
+                time.sleep(0.02)
+                return None
+
+            def close(self):
+                pass
+
+        class Talker(Silent):
+            def recv(self):
+                time.sleep(0.02)
+                return json.dumps([mini("BTCUSDT", 321, 300)])
+
+        def factory(u):
+            tried.append(u)
+            return Silent() if u == "wss://a/x" else Talker()
+        with mock.patch.object(live, "WS_SILENT", 0.3):
+            f = self.feed(["wss://a/x", "wss://b/x"], factory).start()
+            f.subscribe([])
+            self.assertTrue(self.wait(lambda: f.ws_live(), 6))
+        self.assertEqual(tried[:2], ["wss://a/x", "wss://b/x"])
+        self.assertGreaterEqual(f.ws["errors"], 1)     # sessizlik hata sayilir
+        self.assertEqual(f.price("BTC/USDT")[0], 321.0)
+
     def test_no_connection_without_subscribers(self):
         tried = []
         f = self.feed(["wss://a/x"], lambda u: tried.append(u)).start()
