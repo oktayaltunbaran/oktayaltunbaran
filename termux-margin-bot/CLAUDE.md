@@ -166,7 +166,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - K3 (23.12.2026, ROADMAP §43): `python -m orion k3`. 5–20M$ bandı ST modunda ≥ 20M$'a benzer (+0,095R, GA ∋ 0).
   **Kullanıcı hedefi: "9 işlemden 7–8'i başarılı"** (kazanma oranı). Veri: yakın TP / uzak SL ile %78–90 kazanma
   mümkün ama %75 üstü her TP/SL hücresi zararda (iyimser sınırda bile); ST modu %34 kazanıp kârlı. Kazanma oranı ile
-  kârlılığı karıştırma; kullanıcıya bu ödünleşimi açıkça göster. Giriş gecikmesi telefondan ölçüm bekliyor.
+  kârlılığı karıştırma; kullanıcıya bu ödünleşimi açıkça göster.
+- Giriş gecikmesi telefon ölçümü (23.12.2026, 41 işlem): ortanca 11,5 dk, fiyat etkisi −31,48$ (≈ −0,037R/işlem,
+  ST'nin simüle +0,12R'sinin ~üçte biri; anlamlı değil, aykırı değerli). Telefon K0 sürümünde (612 test). Paralel
+  ön-çekim sonrası tur süresi ("Son analiz") ve yeni işlemlerin gecikmesi henüz doğrulanmadı.
 
 ## 2c. Mobil panel Ar-Ge
 

@@ -1213,3 +1213,19 @@ o mumları kazanç sayar.
 - Hiçbir hücre GA'sı sıfırın üstünde değil. Bu bir sabit TP/SL araştırması değil (D3/R3'te FAILED); yalnız kullanıcının
   hedefini veriyle karşılaştırma.
 - Giriş gecikmesi ölçülmedi: telefondaki `python main.py giris-gecikmesi paper` çıktısı gerekiyor (kullanıcıdan).
+
+**Giriş gecikmesi (telefon ölçümü, kullanıcı 23.12.2026, `giris-gecikmesi paper`; kullanıcının ekran görüntüsünden):**
+- Kapsam: 41 işlem (39 kapanmış); sabit şema ve ST modu işlemleri karışık.
+- Gecikme: sinyal mumu kapanışından girişe ortanca 11,5 dk, en uzun 32,7 dk.
+- Fiyat etkisi: toplam −31,48$ (ort −%0,06; aleyhte 24/41), ayrıca simüle kayma −30,07$. Kapanmış işlemlerin net K/Z'si −98,40$.
+- Gruplar (n küçük, eğim yok):
+  - 1–5 dk: n 4, +%0,03;
+  - 5–15 dk: n 25, −%0,08;
+  - ≥ 15 dk: n 12, −%0,04.
+- Etki aykırı değerlerden geliyor: PUMPFUN −%1,80, PUMP −%1,61, KORU −%1,51.
+- Yorum:
+  - −0,77$/işlem ≈ −0,037R; ST modunun simülasyondaki +0,12R'sinin yaklaşık üçte biri. Simülasyon girişi mum kapanışında varsayar, gecikme ek maliyettir.
+  - Kanıt zayıf: 24/41 aleyhte işlem, binom testinde anlamlı değil.
+  - Gecikmenin nedeni sinyallerin tur sonunda ADX sırasıyla açılması (strateji kararı, kullanıcının).
+  - K1'e göre ADX sırasının yararı kanıtlı değil.
+  - Paralel ön-çekim (tur ~11 → ~2–3 dk hedefi) gecikmeyi kendiliğinden kısaltmalı; telefonda "Son analiz (N sn)" ile doğrulanacak.
