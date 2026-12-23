@@ -92,6 +92,12 @@ Bir iş, beş rolden biri itiraz ederse durur ve kullanıcıya sorulur.
 - **Başarı:** Alt sınıra inme olasılığı ve en büyük düşüş KÖTÜLEŞMEDEN medyan bitiş artar.
   - Doğrulama görülmüş olduğu için karar ileriye dönük gölgeyle teyit edilir.
 
+**K1 durumu (23.12.2026, kullanıcı: "Başla"):** ölçüm tamam (`python -m orion k1`, ROADMAP §39).
+- Hipotez desteklenmedi: kilitlerin atladığı sinyaller alınanlardan anlamlı iyi değil; seri kilidi atladıklarında daha kötü.
+- Günlük limit ve alt sınır 2021–2025'te hiç devreye girmedi.
+- Atlamaların çoğu 9 slot sınırından (%36); bu aynı yönde yığılma sorusu → K2.
+- Karşı-olgusal deney açılmadı (gerekçe yok).
+
 ### K2 — Portföy yığılması (risk mekaniği)
 - **Ölç:** Aynı yöndeki açık pozisyon sayısının dağılımı; ≥ 5 aynı yön varken günlük zarar kuyruğu.
 - **Ön kayıtlı kural adayları:**

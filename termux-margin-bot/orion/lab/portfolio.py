@@ -51,6 +51,7 @@ class Policy:
     funding: bool = True
     fee_mult: float = 1.0              # stres: komisyon x2 (yaklasik: stop/hedef fiyatlari ayni kalir)
     min_qv: float = 20e6
+    log_skips: bool = False            # K1: atlanan her sinyali nedeniyle Result.skips'e yaz (sonuc degismez)
 
 
 @dataclass
@@ -97,6 +98,8 @@ class Result:
     halted_at: Optional[int] = None     # bakiye en dusuk sinirin altina indigi an
     max_dd: float = 0.0                 # gerceklesen bakiye egrisinde en buyuk dusus ($)
     guard_hits: Dict[str, int] = field(default_factory=dict)
+    skips: List[Tuple["Sig", str]] = field(default_factory=list)   # yalniz Policy.log_skips
+    taken: List["Sig"] = field(default_factory=list)                # yalniz Policy.log_skips
 
 
 def scheme_cfg(scheme: str, base: Optional[Settings] = None) -> Settings:
@@ -265,30 +268,45 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
         close_until(t)
         cand = [s for s in by_t[t] if s.symbol not in open_]
         res.skipped_held += len(by_t[t]) - len(cand)
+        if pol.log_skips:
+            res.skips.extend((s, "acik") for s in by_t[t] if s.symbol in open_)
+            res.skips.extend((s, "ayni_mum") for s in cand if last_exit.get(s.symbol, -1) > s.bar_ts + s.off)
         cand = [s for s in cand if last_exit.get(s.symbol, -1) <= s.bar_ts + s.off]   # bu mumda kapanan coin
         if not cand:
             continue
         slots = pol.max_positions - len(open_)
         if slots <= 0:
             res.skipped_slots += len(cand)
+            if pol.log_skips:
+                res.skips.extend((s, "slot_dolu") for s in cand)
             continue
         g = guard(t)
         if g:
             res.skipped_guard += len(cand)
             res.guard_hits[g] = res.guard_hits.get(g, 0) + 1
+            if pol.log_skips:
+                res.skips.extend((s, g) for s in cand)
             continue
         cand.sort(key=lambda s: (-s.adx, s.symbol))
         res.skipped_slots += max(0, len(cand) - slots)
+        if pol.log_skips:
+            res.skips.extend((s, "slot_adx") for s in cand[slots:])
         for s in cand[:slots]:
             if s.reason == L.REJECTED or s.entry is None:
                 res.rejected += 1
+                if pol.log_skips:
+                    res.skips.append((s, "red"))
                 continue
             free = eq - sum(p.margin for p in open_.values())
             try:
                 pl = plan(cfg, s, free)
             except RiskReject:
                 res.rejected += 1
+                if pol.log_skips:
+                    res.skips.append((s, "sermaye"))
                 continue
+            if pol.log_skips:
+                res.taken.append(s)
             key = (s.symbol, s.entry_ts)
             if key not in label_qty:
                 label_qty[key] = plan(cfg, s, cfg.paper_start_equity).base_qty

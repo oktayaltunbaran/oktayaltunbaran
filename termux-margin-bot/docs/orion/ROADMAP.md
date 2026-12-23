@@ -1080,3 +1080,37 @@ Doğrulama 2024-07..2025-12, 9.327 likit sinyal, kullanıcı şeması TP %10 / S
   - Yolların %18'inde de alt sınıra iniyor; düşüş riski var.
 - **Durum:** E036 TESTING (insan kararı). Bot ayarı değişmedi; şema seçimi kullanıcının.
 - 2026 bu karşılaştırma için harcandı.
+
+## 39. K1: kilitler büyük kazananları kaçırıyor mu? (23.12.2026, kullanıcı: "Başla"; sayım, karar değil)
+
+`orion/lab/k1.py`, `python -m orion k1` (salt okunur; kayıt defterine yazmaz, deney değil). Botun gerçek ST modu, telefon
+ayarları (9 poz, günlük 200$, 6 seri, alt sınır 2000$), 2021-01..2025-12, ≥ 20M$; **2026 kullanılmadı**. Simülatöre
+`Policy.log_skips` eklendi (sonucu değiştirmez, testli): her sinyalin kaderi kaydedilir. Sinyalin "tek başına" R'si = etiket
+sonucu (+ gerçek funding) / 21$. En iyi %10 eşiği tüm alınabilir sinyallerde ≥ +1,62R; en iyi %10'un toplamı +1.248,6R,
+tüm sinyallerin toplamı +414,7R. Güven aralığı gün-küme bootstrap (aynı günün sinyalleri birlikte; bağımsız sayım
+aralığı belirgin dar gösteriyordu).
+
+| Kader | n | ort R | %95 GA (gün-küme) | en iyi %10 payı |
+|---|---|---|---|---|
+| alındı | 1.631 | +0,120 | [+0,017, +0,235] | %9,4 |
+| aynı mumda kapanan coin (bot kuralı) | 305 | +0,184 | [−0,029, +0,445] | %7,5 |
+| 9 slot dolu | 774 | +0,106 | [−0,074, +0,312] | %12,0 |
+| aynı mumda ADX sırasında geride kaldı | 441 | +0,264 | [−0,043, +0,572] | %12,7 |
+| 6 kayıp seri kilidi | 254 | −0,139 | [−0,301, +0,027] | %6,3 |
+
+Bulgular:
+- **Hipotez (kilitler kazananı kesiyor) desteklenmedi.** Hiçbir kader grubunun ortalaması alınan işlemlerden
+  anlamlı farklı değil; en iyi %10 payları %6–13 (tarafsız = %10).
+- **Seri kilidi koruyor, kesmiyor:** atladığı sinyaller daha kötü (eğitim −0,226R [−0,407, −0,029], en iyi dilim %4,4);
+  doğrulamada nötr (+0,086R, GA sıfırı kapsar). Değiştirme gerekçesi yok.
+- **Günlük 200$ ve 2000$ alt sınır bu dönemde hiç devreye girmedi.** 9 × 21$ = 189$ < 200$: günlük limit ancak aynı
+  gün yeniden girişlerle dolar. Alt sınıra inilmedi (bitiş 7.105$, en büyük düşüş 753$).
+- **Asıl atlama slotlardan:** sinyallerin %36'sı (1.215) 9 pozisyon sınırı yüzünden alınmadı; ortalamaları alınanlarla
+  aynı ölçekte (+0,106 / +0,264). ADX'te geride kalanların ortalaması alınanlardan yüksek ama GA geniş: **ADX önceliği
+  işe yarıyor diye bir kanıt yok** (zayıf ipucu, kural değil).
+- Slot sayısını artırmak bir **risk ayarıdır** (kullanıcının; `MAX_OPEN_POSITIONS` izinli 1..10) ve atlanan sinyaller
+  zaten açık olanlarla aynı yönde, aynı anda geliyor (K2 yığılma). Önce K2 ölçülmeli.
+- Giriş gecikmesi ölçülemedi (arşivde yalnız 2s mum); telefondaki `giris-gecikmesi` ölçümüyle K3'te.
+- Bu döneme defalarca bakıldı ve ST şeması için 2026 harcandı (E031, E036): buradan çıkacak bir kural ancak ön kayıt +
+  ileriye dönük gölgeyle sınanabilir. K1 karşı-olgusal deneyleri (seri kilidi yerine düşüş kilidi vb.) gerekçesi
+  çıkmadığı için **açılmadı**.

@@ -154,6 +154,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   sonunda try/except ile çağrılır (işlemi asla etkilemez), "alt" durumuna giriş/çıkışta bir kez bildirir
   (`meta` anahtarı `drift:state`). `/sapma` (hızlı komut) ve `python main.py sapma` salt okunur. Ayar/strateji değiştirmez.
   Strateji/simülatör ayarı değişirse referans yeniden üretilmeli.
+- K1 tamam (23.12.2026, ROADMAP §39): `python -m orion k1` (sayım, 2021–2025, 2026 kullanılmaz). `Policy.log_skips`
+  her sinyalin kaderini `Result.skips`/`taken`'a yazar (sonuç değişmez). Kilitler kazananı kesmiyor; seri kilidi
+  koruyor; günlük limit/alt sınır hiç devreye girmedi; atlamaların %36'sı 9 slot sınırından → K2. Karşı-olgusal deney
+  açılmadı. Güven aralıklarında gün-küme bootstrap kullan (aynı gün sinyalleri bağımsız değil).
 
 ## 2c. Mobil panel Ar-Ge
 
