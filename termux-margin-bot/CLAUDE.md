@@ -160,7 +160,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   açılmadı. Güven aralıklarında gün-küme bootstrap kullan (aynı gün sinyalleri bağımsız değil).
 - K2 ölçümü tamam (23.12.2026, ROADMAP §40): `python -m orion k2` (sayım, 2021–2025). Yığılma yaygın (%40 mumda ≥ 5
   aynı yön), eş sonuç beklenenin 2,3 katı, en kötü %5 günün %82'si yığılmalı; ortalama R kalabalıkta bozulmuyor.
-  Kural adayları sınanmadı: ön kayıt + kullanıcı onayı bekliyor.
+  E037–E039 (aynı yön ≤ 5 / net ≤ 5 / mum başına ≤ 3; `orion/lab/k2mc.py`, `python -m orion k2mc`, eşli gün-blok MC,
+  ROADMAP §41–42) üçü de FAILED; E037 MC'de kuyruğu kısalttı ama gerçek sırada tutmadı (zayıf ipucu, kural değil).
+  Simülatörde `Policy.max_same_side/max_net/max_new_per_bar` (0 = kapalı). Taban ST modu MC'de %14 alt sınıra iniyor.
 
 ## 2c. Mobil panel Ar-Ge
 

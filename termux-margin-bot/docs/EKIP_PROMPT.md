@@ -111,7 +111,9 @@ Bir iş, beş rolden biri itiraz ederse durur ve kullanıcıya sorulur.
 - Açık mumların %40'ında aynı yönde ≥ 5 pozisyon; aynı mumdaki girişler beklenenin 2,3 katı sıklıkla aynı sonucu veriyor.
 - En kötü %5 günün %82'si yığılmalı; ama ortalama R kalabalığa girişte bozulmuyor.
 - En kötü gün −139$, en kötü ay −408$.
-- Kural adayları sınanmadı (ön kayıt + onay bekliyor).
+- Kural adayları E037–E039 olarak ön kayda alındı (ROADMAP §41) ve eşli MC ile sınandı (§42): üçü de FAILED.
+  - E037 (aynı yön ≤ 5) MC'de kuyruğu kısalttı ama gerçek sırada koşulları tutmadı → zayıf ipucu.
+  - K2 kapandı; bot ayarı değişmedi.
 
 ### K3 — Yürütme ve evren
 - **Giriş gecikmesi:** ST modunda yeniden ölç (`giris-gecikmesi`).

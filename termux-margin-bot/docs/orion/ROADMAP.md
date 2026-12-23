@@ -1162,3 +1162,23 @@ yürürken kuralı bozacak sinyal atlanır ve slot harcamaz; RED sinyal motordak
 - **Karar:** geçen TESTING kalır (görülmüş veri: kanıt değil, ön değerlendirme; teyit yalnız ileriye dönük + kullanıcı
   kararı); kalan FAILED. Birden fazlası geçerse seçim kullanıcının. Bot ayarı değişmez. Tek bakış: kayıt yalnız 300
   tekrarla, sonuç yazılmış deney yeniden çalıştırılmaz.
+
+## 42. E037–E039 sonucu (23.12.2026, tek bakış, `python -m orion k2mc --kaydet`) → üçü de FAILED
+
+Taban (ST modu, telefon ayarları, 2021-01..2025-12, görülmüş): gerçek sıra bitiş 7.105$, düşüş 753$, en kötü gün −139$,
+en kötü ay −408$, 1.631 işlem; eşli MC (300) medyan bitiş 6.705$, düşüş %95 1.852$, alt sınıra inme **%14**.
+
+| Deney | Gerçek sıra bitiş / düşüş / en kötü gün / ay | Eşli MC medyan fark (gün / ay / düşüş / bitiş) | Alt sınır | Kalan koşul |
+|---|---|---|---|---|
+| E037 aynı yön ≤ 5 | 6.083$ / 807$ / −121$ / −228$ | +25$ / +88$ / −246$ / −%7,2 | %6 | gerçek sıra düşüş ve bitiş (−%14,4) |
+| E038 net ≤ 5 | 5.837$ / 938$ / −139$ / −487$ | +8$ / +32$ / −125$ / −%3,7 | %11 | gün, ay, düşüş, bitiş |
+| E039 mum başına ≤ 3 | 5.564$ / 809$ / −157$ / −425$ | −6$ / −1$ / +41$ / −%14,3 | %22 | beşi de |
+
+- Ön kayıtlı koşullara göre üçü de **FAILED**; eşikler değiştirilmez.
+- E039 her ölçüde kötü: ADX sırasında ilk 3'ü almak kuyruğu kısaltmıyor, kârı düşürüyor.
+- E037 **zayıf ipucu (kural değil):** MC'de her kuyruk ölçüsü iyileşti (alt sınıra inme %14 → %6), medyan bitiş −%7,2;
+  ama gerçek tarihte düşüş arttı ve bitiş %14 düştü. Ön kayıtlı koşulun gerçek sıra kısmı tutmadı. Bu ipucu takip
+  edilecekse yeni kimlik + yalnız ileriye dönük veri gerekir; görülmüş dönemde eşik ayarlamak yasak.
+- Yan bulgu (taban): telefon ayarlarıyla ST modu 5 yıllık MC yollarının **%14'ünde 2.000$ alt sınırına iniyor**; gerçek
+  sıra (7.105$) MC medyanının (6.705$) üstünde, yani tarih ortalamadan şanslı geçmiş.
+- Bot ayarı değişmedi. K2 kapandı.
