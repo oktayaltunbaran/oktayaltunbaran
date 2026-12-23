@@ -762,7 +762,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-631 test (ağ gerektirmez):
+633 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -778,7 +778,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_panel_diag` | Eşitlik bekçisi (P6): Telegram kod yolu = panel API (9 sayı), farkı yakalar, salt okunur; JS hata günlüğü: anahtar/token/e-posta ayıklanır, çerez + Origin + CSRF + boyut + ayrı hız sınırı (işlem bütçesini yemez) |
 | `test_retarget` | TP ayarı değişince açık pozisyonların hedefi: yeni işlemle aynı formül, ayar aynıysa dokunulmaz (eski işlemlerde çıkarımla), iz süren/başka mod/risk modu hariç, simülasyonda geriye dönük kâr yok, canlıda önce yeni hedef emri sonra eskisinin iptali, fiyat geçmişse stop bekçisi kârı alır, hata olursa eski hedef kalır |
 | `test_live` | Canlı akış (H1): Binance/Bybit/OKX ham uç ayrıştırma (teslimli/USDT dışı atlanır), abone yokken borsaya istek yok, ağırlık bütçesi ≤ 150/dk, bayat fiyat gösterilmez, hata sonrası son iyi değer yaşıyla, pozisyon K/Z = Telegram formülü, eksik fiyat uydurulmaz, DB imzası, fiyat listesi ccxt'siz, `/api/stream` kimlik/izleme listesi/4 bağlantı sınırı/Server-Timing; ilk açılış: akış yokken fiyat isteği akışı kısa süre başlatır (ccxt yok), piyasa özeti blokları paralel + eski veri hemen (tazeleme arka planda), hiç verisi olmayan blok "yükleniyor" (uydurma yok, tek uçuş) |
-| `test_entry_delay` | Alım gecikmesi ölçümü (`python main.py giris-gecikmesi`): sinyal mumu kapanışı → giriş süresi, fiyat etkisi long/short yönü, paper simüle kaymanın ayrılması, gecikme grupları, sinyal fiyatı yoksa uydurmadan atlama, veritabanı salt okunur |
+| `test_entry_delay` | Alım gecikmesi ölçümü (`python main.py giris-gecikmesi`): sinyal mumu kapanışı → giriş süresi, fiyat etkisi long/short yönü, paper simüle kaymanın ayrılması, gecikme grupları, sinyal fiyatı yoksa uydurmadan atlama, veritabanı salt okunur, `--sonra TARIH [SAAT]` (UTC) ile yalnız o andan sonra açılan işlemler |
 | `test_prefetch` | Paralel mum ön-çekimi: kanal başına ayrı ccxt istemcisi (botunki kullanılmaz), en fazla 4 kanal, ön-çekilen mum istek atmadan okunur (tek kullanım), artımlı istekte küçük limit (Binance ağırlığı 1), hata → eski sıralı yol, iptal; motor: sıralı yolla aynı kararlar, beklerken panel kapatma işlenir |
 | `test_orion_levels` | ORION D1 destek/direnç ölçüleri (s1): pivot ancak 3 mum sonra bilinir, rastgele yürüyüşlerde bakış-ileri yok, gelecek mumlar değeri değiştirmez, elle hesaplanmış long/short ayna örneği, eksik geçmiş/ATR uydurulmaz, açık alan sınırı; D1 yalnız eğitimi ve sonuçsuz sütunları okur; D2 eleme yönü ön kayıtla aynı, birincil şema TP %10, kapı seviye ölçülerini tanır; D3 engel fiyatı room ile tutarlı ve geleceğe bakmaz, hedef kuralları (tampon, başabaş, E029 yedeği), hedef verilmeyen tekrar = replay_fx; E031 kuralı E027 eşiğiyle birebir, aşama 1 kayıtlı değilken 2026 açılmaz |
 | `test_level_shadow` | ORION D4 (E030) destek yakınlığı gölgesi: ölçü = ORION tanımı, tahmin bir kez yazılır (ölçü yoksa boş), aylık eşik yalnız önceki aydan ve değişmez, bozuk gölge gerçek işlemi durdurmaz, sabit şema dışında kapalı, rapor salt okunur + tek bakış |

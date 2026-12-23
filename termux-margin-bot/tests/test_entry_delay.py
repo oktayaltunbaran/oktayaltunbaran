@@ -85,6 +85,39 @@ class TestCli(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(cmd_entry_delay(["xyz"], cfg), 2)
 
+    def test_since_filters_by_open_time(self):
+        """Kullanici 23.12.2026: yeni islemleri ayri gormek icin tarih secenegi (UTC, acilis zamanina gore)."""
+        from bot.__main__ import cmd_entry_delay
+        cfg = settings()
+        st = Storage(cfg.data_dir / "bot.sqlite3")
+        st.insert_trade(trade(delay_s=400, mkt=100.5))                    # BAR + TF + 400 sn'de acildi
+        late = trade(delay_s=60, mkt=100.1)
+        late.opened_at = BAR + 3 * TF
+        st.insert_trade(late)
+        st.close()
+        cut = entry_delay.parse_since(["2023-11-15T01:00"])           # BAR+TF ile BAR+3TF arasi
+        self.assertTrue(BAR + TF + 400_000 < cut <= BAR + 3 * TF)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(cmd_entry_delay(["paper", "--sonra", "2023-11-15T01:00"], cfg), 0)
+        out = buf.getvalue()
+        self.assertIn("1 islem", out)
+        self.assertIn("15.11 01:00 UTC", out)
+        self.assertIn("Turkiye 15.11 04:00", out)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(cmd_entry_delay(["--sonra", "2023-11-15", "01:00"], cfg), 0)   # bosluklu bicim, mod varsayilan
+        self.assertIn("1 islem", buf.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cmd_entry_delay(["paper", "--sonra", "dun"], cfg), 2)          # gecersiz tarih
+            self.assertEqual(cmd_entry_delay(["paper", "--sonra"], cfg), 2)
+
+    def test_parse_since_formats(self):
+        self.assertEqual(entry_delay.parse_since(["2026-12-23"]), 1797984000000)
+        self.assertEqual(entry_delay.parse_since(["2026-12-23", "14:00"]), 1797984000000 + 14 * 3600_000)
+        self.assertEqual(entry_delay.parse_since(["23.12.2026", "14:00"]), 1797984000000 + 14 * 3600_000)
+        self.assertIsNone(entry_delay.parse_since(["xyz"]))
+
     def test_reader_connection_is_read_only(self):
         cfg = settings()
         Storage(cfg.data_dir / "bot.sqlite3").close()

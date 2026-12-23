@@ -186,6 +186,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   bunu değiştirmek strateji kararıdır (kullanıcının). Ölçüm: `python main.py giris-gecikmesi [paper|live]`
   (`bot/entry_delay.py`, salt okunur; `meta.signal_close` → giriş). Telefonda 36 işlem: ortanca 11,5 dk, fiyat
   etkisi −24,43 $ (işlem başı ≈ −0,68 $), net K/Z −14,17 $.
+  `--sonra TARIH [SAAT]` (kullanıcı 23.12.2026: "yeni işlemleri ayrı göreyim"): tarih UTC (botun her yerdeki saati),
+  açılış zamanına göre süzer, sınırı Türkiye saatiyle de yazar. Biçimler `entry_delay.SINCE_FORMATS`.
 - Paralel tarama (kullanıcı onayı 23.12.2026): `MarketData.prefetch` turun mumlarını 4 kanalla (`PREFETCH_WORKERS`,
   kanal başına ayrı ccxt istemcisi, piyasa listesi kopyalanır) sırayla önceden çeker; `run_cycle` her coinde
   `_wait_prefetch` ile bekler (beklerken `poll_quick` + `process_urgent_commands`). Karar, sıra, DB yazımı ana iş

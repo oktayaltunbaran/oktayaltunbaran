@@ -11,7 +11,7 @@
   python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
   python -m bot kasa test | parola | sil
   python -m bot panel-pin [sil]      -> mobil panel icin kalici giris PIN'i belirle / kaldir
-  python -m bot giris-gecikmesi [paper|live] -> alim gecikmesinin giris fiyatina etkisi (yalniz okur)
+  python -m bot giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]] -> alim gecikmesinin giris fiyatina etkisi (yalniz okur; tarih UTC)
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
 """
 
@@ -518,9 +518,20 @@ def cmd_entry_delay(args, cfg=None) -> int:
     from .storage import Storage
 
     cfg = cfg or load_settings()
+    usage = ("Kullanim: python main.py giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]]\n"
+             "  TARIH UTC: 2026-12-23 | 2026-12-23 14:00 | 23.12.2026 14:00 (Turkiye saati = UTC + 3)")
+    args = list(args)
+    since = None
+    if "--sonra" in args:
+        i = args.index("--sonra")
+        since = entry_delay.parse_since(args[i + 1:])
+        args = args[:i]
+        if since is None:
+            print(usage)
+            return 2
     mode = args[0] if args else cfg.mode
-    if mode not in ("paper", "live"):
-        print("Kullanim: python main.py giris-gecikmesi [paper|live]")
+    if mode not in ("paper", "live") or len(args) > 1:
+        print(usage)
         return 2
     path = cfg.data_dir / "bot.sqlite3"
     if not path.exists():
@@ -533,6 +544,9 @@ def cmd_entry_delay(args, cfg=None) -> int:
         trades = [t for t in st.closed_trades(0, mode=mode)] + [t for t in st.open_trades() if t.mode == mode]
     finally:
         conn.close()
+    if since is not None:
+        trades = [t for t in trades if t.opened_at >= since]
+        print(entry_delay.since_label(since))
     s = entry_delay.summarize(trades, cfg.timeframe_ms, cfg.slippage_pct)
     print(entry_delay.report(s, mode))
     w = entry_delay.worst(s)

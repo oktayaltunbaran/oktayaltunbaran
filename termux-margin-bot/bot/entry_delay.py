@@ -97,3 +97,25 @@ def worst(s: Dict[str, Any], n: int = 5) -> List[str]:
     rows = sorted(s["rows"], key=lambda r: r["drift_usd"], reverse=True)[:n]
     return [f"#{r['id']} {r['symbol']} {r['side']} · {_dur(r['delay_s'])} · {fmt.usd(-r['drift_usd'])} $ "
             f"({fmt.pct(-r['drift_pct'])})" for r in rows if r["drift_usd"] > 0]
+
+
+SINCE_FORMATS = ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%d.%m.%Y %H:%M", "%d.%m.%Y")
+TR_OFFSET_MS = 3 * 3600 * 1000   # Turkiye UTC+3 (yaz saati yok); yalniz ekranda bilgi icin
+
+
+def parse_since(tokens: List[str]) -> Optional[int]:
+    """'2026-12-23', '2026-12-23 14:00', '2026-12-23T14:00', '23.12.2026 14:00' -> UTC ms. Gecersizse None."""
+    from datetime import datetime, timezone
+    txt = " ".join(t.strip() for t in tokens if t.strip())
+    for f in SINCE_FORMATS:
+        try:
+            return int(datetime.strptime(txt, f).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        except ValueError:
+            continue
+    return None
+
+
+def since_label(ms: int) -> str:
+    from datetime import datetime, timezone
+    tr = datetime.fromtimestamp((ms + TR_OFFSET_MS) / 1000, tz=timezone.utc).strftime("%d.%m %H:%M")
+    return f"{fmt.ts_str(ms)} (Turkiye {tr}) sonrasi acilan islemler"
