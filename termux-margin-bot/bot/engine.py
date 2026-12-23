@@ -108,6 +108,7 @@ class Engine:
         self.commands: "queue.Queue[Dict[str, Any]]" = queue.Queue()  # panel -> ana dongu
         self._capture: Optional[List[str]] = None
         self._deferred: List[Dict[str, Any]] = []  # dongu sirasinda gelen, sonra islenecek komutlar
+        self._held_commands: List[Dict[str, Any]] = []  # tur sirasinda gelen acil olmayan panel komutlari
         self.reconciled = not isinstance(self.broker, LiveBroker)  # paper: uzlastirma gerekmez
         self._last_reconcile_try = 0.0
         self._last_auth_notice = 0.0
@@ -284,6 +285,7 @@ class Engine:
                 return
             self.live = {**self.live, "cycle_progress": (i, len(syms))}
             self.poll_quick()
+            self.process_urgent_commands()  # panelden Kapat / Tumunu kapat / Acil durdurma beklemez
             if net_fail >= 8:
                 # Ag/borsa erisimi yok: yuzlerce coinde 15 sn'lik zaman asimlarini beklemek yerine
                 # turu yarida birak, 2 dk sonra kaldigi yerden dene (islenen mumlar tekrar islenmez).
@@ -954,6 +956,9 @@ class Engine:
     # ------------------------------------------------------------ panel komut kuyrugu
     PANEL_ACTIONS = {"approve", "reject", "close", "close_all", "pause", "resume", "auto_on", "auto_off", "emergency",
                      "unlock", "lock"}
+    # Tur sirasinda (yuzlerce coin, dakikalar) HEMEN islenen panel komutlari: yalniz riski azaltanlar
+    # (Telegram'daki kapat tuslariyla ayni kural). Islem acan/kasa degistiren komutlar tur bitimini bekler.
+    URGENT_PANEL_ACTIONS = {"close", "close_all", "emergency", "pause", "auto_off", "reject"}
     SECRET_ARGS = ("passphrase",)
 
     # ------------------------------------------------------------ kasa
@@ -1068,28 +1073,47 @@ class Engine:
                     "messages": []}
         return item["result"]
 
-    def process_commands(self) -> None:
+    def process_urgent_commands(self) -> None:
+        """Tur sirasinda: kuyruktaki acil komutlari hemen calistirir, digerlerini sirasiyla bekletir."""
         while True:
             try:
                 item = self.commands.get_nowait()
             except queue.Empty:
                 return
-            self._capture = []
+            if item["action"] in self.URGENT_PANEL_ACTIONS:
+                self._exec_command(item)
+            else:
+                self._held_commands.append(item)
+
+    def process_commands(self) -> None:
+        held, self._held_commands = self._held_commands, []
+        for item in held:            # tur sirasinda bekletilenler once (gelis sirasiyla)
+            self._exec_command(item)
+        while True:
             try:
-                ok, msg = self._run_command(item["action"], item["args"])
-            except Exception as e:  # noqa: BLE001
-                log.exception("panel komutu %s", item["action"])
-                ok, msg = False, f"Hata: {type(e).__name__}"
-            finally:
-                captured, self._capture = self._capture or [], None
-            for k in self.SECRET_ARGS:  # parola: denetim kaydina girmez, bellekte tutulmaz
-                if k in item["args"]:
-                    item["args"][k] = "***"
-            self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
-                                    {"ok": ok, "args": item["args"], "message": msg})
-            item["result"] = {"ok": ok, "message": msg,
-                              "messages": [re.sub(r"<[^>]+>", "", m) for m in captured][-6:]}
-            item["event"].set()
+                item = self.commands.get_nowait()
+            except queue.Empty:
+                return
+            self._exec_command(item)
+
+    def _exec_command(self, item: Dict[str, Any]) -> None:
+        """Tek panel komutu: Telegram ile ayni kod yolu; sonuc panel is parcacigina doner."""
+        self._capture = []
+        try:
+            ok, msg = self._run_command(item["action"], item["args"])
+        except Exception as e:  # noqa: BLE001
+            log.exception("panel komutu %s", item["action"])
+            ok, msg = False, f"Hata: {type(e).__name__}"
+        finally:
+            captured, self._capture = self._capture or [], None
+        for k in self.SECRET_ARGS:  # parola: denetim kaydina girmez, bellekte tutulmaz
+            if k in item["args"]:
+                item["args"][k] = "***"
+        self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
+                                {"ok": ok, "args": item["args"], "message": msg})
+        item["result"] = {"ok": ok, "message": msg,
+                          "messages": [re.sub(r"<[^>]+>", "", m) for m in captured][-6:]}
+        item["event"].set()
 
     def _run_command(self, action: str, args: Dict[str, Any]) -> tuple:
         if action not in self.PANEL_ACTIONS:

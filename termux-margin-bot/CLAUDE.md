@@ -113,6 +113,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - P1 tamam: `/kapat` menüsü (pozisyon başına tuş + tümü), `Engine.close_many` / `close_trade` / `_close_one` tek yol
   (Telegram, panel, acil durdurma). `/kapat` ve `close:` tuşları `QUICK_COMMANDS` gibi tur sırasında hemen işlenir.
   Canlıda kapatma sonrası pozisyon borsada hâlâ açıksa `ExecutionError` (işlem açık kalır).
+- Panelden kapatma (kullanıcı 23.12.2026: "Kapat dediğimde anında market sell yapmalı"): `Engine.URGENT_PANEL_ACTIONS`
+  (close, close_all, emergency, pause, auto_off, reject) tur sırasında her coin arasında `process_urgent_commands` ile
+  hemen işlenir; işlem açan/kasa komutları `_held_commands`'da sırayla tur sonunu bekler. Canlıda kapatma zaten
+  reduceOnly piyasa emri; gecikme yalnız kuyruktaydı. Yeni panel komutu eklerken aciliyetini bu kümede belirle.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

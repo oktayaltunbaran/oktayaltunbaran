@@ -138,3 +138,52 @@ class TestCloseMenu(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPanelCloseDuringCycle(unittest.TestCase):
+    """Kullanici (23.12.2026): panelde Kapat 'Islem kuyrukta; bot mesgul' dedi, pozisyon tur bitene kadar
+    (yuzlerce coin, dakikalar) acik kaldi. Kapatma tur sirasinda hemen islenmeli; islem acan komutlar beklemeli."""
+
+    def run_cycle_with(self, h, action, args):
+        import threading
+        out, seen = {}, {}
+        real = h.eng.analyze_symbol
+
+        def slow_analyze(sym, *a, **kw):
+            if sym == SYMS[0] and not seen:
+                seen["t"] = threading.Thread(target=lambda: out.update(h.eng.submit(action, args, timeout=10)))
+                seen["t"].start()
+                time.sleep(0.2)                                  # komut kuyrukta
+            if sym == SYMS[-1]:
+                for _ in range(50):                              # sonuc yan is parcacigina yazilsin (tur ilerlemez)
+                    if out:
+                        break
+                    time.sleep(0.01)
+                seen["at_last"] = dict(out)                      # turun son coininde sonuc var mi?
+            return real(sym, *a, **kw)
+        with mock.patch.object(h.eng, "analyze_symbol", side_effect=slow_analyze):
+            h.eng.run_cycle()
+        return seen
+
+    def test_close_runs_mid_cycle(self):
+        h = opened()
+        tid = h.st.open_trades()[0].id
+        seen = self.run_cycle_with(h, "close", {"trade_id": tid})
+        self.assertTrue(seen["at_last"].get("ok"), seen)         # tur bitmeden kapandi
+        self.assertNotIn(tid, [t.id for t in h.st.open_trades()])
+
+    def test_emergency_mid_cycle_blocks_new_entries_at_cycle_end(self):
+        h = opened()
+        for t in h.st.open_trades():
+            h.eng.close_trade(t.id)
+        seen = self.run_cycle_with(h, "emergency", {"close_all": True})
+        self.assertTrue(seen["at_last"])
+        self.assertEqual(h.st.open_trades(), [])                 # tur sonunda islem acilmadi
+
+    def test_opening_commands_wait_for_cycle_end_in_order(self):
+        h = opened()
+        seen = self.run_cycle_with(h, "resume", {})
+        self.assertEqual(seen["at_last"], {})                    # tur icinde calismadi
+        self.assertEqual(len(h.eng._held_commands), 1)
+        h.eng.process_commands()                                 # ana dongu: tur bitince
+        self.assertEqual(h.eng._held_commands, [])
