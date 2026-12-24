@@ -978,6 +978,19 @@ class DashboardAPI:
         return wrap({"stats": stats, "trades": rows, "curve": curve},
                     "simulated" if mode == "paper" else "real", mode)
 
+    def health(self) -> Dict[str, Any]:
+        """S1 saglik (salt okunur, ag istegi yok): Telegram /saglik ile ayni views.health_from_storage."""
+        e = self.engine
+        conn = self._db()
+        try:
+            h = views.health_from_storage(Storage.reader(conn) if conn is not None else None, self.cfg,
+                                          live=self._live(), next_cycle_ms=getattr(e, "next_cycle_ms", None),
+                                          mode=self._mode(), vault_locked=bool(getattr(e, "locked", False)))
+        finally:
+            if conn is not None:
+                conn.close()
+        return wrap(h, "computed", self._mode())
+
     def risk(self) -> Dict[str, Any]:
         c = self.cfg
         mode = self._mode()

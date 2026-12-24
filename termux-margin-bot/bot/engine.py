@@ -36,6 +36,7 @@ log = logging.getLogger("bot.engine")
 
 COMMANDS = [
     ("durum", "Bot, bakiye ve risk durumu"),
+    ("saglik", "Tek mesajda bot sagligi (yasam isareti, tur, limitler, yedek)"),
     ("analiz", "Tum sembolleri simdi analiz et (islem acmaz)"),
     ("pozisyon", "Acik pozisyon ayrintisi"),
     ("kapat", "Acik pozisyonu piyasa fiyatindan kapat"),
@@ -758,7 +759,7 @@ class Engine:
     # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
     # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
     QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "sapma", "tara", "kasa",
-                      "pozisyon", "top30", "meme", "kapat", "haftalik"}
+                      "pozisyon", "top30", "meme", "kapat", "haftalik", "saglik"}
     CLOSE_CONFIRM_SEC = 60
 
     QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
@@ -1353,6 +1354,12 @@ class Engine:
         head = (f"{lt['scanned']} cift tarandi ({lt['liquid_pairs']}/{lt['total_pairs']} likit) · "
                 f"{fmt.ts_str(lt['ts'])} · {lt['duration_s']} sn")
         self.notify(alert_text(lt["results"][:10], lt["timeframe"], len(lt["results"])) + "\n" + esc(head))
+
+    def cmd_saglik(self, args):
+        """S1: salt okunur saglik ozeti (views.health = panel /api/health = python main.py saglik). Ag istegi yok."""
+        h = views.health_from_storage(self.storage, self.cfg, live=self.live, next_cycle_ms=self.next_cycle_ms,
+                                      mode=self.broker.mode, vault_locked=self.locked)
+        self.notify(views.health_text(h, esc))
 
     def cmd_sapma(self, args):
         from . import drift

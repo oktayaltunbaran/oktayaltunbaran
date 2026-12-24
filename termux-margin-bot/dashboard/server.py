@@ -401,6 +401,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 "positions": lambda: api.positions(),
                 "history": lambda: api.history(),
                 "risk": lambda: api.risk(),
+                "health": lambda: api.health(),
                 "overview": lambda: api.overview(),
                 "portfolio": lambda: api.portfolio(),
                 "scanner": lambda: api.scanner(),

@@ -17,6 +17,7 @@
   python -m bot yedek                       -> simdi yedek al (data/ + .env, sifreli; Indirilenler/ORION-yedek)
   python -m bot yedek-ac DOSYA              -> yedegi geri yukle (eski data/ ve .env silinmez, yeniden adlandirilir)
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
+  python -m bot saglik                      -> tek bakista bot sagligi (= Telegram /saglik; yalniz okur, bot kapaliyken de)
 """
 
 from __future__ import annotations
@@ -603,6 +604,31 @@ def cmd_drift(args, cfg=None) -> int:
     return 0
 
 
+def cmd_health(args, cfg=None, db_path=None) -> int:
+    """S1 saglik ozeti (Telegram /saglik ile ayni views.health). Veritabanini SALT OKUNUR acar; calisan surec
+    gerekmez (son tur bilgisi yalniz calisan botta bellekte durur: burada '—')."""
+    import re
+    import sqlite3
+
+    from . import views
+    from .storage import Storage
+
+    cfg = cfg or load_settings()
+    path = db_path or (cfg.data_dir / "bot.sqlite3")
+    if not path.exists():
+        print(f"Veritabani yok: {path}")
+        return 3
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    conn.row_factory = sqlite3.Row
+    try:
+        h = views.health_from_storage(Storage.reader(conn), cfg)
+    finally:
+        conn.close()
+    txt = re.sub(r"</?[a-z]+>", "", views.health_text(h))
+    print(txt.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    return 0
+
+
 def cmd_whales(args, cfg=None, opener=None) -> int:
     """Hyperliquid balina listesi: sira listesini akis halinde okur, son 30 gunde en cok kazanan aktif
     hesaplari data/hl_whales.json'a yazar. Panel bu dosyayi okur; panel listeyi kendisi asla indirmez."""
@@ -704,6 +730,8 @@ def main(argv=None) -> int:
             return cmd_restore(rest)
         if sub in ("sapma", "drift"):
             return cmd_drift(rest)
+        if sub in ("saglik", "health"):
+            return cmd_health(rest)
         if sub in ("balina-sec", "whales"):
             return cmd_whales(rest)
         if sub in ("giris-gecikmesi", "entry-delay"):

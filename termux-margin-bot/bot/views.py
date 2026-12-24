@@ -220,3 +220,213 @@ def weekly_text(r: Dict[str, Any], extra_sections: Optional[Iterable[Optional[st
             L.append(s)
     L.append(f"<i>{WEEKLY_NOTE}</i>")
     return "\n".join(L)
+
+
+# ---------------------------------------------------------------- S1 /saglik (docs/AJAN_EKIBI_PROMPT.md §4)
+# Tek hesap yeri: Telegram /saglik, panel /api/health, `python main.py saglik` ayni health() + health_text().
+ALIVE_WARN_MIN = 30         # yasam isareti bundan eskiyse dikkat
+CYCLE_WARN_MIN = 180        # son tur 3 saatten eskiyse dikkat
+BACKUP_WARN_DAYS = 2        # en yeni yedek 2 gunden eskiyse dikkat
+_DAY = 86_400_000
+_BASE = None                # yedek klasoru tabani (None = proje koku; engine.backup_tick ile ayni)
+
+
+def _now_ms() -> int:
+    import time
+    return int(time.time() * 1000)
+
+
+def backup_file_ms(name: str) -> Optional[int]:
+    """orion-yedek-YYYYMMDD-HHMM.orionbak -> UTC ms (bot/backup.create'in adlandirmasi); taninmazsa None."""
+    import datetime as dt
+    from .backup import PREFIX, SUFFIX
+    if not (name.startswith(PREFIX) and name.endswith(SUFFIX)):
+        return None
+    try:
+        t = dt.datetime.strptime(name[len(PREFIX):-len(SUFFIX)], "%Y%m%d-%H%M").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+    return int(t.timestamp() * 1000)
+
+
+def backup_scan(data_dir, base=None) -> Dict[str, Any]:
+    """Yedek durumu (yalniz okur). Klasor/anahtar okunamazsa hata metni doner, istisna FIRLATMAZ."""
+    from pathlib import Path
+    from . import backup as B
+    out: Dict[str, Any] = {"key": None, "files": None, "error": None}
+    errs = []
+    try:
+        out["key"] = B.load_key(Path(data_dir)) is not None
+    except Exception as e:  # noqa: BLE001 - saglik raporu yedek hatasiyla bozulmaz
+        errs.append(type(e).__name__)
+    try:
+        b = Path(base) if base is not None else (Path(_BASE) if _BASE else Path(__file__).resolve().parent.parent)
+        out["files"] = [p.name for p in B.backups(B.default_dir(b))]
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"{type(e).__name__}: {str(e)[:80]}")
+    out["error"] = "; ".join(errs) or None
+    return out
+
+
+def health(*, now_ms: int, mode: str, auto: bool, paused: bool, alive_ms: Optional[int],
+           last_cycle_ms: Optional[int], cycle_seconds: Optional[float], next_cycle_ms: Optional[int],
+           open_count: int, max_open: int, closed_today: Iterable[Trade], recent_closed: Iterable[Trade],
+           max_daily_loss: float, max_streak: int, equity: Optional[float], min_equity: float,
+           drift_state: Optional[Dict[str, Any]], fast_entry: bool, fast_entry_n: int,
+           backup_last_day: Optional[int], backup: Dict[str, Any], vault_locked: bool = False) -> Dict[str, Any]:
+    """Saf hesap (ag/disk yok). Cikti yalniz JSON tipleri; bilinmeyen deger None (metinde '—')."""
+    def as_ms(v):
+        try:
+            return int(v) if v and int(v) > 0 else None
+        except (TypeError, ValueError):
+            return None   # beklenmeyen bicim: uydurma yok, '—'
+
+    alive_ms, last_cycle_ms, next_cycle_ms, backup_last_day = (as_ms(alive_ms), as_ms(last_cycle_ms),
+                                                               as_ms(next_cycle_ms), as_ms(backup_last_day))
+
+    def age_min(ms):
+        return max(0, int((now_ms - ms) // 60_000)) if ms else None
+
+    dpnl = day_pnl(closed_today)
+    streak = loss_streak(recent_closed)
+    files = backup.get("files")
+    newest = files[-1] if files else None
+    newest_ms = backup_file_ms(newest) if newest else None
+    ds = drift_state if isinstance(drift_state, dict) else None
+    h: Dict[str, Any] = {
+        "now_ms": now_ms, "mode": mode, "auto": bool(auto), "paused": bool(paused),
+        "alive_ms": alive_ms, "alive_age_min": age_min(alive_ms),
+        "last_cycle_ms": last_cycle_ms, "cycle_age_min": age_min(last_cycle_ms),
+        "cycle_seconds": cycle_seconds, "next_cycle_ms": next_cycle_ms,
+        "open_count": open_count, "max_open": max_open,
+        "day_pnl": dpnl, "max_daily_loss": max_daily_loss, "loss_streak": streak, "max_streak": max_streak,
+        "equity": equity, "min_equity": min_equity,
+        "drift_status": ds.get("status") if ds else None, "drift_n": ds.get("n") if ds else None,
+        "fast_entry": bool(fast_entry), "fast_entry_n": fast_entry_n,
+        "backup_last_day": backup_last_day,
+        "backup_key": backup.get("key"), "backup_count": len(files) if files is not None else None,
+        "backup_newest": newest,
+        "backup_age_days": int((now_ms - newest_ms) // _DAY) if newest_ms else None,
+        "backup_error": backup.get("error"), "vault_locked": bool(vault_locked),
+    }
+    w: List[str] = []
+    if h["alive_age_min"] is not None and h["alive_age_min"] > ALIVE_WARN_MIN:
+        w.append(f"yasam isareti {h['alive_age_min']} dk once")
+    if h["cycle_age_min"] is not None and h["cycle_age_min"] > CYCLE_WARN_MIN:
+        w.append(f"son tur {h['cycle_age_min'] // 60} saat once")
+    if backup.get("error"):
+        w.append("yedek klasoru/anahtari okunamadi")
+    elif h["backup_key"] is False:
+        w.append("yedek kurulu degil (python main.py yedek kur)")
+    elif h["backup_key"] and files is not None and newest_ms is None:
+        w.append("yedek dosyasi yok")
+    elif newest_ms is not None and now_ms - newest_ms > BACKUP_WARN_DAYS * _DAY:
+        w.append(f"son yedek {h['backup_age_days']} gun once")
+    # Kilitler: risk.check_guards ile ayni kurallar ve sira
+    if paused:
+        w.append("kilit: duraklatildi")
+    if equity is not None and equity < min_equity:
+        w.append("kilit: bakiye MIN_EQUITY altinda")
+    if dpnl <= -max_daily_loss:
+        w.append("kilit: gunluk kayip limiti doldu")
+    if streak >= max_streak:
+        w.append("kilit: kayip serisi limiti")
+    if vault_locked:
+        w.append("kilit: kasa kilitli")
+    if h["drift_status"] == "alt":
+        w.append("sapma bekcisi: bant alti")
+    h["warnings"], h["ok"] = w, not w
+    return h
+
+
+def _ago(m: Optional[int]) -> str:
+    if m is None:
+        return "—"
+    if m < 60:
+        return f"{m} dk once"
+    if m < 48 * 60:
+        return f"{m // 60} sa once"
+    return f"{m // 1440} gun once"
+
+
+def health_text(h: Dict[str, Any], esc: Callable[[Any], str] = None) -> str:
+    """Telegram metni (HTML). CLI etiketleri soyar. esc verilmezse telegram_api.esc."""
+    import datetime as dt
+    from . import drift
+    from .fmt import g, money, num, ts_str, usd
+    if esc is None:
+        from .telegram_api import esc
+    dash = "—"
+    L = ["🩺 <b>Saglik</b>",
+         f"Mod: <b>{esc(str(h['mode']).upper())}</b> · Oto islem: {'ACIK' if h['auto'] else 'KAPALI'} · "
+         + ("⏸ DURAKLATILDI" if h["paused"] else "▶️ aktif")]
+    L.append("Yasam isareti: " + (f"{ts_str(h['alive_ms'])} ({_ago(h['alive_age_min'])})" if h["alive_ms"] else dash))
+    if h["last_cycle_ms"]:
+        sec = f", {num(h['cycle_seconds'], 0)} sn" if h["cycle_seconds"] is not None else ""
+        cyc = f"{ts_str(h['last_cycle_ms'])} ({_ago(h['cycle_age_min'])}{sec})"
+    else:
+        cyc = dash
+    L.append(f"Son tur: {cyc} · siradaki {ts_str(h['next_cycle_ms']) if h['next_cycle_ms'] else dash}")
+    L.append(f"Pozisyon: {h['open_count']}/{h['max_open']}")
+    L.append(f"Bugun K/Z: {usd(h['day_pnl'])} / limit -{g(h['max_daily_loss'])} USDT")
+    L.append(f"Kayip serisi: {h['loss_streak']}/{h['max_streak']}")
+    L.append("Bakiye: " + (f"{money(h['equity'])} USDT" if h["equity"] is not None else dash)
+             + f" (min {money(h['min_equity'])})")
+    dl = (f"{drift.LABEL.get(h['drift_status'], esc(h['drift_status']))} (n={h['drift_n']})"
+          if h["drift_status"] else dash)
+    L.append(f"Sapma bekcisi: {dl} · Hizli giris: " + (f"ACIK (N={h['fast_entry_n']})" if h["fast_entry"] else "KAPALI"))
+    key = {True: "kurulu", False: "kurulu degil", None: dash}[h["backup_key"]]
+    if h["backup_newest"]:
+        last = f"{esc(h['backup_newest'])} ({h['backup_age_days'] if h['backup_age_days'] is not None else dash} gun once)"
+    else:
+        last = dash
+    day = (dt.datetime.fromtimestamp(h["backup_last_day"] / 1000, tz=dt.timezone.utc).strftime("%d.%m")
+           if h["backup_last_day"] else dash)
+    L.append(f"Yedek: anahtar {key} · son {last} · son deneme gunu {day}")
+    if h["backup_error"]:
+        L.append(f"Yedek hatasi: <code>{esc(h['backup_error'])}</code>")
+    L.append("Durum: ✅ iyi" if h["ok"] else "Durum: ⚠️ dikkat: " + esc(", ".join(h["warnings"])))
+    return "\n".join(L)
+
+
+def health_from_storage(storage, cfg, *, live: Optional[Dict[str, Any]] = None, next_cycle_ms: Optional[int] = None,
+                        mode: Optional[str] = None, vault_locked: bool = False, now_ms: Optional[int] = None,
+                        backup_base=None) -> Dict[str, Any]:
+    """Veriyi DB'den (Storage ya da Storage.reader; None = DB yok) toplar ve health() cagirir. Ag istegi YOK:
+    bakiye paper'da kv paper_equity (PaperBroker.equity ile ayni), canlida son okunan live['equity']."""
+    import sqlite3
+    from .risk import utc_day_start_ms
+    now = _now_ms() if now_ms is None else now_ms
+    mode = mode or cfg.mode
+    live = live or {}
+
+    def kv(k, d=None):
+        if storage is None:
+            return d
+        try:
+            return storage.get(k, d)
+        except (sqlite3.Error, ValueError):
+            return d
+
+    def closed(since):
+        if storage is None:
+            return []
+        try:
+            return storage.closed_trades(since, mode=mode)
+        except sqlite3.Error:
+            return []
+    try:
+        opened = [t for t in storage.open_trades() if t.mode == mode] if storage is not None else []
+    except sqlite3.Error:
+        opened = []
+    equity = kv("paper_equity", cfg.paper_start_equity) if mode == "paper" else live.get("equity")
+    return health(
+        now_ms=now, mode=mode, auto=bool(kv("auto_trade", cfg.auto_trade)), paused=bool(kv("paused", False)),
+        alive_ms=kv("alive_ms"), last_cycle_ms=live.get("last_cycle_ms"), cycle_seconds=live.get("cycle_seconds"),
+        next_cycle_ms=next_cycle_ms, open_count=len(opened), max_open=cfg.max_open_positions,
+        closed_today=closed(utc_day_start_ms(now)), recent_closed=closed(int(kv("streak_reset_ms", 0) or 0)),
+        max_daily_loss=cfg.max_daily_loss_usdt, max_streak=cfg.max_consecutive_losses,
+        equity=float(equity) if equity is not None else None, min_equity=cfg.min_equity_usdt,
+        drift_state=kv("drift:state"), fast_entry=bool(cfg.fast_entry and not cfg.is_live),
+        fast_entry_n=cfg.fast_entry_n, backup_last_day=kv("backup:last_day"),
+        backup=backup_scan(cfg.data_dir, backup_base), vault_locked=vault_locked)
