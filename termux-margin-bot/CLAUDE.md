@@ -228,7 +228,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   kapalıysa bildirim); S4 `weekly_tick` (meta `weekly:last`, UTC Pazartesi, `/haftalik`, `views.weekly_report`;
   seri kilidi sayımı güvenilir kaynak olmadığı için yok); S5 `bot/addon_shadow.py` (tablo `addon_shadow`, E040 ön
   kayıtlı, `Engine.weekly_extra` ile haftalık rapora bağlı; özet hazırlık (100 kapanan + 90 gün) dolana kadar getiri
-  GÖSTERMEZ — ajan sürümü gösteriyordu, baş mühendis düzeltti). S7 (panel kartı) yapılmadı. Telefonda doğrulanmadı.
+  GÖSTERMEZ — ajan sürümü gösteriyordu, baş mühendis düzeltti). S7 (panel kartı) yapılmadı. Telefonda 24.12.2026
+  23:29 `update.sh` (eski akış): 790 test OK (90 sn), servis yeniden başladı (pid 21013); `/saglik` henüz görülmedi.
 
 ## 2c. Mobil panel Ar-Ge
 
