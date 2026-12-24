@@ -216,6 +216,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (`python -m orion usta`, ROADMAP §50): kapıyı geçen yeni kural yok; F2a ısı ≤ 9R = 9 pozisyonla birebir (tasarım
   hatası, kayıtlı); F1b (+2R ek bacak) zayıf ipucu, GA alt −0,007. Döngü kurulmadı (aday yok); sıradaki adım kullanıcıda.
 
+- Yapay zekâ yazılım ekibi (kullanıcı 24.12.2026: "20 yazılım işçisi alsan, her birine ayrı görev versen ne yapardın"):
+  `docs/AJAN_EKIBI_PROMPT.md` — ortak anayasa + 20 rol kartı (dosya sahipliği), bilet → Denetçi → Baş mühendis
+  birleştirme akışı, ilk sprint (8 ajan) S1–S7: `/saglik`, tek komut güncelleme, servis bekçisi, haftalık rapor, F1b
+  gölge, hızlı duman testi, panel "bugün ne yapmalıyım". Yalnız belge; ajanlar çalıştırılmadı (kullanıcı kararı).
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
