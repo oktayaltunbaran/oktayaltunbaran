@@ -283,8 +283,11 @@ class Settings:
             errs.append("DASHBOARD_PORT 1024..65535 olmali")
         if not (5 <= self.fast_entry_n <= 200):
             errs.append("FAST_ENTRY_N 5..200 olmali")
-        if not (1 <= self.max_open_positions <= 10):
-            errs.append("MAX_OPEN_POSITIONS 1..10 olmali")
+        # Canli: en cok 10. Paper (kullanici karari 24.12.2026, "27 islem acabilsin, coklu testi daha iyi goruruz"):
+        # en cok 30 — yalniz simulasyon; canliya gecerken 10'a inmeden dogrulama gecmez.
+        mx = 10 if self.is_live else 30
+        if not (1 <= self.max_open_positions <= mx):
+            errs.append(f"MAX_OPEN_POSITIONS 1..{mx} olmali" + (" (canli modda en cok 10)" if self.is_live else ""))
         if self.volume_symbols and not (10 <= self.volume_count <= 1000):
             errs.append("SYMBOLS=VOLn icin n 10..1000 olmali (tumu: SYMBOLS=ALL)")
         if self.min_price_sources not in (1, 2, 3):

@@ -30,8 +30,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 | Risk modu / kaldıraç | `fixed`, 5x (izinli 1..20, izole) | **`risk` (Supertrend çıkışı)** 23.12.2026'dan beri, 5x |
 | İşlem başı marjin / risk | `FIXED_MARGIN_USDT=300`; `MARGIN_USDT=30`, `RISK_PER_TRADE_USDT=1` | `MARGIN_USDT=300`, `RISK_PER_TRADE_USDT=21` (stop ≈ 21$; nominal ≤ 1.500$) |
 | TP / SL | `TP_ROI_PCT=20` / `SL_ROI_PCT=7` (≈60$ / ≈21$ net) | `risk` modunda kullanılmaz (`.env`'de TP 10 / SL 7 duruyor; yalnız 23.12 öncesi açılan sabit işlemler bu hedefle kapanır) |
-| Max pozisyon | `MAX_OPEN_POSITIONS=9` (izinli 1..10) | aynı |
-| Paper bakiye | `PAPER_START_EQUITY=3000` | aynı |
+| Max pozisyon | `MAX_OPEN_POSITIONS=9` (paper 1..30, canlı 1..10) | 9 → **27 isteniyor** (24.12.2026, telefonda uygulanması bekleniyor) |
+| Paper bakiye | `PAPER_START_EQUITY=3000` | 3000 → **10.000 isteniyor** (aynı) |
 | Günlük kayıp / seri / min bakiye | 200$ / 6 / 20$ | 200$ / 6 / 2000$ |
 | Oto işlem | `AUTO_TRADE=false` (onaylı) | açık |
 
@@ -195,6 +195,13 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Giriş gecikmesi telefon ölçümü (23.12.2026, 41 işlem): ortanca 11,5 dk, fiyat etkisi −31,48$ (≈ −0,037R/işlem,
   ST'nin simüle +0,12R'sinin ~üçte biri; anlamlı değil, aykırı değerli). Telefon K0 sürümünde (612 test). Paralel
   ön-çekim sonrası tur süresi ("Son analiz") ve yeni işlemlerin gecikmesi henüz doğrulanmadı.
+
+- Çoklu paper testi (kullanıcı 24.12.2026: "bakiye 10.000 $, 9 yerine 27 işlem, 300 $ 5x"): `docs/orion/COKLU_PROMPT.md`,
+  ROADMAP §47. Paper'da `MAX_OPEN_POSITIONS` ≤ 30, canlıda ≤ 10 (`Settings.validate`). `sim-sifirla TUTAR --acik-kalsin`
+  açık paper pozisyonlarını korur. K0 referansı (`bot/drift_ref.json`) artık 27 poz + 10.000 $; `drift.ref_mismatch`:
+  bot başka pozisyon sayısıyla çalışırsa bekçi sessiz, `/sapma` ve `python main.py sapma` uyarır. Simülasyon: 27 poz
+  daha çok işlem (≈ 1,5–1,8×), işlem başı R düşük, düşüş ~1,5–1,8× (tablo COKLU_PROMPT). Günlük 200 $ / seri 6 /
+  min 2.000 $ değişmedi (kullanıcının kararı). Telefonda uygulandığı henüz görülmedi.
 
 ## 2c. Mobil panel Ar-Ge
 

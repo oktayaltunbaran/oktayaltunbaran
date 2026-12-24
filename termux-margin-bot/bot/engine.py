@@ -1323,7 +1323,8 @@ class Engine:
         if self.cfg.risk_mode != "risk":
             self.notify("🧭 Sapma bekcisi yalniz Supertrend (RISK_MODE=risk) modunda calisir.")
             return
-        self.notify(drift.text(r, esc))
+        warn = drift.ref_mismatch(self.cfg)
+        self.notify(drift.text(r, esc) + (("\n" + esc(warn)) if warn else ""))
 
     def cmd_karne(self, args):
         from scanner import scorecard

@@ -42,7 +42,7 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(s.max_open_positions, 9)
 
     def test_limits(self):
-        for kv in ({"MAX_OPEN_POSITIONS": 11}, {"SYMBOLS": "VOL5"}, {"SL_ROI_PCT": 150}):
+        for kv in ({"MAX_OPEN_POSITIONS": 31}, {"SYMBOLS": "VOL5"}, {"SL_ROI_PCT": 150}):
             with self.assertRaises(ConfigError):
                 self.load(**kv)
 

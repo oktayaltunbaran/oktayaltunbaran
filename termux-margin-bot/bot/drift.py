@@ -107,11 +107,25 @@ def text(r: Dict, esc=lambda s: s) -> str:
     return "\n".join(L)
 
 
+def ref_mismatch(cfg, ref: Optional[Dict] = None) -> Optional[str]:
+    """Referans baska MAX_OPEN_POSITIONS ile uretildiyse uyari metni (bant karsilastirilamaz)."""
+    ref = ref if ref is not None else load_ref()
+    n = ((ref or {}).get("policy") or {}).get("max_positions")
+    if n is None or n == cfg.max_open_positions:
+        return None
+    return (f"⚠️ Referans {n} pozisyonla uretilmis, bot {cfg.max_open_positions} pozisyonla calisiyor: bant "
+            f"karsilastirmasi gecersiz, bildirim gonderilmez. Yeniden uret: python -m orion k0 --yaz "
+            f"--pozisyon {cfg.max_open_positions}")
+
+
 def check(storage, cfg, notify, esc=lambda s: s) -> Optional[Dict]:
     """Kapanistan sonra cagrilir. Durum 'alt'a girince ya da 'alt'tan cikinca BIR KEZ bildirir."""
     if cfg.risk_mode != "risk":
         return None
-    r = report(storage.closed_trades(0, mode=cfg.mode), cfg.mode, cfg.risk_per_trade_usdt)
+    ref = load_ref()
+    if ref_mismatch(cfg, ref):
+        return None   # referans baska pozisyon sayisiyla uretilmis: yanlis alarm verme (sapma komutu uyarir)
+    r = report(storage.closed_trades(0, mode=cfg.mode), cfg.mode, cfg.risk_per_trade_usdt, ref)
     prev = storage.get(STATE_KEY) or {}
     if r["status"] in ("bant", "alt", "ust"):
         was_alt = prev.get("status") == "alt"

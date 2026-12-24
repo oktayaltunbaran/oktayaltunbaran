@@ -245,7 +245,8 @@ riski yüksektir; ilk döngü yüzlerce coinde birkaç dakika sürebilir.
 tek başına ≈ 2.55$ eder; komut bunu reddeder. `PAPER_START_EQUITY` değişince simülasyon
 bakiyesi yeni değerden yeniden başlar (açık simülasyon pozisyonu varken dokunulmaz; pozisyon
 kapanınca otomatik uygulanır). Elle yeniden başlatmak için: `python main.py sim-sifirla`
-(veya `python main.py sim-sifirla 3000`; açık simülasyon pozisyonu varsa reddeder).
+(veya `python main.py sim-sifirla 3000`; açık simülasyon pozisyonu varsa reddeder, `--acik-kalsin` ile pozisyonlar
+korunarak yenilenir).
 
 > ⚠️ **Bu şema 4 yıllık testte zarar etti:** aynı Supertrend girişleriyle işlem başına
 > **−0.09R**, kâr faktörü 0.89 (tasarım ve görülmemiş dönemde aynı). 2 saatlik grafikte
@@ -792,7 +793,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-683 test (ağ gerektirmez):
+688 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

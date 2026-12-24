@@ -1279,3 +1279,13 @@ Görev metni `docs/orion/DAKIKA_PROMPT.md` (M0–M3; yollar sonuçtan önce sabi
   ilerliyor, beklemek pahalıya alıyor. Üç yol da tabandan kötü; M1/M2 GA tamamen sıfırın altında.
 - Kapı (DAKIKA_PROMPT M1): hiçbir yolun GA alt sınırı > 0 değil → ön kayıt önerilmedi; bot değişmedi.
 - Sınırlılık: çekirdek 25 coin (tüm evren değil), slot/funding yok, telefondaki gerçek gecikme yok (taban kapanışta).
+
+## 47. Çoklu paper testi: 10.000 $ + 27 pozisyon (24.12.2026, kullanıcı: "9 işlem yerine 27 işlem açabilsin … testi çoklu daha iyi görürüz")
+
+Görev metni `docs/orion/COKLU_PROMPT.md`. Portföy simülatörü (ST modu, 2021-01..2026-01, görülmüş veri): ≥ 20M$ 9 poz
++4.105 $ / +0,120R / düşüş 753 $; 27 poz +4.190 $ / +0,081R / düşüş 1.373 $, seri 35. ≥ 5M$ (telefon evreni) 9 poz
++3.804 $; 27 poz +5.860 $ (3.504 işlem), düşüş 1.527 $, seri 46. Bakiye büyüklüğü sonucu değiştirmez (risk sabit 21 $).
+Kod: paper'da `MAX_OPEN_POSITIONS` ≤ 30 (canlı ≤ 10), `sim-sifirla --acik-kalsin`, K0 referansı 27 poz + 10.000 $
+(`python -m orion k0 --yaz --pozisyon 27 --bakiye 10000`; 9 poz yeniden üretimi eski referansla birebir: 2.200 işlem,
++0,1047R). Referans/bot pozisyon sayısı uyuşmazsa bekçi sessiz, `/sapma` uyarır. Strateji ve risk ayarı değişmedi.
+

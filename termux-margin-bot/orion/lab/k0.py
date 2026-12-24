@@ -55,13 +55,16 @@ def band(rs: Sequence[float], grid: Sequence[int] = GRID) -> Dict[str, Dict]:
     return out
 
 
-def build(conn: sqlite3.Connection, progress=lambda s: None) -> Dict:
-    pol = P.Policy(scheme="st", min_equity=20.0)   # alt sinir durdurmasi yok: tam dizi
+def build(conn: sqlite3.Connection, progress=lambda s: None, max_positions: int = 9,
+          start_equity: float = 3000.0) -> Dict:
+    # alt sinir durdurmasi yok: tam dizi. Pozisyon sayisi botun MAX_OPEN_POSITIONS'u ile ayni olmali (drift.check).
+    pol = P.Policy(scheme="st", min_equity=20.0, max_positions=max_positions, start_equity=start_equity)
     sigs = P.load(conn, "st", pol.min_qv, holdout_open=True, since=W.TRAIN[0], until=END)
     progress(f"{len(sigs)} ST sinyali, gercek sira simule ediliyor...")
     res = P.simulate(sigs, pol, P.Paths(conn, chunk=60))
     rs = [t["r"] for t in res.trades]
-    return {"version": REF_VERSION, "scheme": "risk (Supertrend cikisi), RISK_PER_TRADE_USDT=21, MARGIN_USDT=300, 5x",
+    return {"version": REF_VERSION,
+            "scheme": f"risk (Supertrend cikisi), RISK_PER_TRADE_USDT=21, MARGIN_USDT=300, 5x, {max_positions} pozisyon",
             "policy": {k: v for k, v in pol.__dict__.items()}, "period": "2021-01-01..2026-12-01",
             "liquidity": ">= 20M$ (telefon evreni >= 5M$: daha az likit coinler icin referans YOK)",
             "trades": len(rs), "mean_r": sum(rs) / len(rs) if rs else None, "grid": band(rs),

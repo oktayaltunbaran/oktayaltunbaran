@@ -56,7 +56,7 @@ class TestEvaluate(unittest.TestCase):
 
 class TestCheck(unittest.TestCase):
     def cfg(self, rm="risk"):
-        return NS(risk_mode=rm, mode="paper", risk_per_trade_usdt=21.0)
+        return NS(risk_mode=rm, mode="paper", risk_per_trade_usdt=21.0, max_open_positions=27)
 
     def test_notify_only_on_entering_and_leaving_alt(self):
         st, sent = FakeStorage([tr(i, -21) for i in range(7)]), []

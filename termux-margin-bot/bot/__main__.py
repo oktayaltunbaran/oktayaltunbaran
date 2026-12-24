@@ -5,7 +5,7 @@
   python -m bot backtest ETH 365  -> geriye donuk test (sembol yoksa hepsi)
   python -m bot chatid       -> bota yazdiginiz mesajdan chat id'nizi gosterir
   python -m bot ayar-guncelle -> .env'yi yeni sablona tasir (token/anahtar/mod korunur)
-  python -m bot sim-sifirla [tutar] -> simulasyon bakiyesini PAPER_START_EQUITY'den (veya tutardan) baslat
+  python -m bot sim-sifirla [tutar] [--acik-kalsin] -> simulasyon bakiyesini PAPER_START_EQUITY'den (veya tutardan) baslat
   python -m bot ayar ANAHTAR=DEGER ...  -> .env'de ayar degistir (dogrulanir; gizli anahtarlar haric)
   python -m bot kasa olustur [borsa] -> API anahtarlarini sifreli kasaya koy (.env'den tasir/temizler)
   python -m bot kasa ekle <borsa>    -> kasaya borsa anahtari ekle/degistir
@@ -323,6 +323,8 @@ def cmd_paper_reset(args, cfg=None) -> int:
 
     cfg = cfg or load_settings()
     amount = cfg.paper_start_equity
+    keep_open = "--acik-kalsin" in args
+    args = [a for a in args if a != "--acik-kalsin"]
     if args:
         try:
             amount = float(args[0])
@@ -334,10 +336,16 @@ def cmd_paper_reset(args, cfg=None) -> int:
         return 2
     st = Storage(cfg.data_dir / "bot.sqlite3")
     try:
-        if any(t.mode == "paper" for t in st.open_trades()):
-            print("Acik simulasyon pozisyonu var. Once kapatin (Telegram /kapat veya panel), sonra tekrar deneyin.")
+        opened = [t for t in st.open_trades() if t.mode == "paper"]
+        if opened and not keep_open:
+            print("Acik simulasyon pozisyonu var. Once kapatin (Telegram /kapat veya panel) ya da acik kalsinlar:\n"
+                  f"  python main.py sim-sifirla {amount:g} --acik-kalsin")
             return 3
         print(reset_paper_equity(st, amount))
+        if opened:
+            used = sum(t.notional_usdt / cfg.leverage for t in opened)
+            print(f"{len(opened)} acik pozisyon korundu (marjin {used:.2f} USDT yeni bakiyeden kullaniliyor); "
+                  "kapaninca K/Z'leri YENI bakiyeye eklenir.")
     finally:
         st.close()
     if amount != cfg.paper_start_equity:
@@ -587,6 +595,9 @@ def cmd_drift(args, cfg=None) -> int:
         conn.close()
     r = drift.report(trades, mode, cfg.risk_per_trade_usdt)
     print(re.sub(r"</?[bi]>", "", drift.text(r)))
+    warn = drift.ref_mismatch(cfg)
+    if warn:
+        print(warn)
     if cfg.risk_mode != "risk":
         print("Not: su an RISK_MODE=" + cfg.risk_mode + "; bekci yalniz risk modunda bildirim gonderir.")
     return 0

@@ -129,6 +129,8 @@ def main(argv=None) -> int:
     sub.add_parser("k1", help="K1: kilitlerin kacirdigi buyuk kazananlar (sayim, salt okunur)")
     k0 = sub.add_parser("k0", help="K0: sapma bekcisinin referans bandini uret (bot/drift_ref.json)")
     k0.add_argument("--yaz", action="store_true", help="bot/drift_ref.json dosyasina yaz")
+    k0.add_argument("--pozisyon", type=int, default=9, help="MAX_OPEN_POSITIONS (botla ayni olmali)")
+    k0.add_argument("--bakiye", type=float, default=3000.0, help="PAPER_START_EQUITY")
     e6 = sub.add_parser("e036", help="E036: 2026 sema karsilastirmasi (on kayit ROADMAP §37), tek bakis")
     e6.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e6.add_argument("--dokunulmaz", action="store_true", help="2026'yi AC ve karar ver (bir kez; kullanici onayiyla)")
@@ -297,7 +299,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "k0":
         from .lab import k0
-        ref = k0.build(conn, progress=lambda m: print(m, flush=True))
+        ref = k0.build(conn, progress=lambda m: print(m, flush=True), max_positions=a.pozisyon, start_equity=a.bakiye)
         print(f"{ref['trades']} islem, ort {ref['mean_r']:+.3f}R")
         for n, g in ref["grid"].items():
             print(f"  N={n:>3}: kumulatif R %5 {g['cum_r']['p05']:+.1f} · medyan {g['cum_r']['p50']:+.1f} · %95 "
