@@ -184,6 +184,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   sinyaller tur sonunda. Strateji kuralı aynı; değişen: hazır coinlerin sinyali sonradan çıkan daha yüksek ADX'li
   sinyale slot bırakmaz. Yeniden başlatma sonrası ilk turda tarama olmadığı için hızlı geçiş yok. Ölçü:
   `giris-gecikmesi paper --sonra <açılış tarihi>`.
+  Kullanıcı 24.12.2026: "Güncelledim, hızlı girişi açtım" (telefon çıktısı sohbette görülmedi; doğrulama: log'da
+  "hizli giris:" satırı, `grep FAST_ENTRY .env`).
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan
