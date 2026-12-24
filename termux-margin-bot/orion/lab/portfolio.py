@@ -55,6 +55,9 @@ class Policy:
     max_net: int = 0                   # K2/E038: |long - short| en cok N (0 = kapali)
     max_new_per_bar: int = 0           # K2/E039: ayni mumda en cok K yeni giris (0 = kapali)
     log_skips: bool = False            # K1: atlanan her sinyali nedeniyle Result.skips'e yaz (sonuc degismez)
+    size_rule: str = ""                # U1/F2: "" (kapali) | "isi" (acik risk <= heat_r) | "yon" (ayni yon olcegi)
+    heat_r: float = 9.0                # F2a: toplam acik risk tavani (R)
+    side_k: int = 5                    # F2b: risk = 1R * min(1, side_k / (ayni yonde acik + 1))
 
 
 @dataclass
@@ -74,6 +77,7 @@ class Sig:
     off: int = 0                  # bootstrap zaman kaydirmasi (yol aramasi orijinal zamanla)
     legs: Optional[Tuple[Tuple[float, float], ...]] = None   # R3 cok bacakli cikis: (fiyat, miktar payi)
     tp_px: Optional[float] = None  # D3: fiyata bagli hedef (yeniden boyutlamada da ayni fiyat); None = sema hedefi
+    addon: float = 0.0            # U1/F1: ek bacagin K/Z'si ($, etiket miktarinda); miktarla olceklenir
 
 
 @dataclass
@@ -84,6 +88,7 @@ class Pos:
     exit_ts: Optional[int]        # zaman cizelgesinde (off dahil)
     pnl: Optional[float]
     reason: str
+    risk_r: float = 1.0           # U1/F2: bu pozisyonun riski (R)
 
 
 @dataclass
@@ -328,6 +333,19 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                 if pol.log_skips:
                     res.skips.append((s, "red"))
                 continue
+            scale = 1.0
+            if pol.size_rule == "isi":
+                scale = min(1.0, pol.heat_r - sum(p_.risk_r for p_ in open_.values()))
+                if scale < 0.25:
+                    res.skipped_rule += 1
+                    if pol.log_skips:
+                        res.skips.append((s, "isi"))
+                    continue
+            elif pol.size_rule == "yon":
+                same = sum(1 for p_ in open_.values() if p_.sig.side == s.side)
+                scale = min(1.0, pol.side_k / (same + 1))
+            elif pol.size_rule:
+                raise ValueError(f"size_rule: {pol.size_rule}")
             free = eq - sum(p.margin for p in open_.values())
             try:
                 pl = plan(cfg, s, free)
@@ -357,6 +375,8 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                     elif xp is not None:
                         pnl, _ = realized_pnl(s.side, s.entry, xp, qty, cfg.fee_rate)
                     fund = None if s.funding is None else s.funding * qty / q0
+            if pnl is not None and s.addon:
+                pnl += s.addon * qty / q0
             if pnl is not None:
                 if pol.fee_mult != 1.0:
                     legs = s.legs or ((xp, 1.0),)
@@ -366,8 +386,10 @@ def simulate(sigs: Sequence[Sig], pol: Policy, paths: Optional[Paths] = None,
                         res.no_funding += 1
                     else:
                         pnl += fund
-            open_[s.symbol] = Pos(s, qty, pl.notional / cfg.leverage,
-                                  None if exit_ts is None else exit_ts + s.off, pnl, why)
+            if scale != 1.0:           # F2: ST cikisi miktardan bagimsiz -> K/Z, miktar, marjin dogrusal
+                qty, pnl = qty * scale, (None if pnl is None else pnl * scale)
+            open_[s.symbol] = Pos(s, qty, pl.notional * scale / cfg.leverage,
+                                  None if exit_ts is None else exit_ts + s.off, pnl, why, scale)
     close_until(None)
     res.open_at_end = len(open_)
     res.equity = eq

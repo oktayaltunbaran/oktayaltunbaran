@@ -127,6 +127,7 @@ def main(argv=None) -> int:
     km.add_argument("--mc", type=int, default=300, help="esli Monte Carlo tekrari (on kayit: 300)")
     sub.add_parser("k2", help="K2: portfoy yigilmasi olcumu (sayim, salt okunur)")
     sub.add_parser("k1", help="K1: kilitlerin kacirdigi buyuk kazananlar (sayim, salt okunur)")
+    sub.add_parser("usta", help="U1: F1 piramit + F2 boyut kurallari, yalniz egitim donemi sayimi (USTA_PROMPT)")
     k0 = sub.add_parser("k0", help="K0: sapma bekcisinin referans bandini uret (bot/drift_ref.json)")
     k0.add_argument("--yaz", action="store_true", help="bot/drift_ref.json dosyasina yaz")
     k0.add_argument("--pozisyon", type=int, default=9, help="MAX_OPEN_POSITIONS (botla ayni olmali)")
@@ -296,6 +297,10 @@ def main(argv=None) -> int:
     if a.cmd == "k1":
         from .lab import k1
         print(k1.text(k1.run(conn, progress=lambda m: print(m, flush=True))))
+        return 0
+    if a.cmd == "usta":
+        from .lab import usta
+        print(usta.text(usta.run(conn, progress=lambda m: print(m, flush=True))))
         return 0
     if a.cmd == "k0":
         from .lab import k0

@@ -68,6 +68,22 @@ Döngü (aylık, `SUREKLI_PROMPT` S1–S5'in somut hali):
 - **U0 — Plan (kod yok):** aile sırası, döngünün yeri (telefon / bulut zamanlanmış oturum / ikisi), bütçe.
 - **U1 — Sayım:** F1–F3 yalnız eğitim döneminde (2021-01..2024-07) portföy simülatörüyle; GA ve korelasyon.
   Kapı: en az bir ailede eğitim GA alt sınırı > 0 VE ST ile korelasyon < 0,5 (F3) ya da düşüş azalıyor (F2).
+  **U0 kararı (kullanıcı 24.12.2026):** "F1 ve F2 ile başla, döngü ikisinde birden çalışsın" → U1 = F1 + F2; döngü
+  (U3/U4) hem telefonda (gölge defter) hem bulutta (aylık zamanlanmış oturum) kurulacak — U1 kapısından sonra.
+  **U1 ön tanımı (sonuçlar görülmeden sabitlendi, 24.12.2026):**
+  - Taban: botun ST modu, 27 poz, 10.000 $, 200 $/6/2.000 $ kilitleri, funding dahil; dönem YALNIZ eğitim
+    (2021-01..2024-07). Evren ≥ 20M$ (birincil kanıt) ve ≥ 5M$ (telefon, ikincil).
+  - F1a/F1b piramit: işlem kârda iken bir 2s mum KAPANIŞI giriş + k·R mesafesine ulaşınca (k = 1 / 2; R = stop
+    mesafesi) sonraki mum açılışında (+kayma) TEK ek bacak. Ek bacağın riski 21 $ (1R), stopu ilk girişin fiyatı
+    (fitil, kayma, aynı mumda ST çıkışıyla çakışırsa kötü olan); değilse ilk bacakla birlikte ST çıkışında kapanır.
+    Nominal ≤ 1.500 $. Funding gerçek. Ek bacağın marjini slot/bakiye hesabına girmez (sınırlılık, raporda yazılır).
+  - F2a ısı tavanı: açık risk toplamı ≤ 9R; yeni işlemin riski min(1R, kalan); kalan < 0,25R ise atlanır.
+  - F2b yön ölçeği: yeni işlemin riski 1R × min(1, 5 / (aynı yönde açık + 1)).
+  - Kapı F1: ≥ 20M$'da ek bacak R'si (21 $ birimi) gün-küme bootstrap %95 GA alt sınırı > 0 VE portföy net/en büyük
+    düşüş ≥ taban. Kapı F2: ≥ 20M$'da en büyük düşüş ≤ 0,85 × taban VE net/düşüş > taban. Eşikler sonuca göre
+    değişmez; geçen varyant U2'de yeni E kimliğiyle ön kayda girer (doğrulama dönemi tek bakış).
+  **U1 sonucu (ROADMAP §50):** hiçbir varyant yeni kural olarak kapıyı geçmedi. F2a = 9 pozisyonla birebir aynı
+  (tasarım hatası: tam 1R işlemlerde ısı tavanı slot sayısına eşit). F1b (+2R'de ek bacak) zayıf ipucu.
 - **U2 — Ön kayıt + doğrulama:** geçen aileler kayda (yeni E kimliği), doğrulama dönemi tek bakış.
 - **U3 — Gölge defter (telefon):** geçen en çok 3 aday bot içinde gölge; hata yalnız loglanır, işlem durmaz.
 - **U4 — Aylık döngü:** veri → yeniden kestirim → ileriye dönük rapor (Telegram'a ayda bir sessiz özet).

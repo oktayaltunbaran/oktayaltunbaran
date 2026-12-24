@@ -211,7 +211,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Usta Ar-Ge (kullanıcı 24.12.2026: "profesyonel trader + yazılım mühendisi olsan ne yaparsın; AI ajanı aktif kendini
   eğitmeli"): `docs/orion/USTA_PROMPT.md` (U0–U6), ROADMAP §49. Filtre arama tükendi → yeni aileler F1 piramit,
   F2 oynaklık hedefli boyut, F3 kesitsel momentum (+F4–F6). Kendini eğitme = aylık şampiyon/meydan okuyucu gölge +
-  ızgara içi yeniden kestirim + yalnız görülmemiş ayda karar; ayar asla otomatik değişmez. Yalnız belge; U0 bekliyor.
+  ızgara içi yeniden kestirim + yalnız görülmemiş ayda karar; ayar asla otomatik değişmez.
+  U0 (kullanıcı 24.12.2026): "F1 ve F2 ile başla, döngü ikisinde birden" (telefon gölge + bulut aylık). U1 tamam
+  (`python -m orion usta`, ROADMAP §50): kapıyı geçen yeni kural yok; F2a ısı ≤ 9R = 9 pozisyonla birebir (tasarım
+  hatası, kayıtlı); F1b (+2R ek bacak) zayıf ipucu, GA alt −0,007. Döngü kurulmadı (aday yok); sıradaki adım kullanıcıda.
 
 ## 2c. Mobil panel Ar-Ge
 

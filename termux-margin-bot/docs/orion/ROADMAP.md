@@ -1314,3 +1314,25 @@ F3 kesitsel momentum, F4 coin'in günlük trendi, F5 sıkışma→kırılım gir
 "Kendini eğitme" = aylık şampiyon/meydan okuyucu gölge defter + ızgara içinde yürüyen yeniden kestirim + yalnız yeni
 ayda değerlendirme; üretim ayarı asla otomatik değişmez. Kod yazılmadı; U0 kararı kullanıcıda.
 
+## 50. U1 sonucu: F1 piramit + F2 boyut (24.12.2026, kullanıcı: "Evet F1 ve F2 ile başla, döngü ikisinde birden çalışsın")
+
+`python -m orion usta` (`orion/lab/usta.py`; tanımlar sonuç görülmeden USTA_PROMPT U1'de sabitlendi). Yalnız eğitim
+dönemi 2021-01..2024-07, ST modu, 27 poz, 10.000 $, telefon kilitleri, funding dahil. Görülmüş veri, kâr tahmini değil.
+
+| ≥ 20M$ (kapı evreni) | İşlem | Net $ | Ort. R | En büyük düşüş $ | Net/düşüş | Seri | Kapı |
+|---|---|---|---|---|---|---|---|
+| Taban 27 poz | 1.689 | +2.217 | +0,062 | 1.373 | 1,61 | 33 | — |
+| F1a ek bacak +1R | 1.615 | +2.072 | +0,061 | 1.899 | 1,09 | 43 | geçmedi (ek bacak +0,088R, GA [−0,085, +0,281]) |
+| F1b ek bacak +2R | 1.685 | +2.557 | +0,072 | 1.529 | 1,67 | 33 | geçmedi (ek bacak +0,157R, GA [−0,007, +0,352]) |
+| F2a ısı ≤ 9R | 1.030 | +2.550 | +0,118 | 753 | 3,39 | 23 | geçti* |
+| F2b yön 5/(n+1) | 1.690 | +1.412 | +0,040 | 1.232 | 1,15 | 33 | geçmedi |
+
+≥ 5M$ (telefon): taban +2.456 $ / düşüş 1.527 / 1,61; F1b +3.225 $ / 1.761 / 1,83 (ek bacak GA [−0,013, +0,274]);
+F2a +1.330 $ / 1.018 / 1,31; F1a ve F2b tabandan kötü.
+
+*F2a tasarım hatası (dürüst kayıt): her açık işlem tam 1R olduğundan kalan ısı hep tam sayı, hiçbir işlem kısmi
+boyutlanmadı → F2a = `MAX_OPEN_POSITIONS=9` ile birebir aynı (9 poz koşusu aynı 1.030 işlem / +2.550 $ / 753 $).
+Yeni kural değil; kapıyı geçmesi "eğitim döneminde ≥ 20M$'da 9 poz, 27 pozdan iyi" demek, ≥ 5M$'da tersi (§47).
+U2'ye aday YOK: F1b en yakın (GA alt sınırı −0,007), kurala göre zayıf ipucu (odak değil). Eşik değiştirilmedi.
+Döngü (U3/U4) kapı geçen aday olmadığı için kurulmadı; karar kullanıcıda. Simülatöre `Sig.addon`,
+`Policy.size_rule/heat_r/side_k` eklendi (varsayılan kapalı, eski sonuçlar aynı; `tests/test_usta.py`).
