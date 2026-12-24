@@ -84,6 +84,9 @@ Döngü (aylık, `SUREKLI_PROMPT` S1–S5'in somut hali):
     değişmez; geçen varyant U2'de yeni E kimliğiyle ön kayda girer (doğrulama dönemi tek bakış).
   **U1 sonucu (ROADMAP §50):** hiçbir varyant yeni kural olarak kapıyı geçmedi. F2a = 9 pozisyonla birebir aynı
   (tasarım hatası: tam 1R işlemlerde ısı tavanı slot sayısına eşit). F1b (+2R'de ek bacak) zayıf ipucu.
+  **U3 başlangıcı (kullanıcı 24.12.2026: "Evet başlat, F1b gölge yarışı da ekle"):** F1b zayıf ipucu olduğu hâlde
+  kullanıcı kararıyla doğrudan ileriye dönük gölgeye alındı (doğrulama dönemi harcanmadı). Ön kayıt **E040**
+  (TESTING): ≥ 100 kapanan ek bacak + ≥ 3 ay → tek bakış, GA alt > 0, komisyon ×2 > 0. Kod `bot/addon_shadow.py`.
 - **U2 — Ön kayıt + doğrulama:** geçen aileler kayda (yeni E kimliği), doğrulama dönemi tek bakış.
 - **U3 — Gölge defter (telefon):** geçen en çok 3 aday bot içinde gölge; hata yalnız loglanır, işlem durmaz.
 - **U4 — Aylık döngü:** veri → yeniden kestirim → ileriye dönük rapor (Telegram'a ayda bir sessiz özet).
