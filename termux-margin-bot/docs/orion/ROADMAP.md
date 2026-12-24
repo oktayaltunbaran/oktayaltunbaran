@@ -1229,3 +1229,25 @@ o mumları kazanç sayar.
   - Gecikmenin nedeni sinyallerin tur sonunda ADX sırasıyla açılması (strateji kararı, kullanıcının).
   - K1'e göre ADX sırasının yararı kanıtlı değil.
   - Paralel ön-çekim (tur ~11 → ~2–3 dk hedefi) gecikmeyi kendiliğinden kısaltmalı; telefonda "Son analiz (N sn)" ile doğrulanacak.
+
+## 44. G1: tetikten giriş sayımı (24.12.2026, kullanıcı: "işleme tetik fiyatından limit emir girmeli, giriş yukarıda kalıyor"; sayım)
+
+Görev metni `docs/orion/TETIK_PROMPT.md` (G0–G4). Komut `python -m orion tetik` (`orion/lab/tetik.py`, salt okunur).
+Görülmüş 2021-03..2025-12, ≥ 20M$ (tüm arşiv, 935 coin), botun ST modu, tek tek (slot yok), piyasa filtresi yok,
+hepsi aynı ST çıkış yolu; R net (komisyon %0,06 × 2, kayma %0,05); mum içi sıra bilinmezse stop önce.
+
+| Yol | Toplam R | Not |
+|---|---|---|
+| A taban (kapanışta teyit, sonraki açılış) | **+412,4** (3.056 işlem, +0,135R/işlem) | botun bugünkü kuralı |
+| B stop-giriş (mum içinde T'de gir, teyitsiz kapanışta çık) | +81,4 = teyitli +791,3 + sahte −709,9 | fark/olay GA [−0,040, −0,018] |
+| C geri-test limiti (teyitten sonra T'ye limit, ≤ 3 mum) | +327,3 (dolan 2.326/3.056) | fark/olay GA [−0,021, +0,004] |
+
+- Mum içinde tetiğe dokunan 11.397 olayın yalnız **%27'si** kapanışta teyit oldu; **%73'ü sahte kırılım**. Tetikte girmek
+  teyitli işlemlerde makası kazanır (+379R) ama sahte kırılımlar bunun tamamını ve fazlasını yer (−710R).
+- Makas (tetik → kapanış girişi): ortanca 0,06R (fiyatta %0,29), %90'ı 0,19R (%0,94). Bu makas taban sonucun İÇİNDE;
+  geriye dönük testin +0,135R'si zaten kapanıştan giriş varsayar.
+- C (kullanıcının "tetikten limit"i, geri dönüşte): en iyi %10 işlemin (305) **83'ünü kaçırır**; bu kazananlar
+  1.166R'nin büyük kısmı → C ile 936R. Büyük kazananı kaçırmak ST için ölümcül (K bulgusu) burada da görüldü.
+- Sonuç (hipotez, karar değil): ne B ne C tabanı geçiyor; ikisi için ön kayıt önerilmedi. Kaldırılabilir gerçek maliyet
+  kapanıştan sonraki **gecikme** (telefonda ortanca 11,5 dk, ≈ −0,037R/işlem) → G2 (hızlı teyit, kural aynı) önerildi,
+  kullanıcı onayı bekliyor. Sınırlılık: 2s OHLC (mum içi yol yok), funding/baz filtresi ve 9 slot yok.

@@ -118,6 +118,7 @@ def main(argv=None) -> int:
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
+    sub.add_parser("tetik", help="G1: tetikten giris (stop-giris / geri-test limiti) sayimi, salt okunur")
     km = sub.add_parser("k2mc", help="K2 sigorta kurallari E037-E039: on kayit ve esli Monte Carlo")
     km.add_argument("--on-kayit", action="store_true", help="E037-E039 on kaydini yaz (TESTING)")
     km.add_argument("--kaydet", action="store_true", help="sonucu kayit defterine yaz (tek bakis)")
@@ -251,6 +252,10 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "tetik":
+        from .lab import tetik
+        print(tetik.text(tetik.run(conn, progress=lambda m: print(m, flush=True))))
+        return 0
     if a.cmd == "k3":
         from .lab import k3
         print(k3.text(k3.run(conn, progress=lambda m: print(m, flush=True))))
