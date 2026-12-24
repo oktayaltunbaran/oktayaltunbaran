@@ -184,6 +184,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   sinyaller tur sonunda. Strateji kuralı aynı; değişen: hazır coinlerin sinyali sonradan çıkan daha yüksek ADX'li
   sinyale slot bırakmaz. Yeniden başlatma sonrası ilk turda tarama olmadığı için hızlı geçiş yok. Ölçü:
   `giris-gecikmesi paper --sonra <açılış tarihi>`.
+- 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
+  `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
+  §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan
+  dönüş +207,9R, 60 dk yedekli +214,6R, gövde ×2 +184,4R; GA'lar sıfırın altında. Desen %99 oluşuyor (seçici değil),
+  fiyat yalnız ~%39'unda daha iyi. Ön kayıt önerilmedi, bot değişmedi. `tetik.events` teyitli olaylara
+  entry/entry_ts/stop/exit/exit_ts ekler.
 - Giriş gecikmesi telefon ölçümü (23.12.2026, 41 işlem): ortanca 11,5 dk, fiyat etkisi −31,48$ (≈ −0,037R/işlem,
   ST'nin simüle +0,12R'sinin ~üçte biri; anlamlı değil, aykırı değerli). Telefon K0 sürümünde (612 test). Paralel
   ön-çekim sonrası tur süresi ("Son analiz") ve yeni işlemlerin gecikmesi henüz doğrulanmadı.

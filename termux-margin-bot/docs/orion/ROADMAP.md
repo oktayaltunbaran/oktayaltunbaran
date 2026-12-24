@@ -1260,3 +1260,22 @@ hepsi aynı ST çıkış yolu; R net (komisyon %0,06 × 2, kayma %0,05); mum iç
   önce açılır; boş yerden fazla sinyal varsa seçim ADX'e göre değil önce bu gruptan (K1: ADX sırasının yararı kanıtlı değil).
 - Beklenen: kapanıştan girişe gecikme (telefonda ortanca 11,5 dk) hazır coinlerde ~kapanış + 20 sn + grubun taranması.
   Doğrulama telefonda `giris-gecikmesi paper --sonra`; ≥ 30 işlemden önce yorum yapılmaz. Kâr iddiası yok.
+
+## 46. M1: 1 dk "düşüş + sert dönüş" teyidiyle giriş (24.12.2026, kullanıcı: "1 dk'lık mumda düşüş, ikincide sert geri dönüş olduğunda işleme girse kazanç ne olur"; sayım)
+
+Görev metni `docs/orion/DAKIKA_PROMPT.md` (M0–M3; yollar sonuçtan önce sabitlendi). Komut `python -m orion dakika`
+(`orion/lab/dakika.py`; 1 dk mumlar Binance günlük arşivinden, yalnız sinyal günleri, 1.140 gün, önbellek
+`data/orion_1m.sqlite3`). Çekirdek 25 coin, 2021-03..2025-12 (görülmüş), botun ST modu, teyitli 1.160 sinyal, tek tek.
+
+| Yol | Toplam R | Dolan | Fiyat tabandan iyi | Fark/olay GA | En iyi %10'da kaçan |
+|---|---|---|---|---|---|
+| A taban (kapanışta gir) | **+235,5** | 1.160 | — | — | — |
+| M1 yutan (yoksa işlem yok) | +207,9 | 1.150 (ortanca 8. dk) | 451 | [−0,041, −0,010] | 2 |
+| M2 yutan+ (yoksa 60. dk) | +214,6 | 1.159 (ortanca 8. dk) | 459 | [−0,031, −0,006] | 0 |
+| M3 sert gövde ×2 | +184,4 | 1.104 (ortanca 12. dk) | 450 | [−0,109, +0,002] | 7 |
+
+- Desen neredeyse her sinyalde ilk dakikalarda oluşuyor (tek başına seçici değil, %99 doluyor).
+- Ama girişlerin yalnız ~%39'unda fiyat kapanış girişinden iyi; kırılımdan sonra fiyat çoğunlukla yön tarafında
+  ilerliyor, beklemek pahalıya alıyor. Üç yol da tabandan kötü; M1/M2 GA tamamen sıfırın altında.
+- Kapı (DAKIKA_PROMPT M1): hiçbir yolun GA alt sınırı > 0 değil → ön kayıt önerilmedi; bot değişmedi.
+- Sınırlılık: çekirdek 25 coin (tüm evren değil), slot/funding yok, telefondaki gerçek gecikme yok (taban kapanışta).

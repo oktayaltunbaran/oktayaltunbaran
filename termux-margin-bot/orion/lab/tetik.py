@@ -100,6 +100,7 @@ def scan(candles: List[List[float]], qv_ok: Sequence[bool], cfg=None, lo: int = 
         ev["base"] = r_of(side, entry, x, stop, fee)
         ev["stop_entry"] = r_of(side, fill, stop * (1 - d * slip), stop, fee) if hit else r_of(side, fill, x, stop, fee)
         ev["stop_hit"] = hit
+        ev.update(entry=entry, entry_ts=e_ts, stop=stop, exit=x, exit_ts=x_ts)   # 1 dk girisi (orion/lab/dakika.py)
         ev["retest"] = 0.0
         ev["retest_fill"] = False
         for j in range(i + 1, min(i + 1 + RETEST_BARS, len(candles))):
@@ -131,6 +132,10 @@ def qv_flags(rows: Sequence[tuple]) -> List[bool]:
 
 
 def run(conn: sqlite3.Connection, symbols: Optional[Sequence[str]] = None, progress=lambda m: None) -> Dict:
+    return summarize(events(conn, symbols, progress))
+
+
+def events(conn: sqlite3.Connection, symbols: Optional[Sequence[str]] = None, progress=lambda m: None) -> List[Dict]:
     syms = symbols or [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM signals ORDER BY symbol")]
     evs: List[Dict] = []
     for k, sym in enumerate(syms):
@@ -144,7 +149,7 @@ def run(conn: sqlite3.Connection, symbols: Optional[Sequence[str]] = None, progr
         for e in scan([list(r[:6]) for r in rows], flags):
             e["symbol"] = sym
             evs.append(e)
-    return summarize(evs)
+    return evs
 
 
 def summarize(evs: List[Dict]) -> Dict:

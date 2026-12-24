@@ -119,6 +119,8 @@ def main(argv=None) -> int:
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
     sub.add_parser("tetik", help="G1: tetikten giris (stop-giris / geri-test limiti) sayimi, salt okunur")
+    dk = sub.add_parser("dakika", help="M1: 1 dk dusus + sert donus teyidiyle giris sayimi (1 dk arsivi indirir)")
+    dk.add_argument("--onbellek", default="data/orion_1m.sqlite3", help="1 dk mum onbellek DB")
     km = sub.add_parser("k2mc", help="K2 sigorta kurallari E037-E039: on kayit ve esli Monte Carlo")
     km.add_argument("--on-kayit", action="store_true", help="E037-E039 on kaydini yaz (TESTING)")
     km.add_argument("--kaydet", action="store_true", help="sonucu kayit defterine yaz (tek bakis)")
@@ -252,6 +254,15 @@ def main(argv=None) -> int:
         return r3_cmd(conn, a)
     if a.cmd == "r4":
         return r4_cmd(conn, a)
+    if a.cmd == "dakika":
+        import sqlite3
+        from .lab import dakika
+        cache = sqlite3.connect(a.onbellek)
+        try:
+            print(dakika.text(dakika.run(conn, cache, progress=lambda m: print(m, flush=True))))
+        finally:
+            cache.close()
+        return 0
     if a.cmd == "tetik":
         from .lab import tetik
         print(tetik.text(tetik.run(conn, progress=lambda m: print(m, flush=True))))

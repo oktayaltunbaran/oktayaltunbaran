@@ -772,7 +772,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-661 test (ağ gerektirmez):
+672 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
