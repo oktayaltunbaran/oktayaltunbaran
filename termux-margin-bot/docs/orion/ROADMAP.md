@@ -1336,3 +1336,38 @@ Yeni kural değil; kapıyı geçmesi "eğitim döneminde ≥ 20M$'da 9 poz, 27 p
 U2'ye aday YOK: F1b en yakın (GA alt sınırı −0,007), kurala göre zayıf ipucu (odak değil). Eşik değiştirilmedi.
 Döngü (U3/U4) kapı geçen aday olmadığı için kurulmadı; karar kullanıcıda. Simülatöre `Sig.addon`,
 `Policy.size_rule/heat_r/side_k` eklendi (varsayılan kapalı, eski sonuçlar aynı; `tests/test_usta.py`).
+
+## 51. BTC + BTC.D matrisi: E041–E042 (24.12.2026, kullanıcı: "BTC dominansına da dikkat etmeli … promptu kendin yaz ve uygula, bana sormana gerek yok")
+
+Görev metni `docs/orion/DOMINANS_PROMPT.md`. Ölçü `orion/features/dominance.py` (b1 vekil: BTC 24s − hacim ağırlıklı
+likit alt sepeti 24s; gerçek BTC.D geçmişi arşivde yok). `python -m orion dominans [--egitim] [--on-kayit] [--kaydet]`.
+Ön kayıt eğitim betimlemesinden ÖNCE yazıldı (E041, E042; ebeveyn E035).
+
+**B1 — yalnız eğitim (2021-01..2024-06), botun gerçek ST modu, 2.415 sinyal, ortalama R:**
+
+| Durum | long n / R | short n / R |
+|---|---|---|
+| R1 BTC ↑ + D ↑ (BTC sürüklüyor) | 170 / −0,100 | 61 / −0,148 |
+| R2 BTC yatay/↑ + D ↓ (altlara akış) | 538 / **+0,161** | 85 / +0,082 |
+| R3 BTC ↓ + D ↑ (savunma) | 10 / +0,586 | 262 / −0,012 |
+| R4 BTC ↓ + D ↓ (geniş satış) | 16 / −0,017 | 80 / +0,090 |
+| R0 belirsiz | 296 / +0,017 | 897 / +0,204 |
+
+Okuma: R2 long güçlü, R1'de long zayıf (alt odaklı E042 fikrini destekler), ama R1–R4'teki short'lar zayıf; en iyi
+short'lar R0'da (belirsiz durumda). Matrise ters sinyaller az (eğitimde ~%10).
+
+**B2 — doğrulama (2024-07..2025-12; başka deneylerle görülmüş), Holm ailesi E041–E042:**
+
+| Deney | Tutulan / ölçülen | Fark (GA %95) | Holm p | KF artışı | Portföy 27 poz, 10.000 $ (gerçek sıra; MC medyan) | Karar |
+|---|---|---|---|---|---|---|
+| E041 matris | 537 / 616 | +0,022R [−0,025, +0,072] | 0,45 | +0,05 | 12.078 → 12.130 $; 11.899 → 11.955 $ | **FAILED** |
+| E042 alt odaklı | 503 / 616 | +0,010R [−0,054, +0,078] | 0,45 | +0,01 | 12.078 → 12.012 $; 11.899 → 11.798 $ | **FAILED** |
+
+Sonuç: matris işlemleri bozmuyor ama anlamlı iyileştirme de yok (E041 küçük artı, güven aralığı sıfırı kapsıyor;
+E035 "BTC 24s yönü" ile aynı tablo). 2026 açılmadı. İlk çalıştırma JSON yazımında (demet anahtar) düştü, kayda hiçbir
+şey yazılmadan; yalnız yazım düzeltilip aynı ön kayıtlı kural yeniden çalıştırıldı (deterministik, sonuç aynı).
+
+**B3 — bot (kullanıcı "uygula" dedi):** `bot/dominance.py`, `/dominans`, `python main.py dominans`, `DOM_FILTER`
+(`kapali` varsayılan | `matris` | `alt`; yalnız paper). Bot her 2s turda durumu ölçer ve kaydeder (ileriye dönük
+veri). Filtreyi açmak kullanıcının tek komutu: `python main.py ayar DOM_FILTER=matris` + `sv -w 30 restart marginbot`.
+Kanıt kapıdan geçmediği için varsayılan kapalı; açılırsa geçmişe göre beklenen etki ≈ 0 (işlemlerin ~%8'i elenir).

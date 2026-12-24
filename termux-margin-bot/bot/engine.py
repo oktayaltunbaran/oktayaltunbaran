@@ -31,6 +31,7 @@ from .storage import Storage, Trade
 from .strategy import Analysis, Strategy
 from .telegram_api import Telegram, esc
 from .watchdog import ALIVE_KEY, AliveMark, Watchdog, gap_message
+from . import dominance
 
 log = logging.getLogger("bot.engine")
 
@@ -50,6 +51,7 @@ COMMANDS = [
     ("karne", "Tarayici bulgularinin 4s/24s sonraki gercek sonucu"),
     ("sapma", "Supertrend paper sonucu gecmis banda gore (K0 bekcisi)"),
     ("haftalik", "Son 7 gunun ozeti (her Pazartesi kendiliginden gelir)"),
+    ("dominans", "BTC + BTC.D durumu (4 durumlu matris) ve filtre"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("kasa", "Sifreli API anahtari kasasinin durumu"),
@@ -147,6 +149,7 @@ class Engine:
         self.wall_ms = now_ms  # testlerde sahte saat
         self.alive = AliveMark(self.storage, lambda: self.wall_ms())
         self.watchdog: Optional[Watchdog] = None
+        self.dom_http = None  # gercek BTC.D (CoinGecko) yalniz run() icinde baglanir; testler aga cikmaz
 
     # ------------------------------------------------------------ helpers
     @property
@@ -328,7 +331,11 @@ class Engine:
         futs = self._start_prefetch(syms)
         for i, sym in enumerate(syms):
             if fast_n and i == fast_n and self.running:
-                if cand:
+                if cand and dominance.filter_rule(cfg):
+                    # Dominans filtresi bu mumun TUM coinlerini ister (gecmis testle ayni tanim): hizli grubun
+                    # sinyalleri tur sonunda, bu mumun BTC + BTC.D durumuyla degerlendirilir.
+                    log.info("hizli giris: dominans filtresi acik, %d sinyal tur sonuna", len(cand))
+                elif cand:
                     log.info("hizli giris: %d hazir coinden %d sinyal, %.1f sn", fast_n, len(cand), time.time() - t_start)
                     self._open_candidates(cand)
                     cand = []
@@ -414,6 +421,7 @@ class Engine:
         if cfg.cycle_report and summary:
             self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
         self._addon_call("tick")  # F1b golge: yalniz olcer
+        self._dominance_tick(syms)
         self._open_candidates(cand)
 
     def _fast_first(self, syms: List[str]) -> tuple:
@@ -467,6 +475,19 @@ class Engine:
         if not guard.allowed:
             self.notify(f"⏸ Sinyal atlandi: {esc(guard.reason)}", silent=True)
             return
+        if dominance.filter_rule(self.cfg):
+            st, now, keep, drop = self.storage.get("dom:state"), now_ms(), [], []
+            for x in cand:
+                ok = dominance.decide(self.cfg, st, x[0].signal.side, x[0].symbol, now, self.cfg.timeframe_ms)
+                (drop if ok is False else keep).append(x)
+            for an, _, _ in drop:
+                self.storage.log_signal(an.symbol, an.signal.side, "skipped_dominance", {"regime": (st or {}).get("regime")})
+            if drop:
+                self.notify(f"🧭 BTC.D filtresi ({esc((st or {}).get('regime'))}): "
+                            + ", ".join(f"{esc(a.symbol)} {a.signal.side}" for a, _, _ in drop) + " elendi", silent=True)
+            cand = keep
+            if not cand:
+                return
         # Bos yer kadar sinyal; once en guclu trend (ADX) ya da ENTRY_PRIORITY=hacim ise en hacimli coin
         vol = self._volumes()
         cand.sort(key=lambda x: (vol.get(x[0].symbol, 0.0), x[0].adx) if vol else x[0].adx, reverse=True)
@@ -514,6 +535,19 @@ class Engine:
     def _weekly_addon(self) -> str:
         from . import addon_shadow
         return addon_shadow.summary(self.storage.conn, self.cfg.risk_per_trade_usdt)
+
+    def _dominance_tick(self, syms: List[str]) -> None:
+        """BTC + BTC.D durumu (vekil botun mum onbelleginden, ek borsa istegi yok; gercek BTC.D CoinGecko'dan turda
+        bir, yalniz run() icinde). Hata islemi asla durdurmaz; durum yoksa filtre uygulanmaz."""
+        try:
+            from .exchanges import closed_candles
+            cache = getattr(self.md, "_candles", None) or {}
+            tf = self.cfg.timeframe
+            candles = {s: closed_candles(list(cache.get((self.venue(s), s, tf)) or []), self.cfg.timeframe_ms)
+                       for s in syms}
+            dominance.update(self.storage, candles, self.cfg.timeframe_ms, now_ms(), self.dom_http)
+        except Exception as e:  # noqa: BLE001
+            log.warning("dominans olcumu: %s", e)
 
     def _addon_call(self, method: str, *args) -> None:
         """F1b golge hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
@@ -787,7 +821,7 @@ class Engine:
     # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
     # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
     QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "sapma", "tara", "kasa",
-                      "pozisyon", "top30", "meme", "kapat", "haftalik", "saglik"}
+                      "pozisyon", "top30", "meme", "kapat", "haftalik", "saglik", "dominans"}
     CLOSE_CONFIRM_SEC = 60
 
     QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
@@ -1654,6 +1688,9 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             log.warning("haftalik rapor: %s", e)
 
+    def cmd_dominans(self, args):
+        self.notify(dominance.text(self.cfg, self.storage.get("dom:state"), now_ms()))
+
     def cmd_haftalik(self, args):
         try:
             self.notify(self.weekly_report_text(now_ms()))
@@ -1692,6 +1729,10 @@ class Engine:
             prev_alive = self.storage.get(ALIVE_KEY)
         except Exception:  # noqa: BLE001
             prev_alive = None
+        if self.dom_http is None:  # gercek BTC.D: CoinGecko /global, turda bir istek (anahtarsiz)
+            from .coins import Http
+            _h = Http()
+            self.dom_http = lambda url: _h.get(url, host_gap=6.0)
         self.watchdog = Watchdog(self.cfg.watchdog_min, notify=lambda t: self.tg.send(t))
         self.watchdog.start()
         self.tg.skip_pending()

@@ -142,6 +142,12 @@ def main(argv=None) -> int:
     yo.add_argument("--kaydet", action="store_true", help="Y2 dogrulama sonucunu kayda yaz")
     yo.add_argument("--likidite", type=float, default=20)
     yo.add_argument("--mc", type=int, default=300)
+    dm = sub.add_parser("dominans", help="B1-B2: BTC + BTC.D matrisi E041-E042 (docs/orion/DOMINANS_PROMPT.md)")
+    dm.add_argument("--egitim", action="store_true", help="B1: yalniz egitim betimlemesi (dogrulama gosterilmez)")
+    dm.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E041-E042 on kaydini yaz (bir kez)")
+    dm.add_argument("--kaydet", action="store_true", help="B2 dogrulama sonucunu kayda yaz")
+    dm.add_argument("--likidite", type=float, default=20)
+    dm.add_argument("--mc", type=int, default=300)
     sp = sub.add_parser("seviye", help="D1: destek/direnc olculeri, bakis-ileri testi + yalniz egitim dagilimi")
     sp.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
     sp.add_argument("--json", action="store_true")
@@ -316,6 +322,8 @@ def main(argv=None) -> int:
         return e036_cmd(conn, a)
     if a.cmd == "yon":
         return yon_cmd(conn, a)
+    if a.cmd == "dominans":
+        return dom_cmd(conn, a)
     if a.cmd == "e032":
         from .lab import e032
         reg = Registry(REGISTRY)
@@ -514,6 +522,38 @@ def e036_cmd(conn, a) -> int:
     out = e036.run(conn, col, a.mc, progress=lambda m: print(m, flush=True))
     print(e036.text(out))
     print(e036.record(reg, out))
+    return 0
+
+
+def dom_cmd(conn, a) -> int:
+    from .lab import dom
+    reg = Registry(REGISTRY)
+    if a.on_kayit:
+        print("on kayit: " + ", ".join(dom.preregister(reg)))
+        return 0
+    if a.egitim:
+        col = dom.collect(conn, a.likidite * 1e6, progress=lambda m: None)
+        print(dom.training_text(dom.describe_training(col["recs"])))
+        return 0
+    for eid in dom.FAMILY:
+        if reg.get(eid)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"{eid} {reg.get(eid)['status']}: B2 zaten kayitli; yeniden calistirma veri butcesini bozar")
+    t0 = time.time()
+    out = dom.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    print(dom.text(out))
+    path = db_path().parent / "orion_dominans.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    for eid in dom.FAMILY:
+        r = out["results"][eid]
+        if reg.get(eid)["status"] == "RESEARCHING":
+            reg.set_status(eid, "TESTING", "B2 motoru", actor="motor")
+        reg.add_result(eid, r)
+        st, why = r["decision"]
+        reg.set_status(eid, st, why, actor="motor")
     return 0
 
 

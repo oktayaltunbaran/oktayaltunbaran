@@ -231,6 +231,16 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   GÖSTERMEZ — ajan sürümü gösteriyordu, baş mühendis düzeltti). S7 (panel kartı) yapılmadı. Telefonda 24.12.2026
   23:29 `update.sh` (eski akış): 790 test OK (90 sn), servis yeniden başladı (pid 21013); `/saglik` henüz görülmedi.
 
+- BTC + BTC.D matrisi (kullanıcı 24.12.2026: "BTC dominansına dikkat etmeli … promptu kendin yaz ve uygula, bana sormana
+  gerek yok"; matris: R1 BTC↑D↑ BTC sürükler, R2 BTC yatay/↑ D↓ altlara akış, R3 BTC↓ D↑ savunma, R4 BTC↓ D↓ geniş
+  satış): `docs/orion/DOMINANS_PROMPT.md`, ROADMAP §51. Gerçek BTC.D geçmişi yok → vekil `orion/features/dominance.py`
+  (BTC 24s − hacim ağırlıklı likit alt sepeti; bant BTC ±%1, D ±0,5). E041 (matris) / E042 (R1'de alt long da ele)
+  ön kayıtlı, ikisi de **FAILED** (E041 +0,022R, GA ∋ 0). Bot: `bot/dominance.py` her tur vekili mum önbelleğinden +
+  gerçek BTC.D'yi CoinGecko `/global`'den (yalnız `run()` içinde, testler ağa çıkmaz) ölçer, `kv dom:state`/`dom:hist`
+  + `signals` (`BTC.D`/`dom`) yazar; `/dominans`, `python main.py dominans`. `DOM_FILTER=kapali|matris|alt`
+  (varsayılan kapalı, yalnız paper; açıkken hızlı giriş tur sonunu bekler). Canlı vekil = araştırma tanımı (eşitlik
+  testi). Filtreyi açmak kullanıcının komutu; telefonda henüz açılmadı.
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,

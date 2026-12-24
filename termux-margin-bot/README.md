@@ -674,6 +674,7 @@ sv-enable marginbot && sv up marginbot
 | `.env`'yi yeni sürüm ayarlarına taşı | `.venv/bin/python -m bot ayar-guncelle` (token, anahtar, mod korunur; yedek `.env.bak`) |
 | Güncelle | `bash termux/update.sh` ya da `python main.py guncelle` (git pull → ~15 sn duman testi → tam test → yeniden başlat; kırmızıda durur, eski kod çalışır; son satır `GUNCELLEME TAMAM/DURDU`; `--zorla`, `--duman`) |
 | Sağlık | `python main.py saglik` (= Telegram `/saglik`; bot kapalıyken de okur) |
+| BTC + BTC.D | `python main.py dominans` (= Telegram `/dominans`; filtre `ayar DOM_FILTER=kapali\|matris\|alt`, yalnız paper) |
 | F1b gölge yarış | `python main.py golge-f1b` (E040; hazırlık dolana kadar yalnız sayılar) |
 
 - **Servis bekçisi** (`WATCHDOG_MIN`, varsayılan 20 dk; 0 = kapalı): bot bu süre ilerleme göstermezse servis altında
@@ -737,6 +738,7 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/pozisyon` | Açık pozisyon, stop/hedef/likidasyon, gerçekleşmemiş K/Z |
 | `/kapat` | Her açık pozisyon için ayrı tuş (anlık K/Z ile) + "Tümünü kapat"; 60 sn geçerli, her tuş tek kullanımlık, tarama sürerken de hemen çalışır; sonuç her zaman tek özet mesajı ("3/3 kapatıldı · net …", kapanmayanlar nedeniyle) |
 | `/rapor` | Son 7 gün ve tüm zamanlar: isabet, net K/Z, kâr faktörü, maks. düşüş |
+| `/dominans` | BTC 24s + BTC.D durumu (R1 BTC sürüklüyor / R2 altlara akış / R3 savunma / R4 geniş satış), vekil ve gerçek BTC.D (CoinGecko), filtre ayarı. Geçmiş testte filtre anlamlı fark yaratmadı (E041/E042, ROADMAP §51) |
 | `/saglik` | Tek mesajda bot sağlığı: yaşam işareti, son tur, kilitler, sapma, hızlı giriş, son yedek; en altta ✅ iyi / ⚠️ dikkat |
 | `/haftalik` | Son 7 günün özeti (her UTC Pazartesi kendiliğinden, sessiz): işlem, kazanan %, net $/R, en büyük düşüş, önceki haftaya fark, sapma, yedek hatırlatması, F1b gölge sayıları |
 | `/dur` / `/devam` | Yeni işlemleri duraklat / sürdür (`/devam` seri kayıp sayacını sıfırlar) |
@@ -800,7 +802,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-790 test (ağ gerektirmez):
+808 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

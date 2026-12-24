@@ -19,6 +19,7 @@
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
   python -m bot saglik                      -> tek bakista bot sagligi (= Telegram /saglik; yalniz okur, bot kapaliyken de)
   python -m bot golge-f1b                   -> F1b golge defteri (+2R'de ek bacak alsaydik; yalniz okur)
+  python -m bot dominans                   -> BTC + BTC.D durumu (= Telegram /dominans; yalniz okur)
   python -m bot guncelle [--zorla | --duman] -> git pull + duman testi + tam test + servisi yeniden baslat (kirmizida durur)
 """
 
@@ -606,6 +607,30 @@ def cmd_drift(args, cfg=None) -> int:
     return 0
 
 
+def cmd_dominance(args, cfg=None, db_path=None) -> int:
+    """BTC + BTC.D durumu: botun son turda yazdigi meta dom:state (SALT OKUNUR)."""
+    import json
+    import re
+    import sqlite3
+
+    from . import dominance
+
+    cfg = cfg or load_settings()
+    path = db_path or (cfg.data_dir / "bot.sqlite3")
+    if not path.exists():
+        print("Veritabani yok: bot henuz calismadi.")
+        return 1
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        row = conn.execute("SELECT value FROM kv WHERE key='dom:state'").fetchone()
+    finally:
+        conn.close()
+    st = json.loads(row[0]) if row else None
+    txt = re.sub(r"</?[a-z]+>", "", dominance.text(cfg, st, int(time.time() * 1000)))
+    print(txt.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    return 0
+
+
 def cmd_addon_shadow(args, cfg=None) -> int:
     """S5 / USTA U3: F1b golge defteri ozeti. Veritabanini SALT OKUNUR acar."""
     import sqlite3
@@ -759,6 +784,8 @@ def main(argv=None) -> int:
             return cmd_drift(rest)
         if sub in ("saglik", "health"):
             return cmd_health(rest)
+        if sub in ("dominans", "dominance"):
+            return cmd_dominance(rest)
         if sub in ("golge-f1b", "addon-shadow"):
             return cmd_addon_shadow(rest)
         if sub in ("balina-sec", "whales"):
