@@ -1,0 +1,43 @@
+# Hizli duman testi listesi (S6). `python main.py guncelle` tam paketten ONCE bunu kosar.
+# Bozulursa para veya guvenlik etkileyen alanlar; hedef telefonda < 15 sn.
+# Bir satir = unittest adi (modul, modul.Sinif ya da modul.Sinif.test_adi). '#' sonrasi aciklama.
+# Liste curumesin: tests/test_updater.py her satirin gercek bir teste cozuldugunu dogrular.
+# Elle kosmak: .venv/bin/python -m bot guncelle --duman  (ya da main.py ile ayni)
+
+# Ayar dogrulama (yanlis .env canliya gitmesin)
+tests.test_config
+tests.test_defaults
+
+# Strateji / gostergeler / risk (boyut, kaldirac, likidasyon, korumalar)
+tests.test_indicators
+tests.test_strategy
+tests.test_risk
+tests.test_fixed_mode
+
+# Paper broker + motor turu + kapanis
+tests.test_engine
+tests.test_paper_27
+tests.test_close_now
+tests.test_supertrend
+tests.test_smoke
+
+# Canli emir yolu (sahte borsa: SL basarisizsa kapat, capraz marjin reddi)
+tests.test_execution
+
+# Kasa (sifreleme + kilitli motor islem yapmaz)
+tests.test_vault.TestCrypto.test_wrong_passphrase
+tests.test_vault.TestLockedEngine.test_starts_locked_and_does_not_trade
+tests.test_vault.TestLockedEngine.test_withdraw_permission_refused
+tests.test_vault.TestLockedEngine.test_panel_unlock_never_logs_passphrase
+
+# Yedek (sir yok, guvensiz zip yolu reddi)
+tests.test_backup.TestBackup.test_key_file_has_no_secret
+tests.test_backup.TestBackup.test_unsafe_zip_paths_refused
+
+# Panel guvenligi (yalniz 127.0.0.1, token, DNS rebinding, yol gezinme, POST korumasi, PIN)
+tests.test_dashboard.TestServer
+tests.test_panel_actions.TestPostSecurity
+tests.test_panel_pin.TestPinLogin.test_origin_host_and_size_checks
+
+# Guncelleyicinin kendisi (kirmizida servisi yeniden baslatmamali)
+tests.test_updater

@@ -1,14 +1,11 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Kodu gunceller, testleri calistirir, servisi yeniden baslatir.
+# Kodu gunceller: git pull -> duman testi -> tam test -> servisi yeniden baslat.
+# Tum mantik bot/updater.py'de (python main.py guncelle ile ayni). Kirmizida durur; calisan bot eski kodla devam eder.
+#   bash termux/update.sh            # yeni commit yoksa bota dokunmaz
+#   bash termux/update.sh --zorla    # yine de test + yeniden baslat
+#   bash termux/update.sh --duman    # yalniz hizli duman testi
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
-git pull --ff-only
-# Sonuc ozeti + kirilan testlerin adi ve hata satiri (test ciktisi sonucu gizlemesin)
-mkdir -p data
-if ! ./.venv/bin/python -m unittest discover -s tests -t . >data/son-test.log 2>&1; then
-  grep -E "^(FAIL|ERROR):|Error:|^Ran|^FAILED" data/son-test.log | tail -20
-  echo "TESTLER BASARISIZ: servis yeniden baslatilmadi (eski kod calismaya devam ediyor). Tam kayit: data/son-test.log"
-  exit 1
-fi
-grep -E "^Ran|^OK" data/son-test.log
-if command -v sv >/dev/null 2>&1 && [ -d "$PREFIX/var/service/marginbot" ]; then sv -w 30 restart marginbot; sv status marginbot; fi
+PY=./.venv/bin/python
+[ -x "$PY" ] || PY=python3
+exec "$PY" -m bot guncelle "$@"

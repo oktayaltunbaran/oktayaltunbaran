@@ -219,7 +219,16 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Yapay zekâ yazılım ekibi (kullanıcı 24.12.2026: "20 yazılım işçisi alsan, her birine ayrı görev versen ne yapardın"):
   `docs/AJAN_EKIBI_PROMPT.md` — ortak anayasa + 20 rol kartı (dosya sahipliği), bilet → Denetçi → Baş mühendis
   birleştirme akışı, ilk sprint (8 ajan) S1–S7: `/saglik`, tek komut güncelleme, servis bekçisi, haftalık rapor, F1b
-  gölge, hızlı duman testi, panel "bugün ne yapmalıyım". Yalnız belge; ajanlar çalıştırılmadı (kullanıcı kararı).
+  gölge, hızlı duman testi, panel "bugün ne yapmalıyım".
+  **Sprint 1 yapıldı** (kullanıcı 24.12.2026: "Evet başlat, F1b gölge yarışı da ekle"): 5 ajan ayrı worktree'de, baş
+  mühendis (bu oturum) squash ile birleştirip çakışmaları çözdü, 790 test. S1 `/saglik` + `/api/health` +
+  `python main.py saglik` (`views.health`, `health_from_storage`); S2/S6 `bot/updater.py` (`python main.py guncelle`,
+  `update.sh` ince sarmalayıcı, `tests/smoke_list.txt` duman testi ~4,5 sn burada); S3 `bot/watchdog.py` (meta
+  `alive_ms` ≤ 60 sn'de bir, `WATCHDOG_MIN` 20, yalnız `BOT_SUPERVISED` altında `os._exit(1)`, açılışta > 15 dk
+  kapalıysa bildirim); S4 `weekly_tick` (meta `weekly:last`, UTC Pazartesi, `/haftalik`, `views.weekly_report`;
+  seri kilidi sayımı güvenilir kaynak olmadığı için yok); S5 `bot/addon_shadow.py` (tablo `addon_shadow`, E040 ön
+  kayıtlı, `Engine.weekly_extra` ile haftalık rapora bağlı; özet hazırlık (100 kapanan + 90 gün) dolana kadar getiri
+  GÖSTERMEZ — ajan sürümü gösteriyordu, baş mühendis düzeltti). S7 (panel kartı) yapılmadı. Telefonda doğrulanmadı.
 
 ## 2c. Mobil panel Ar-Ge
 

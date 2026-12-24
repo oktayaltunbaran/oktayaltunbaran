@@ -19,6 +19,7 @@
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
   python -m bot saglik                      -> tek bakista bot sagligi (= Telegram /saglik; yalniz okur, bot kapaliyken de)
   python -m bot golge-f1b                   -> F1b golge defteri (+2R'de ek bacak alsaydik; yalniz okur)
+  python -m bot guncelle [--zorla | --duman] -> git pull + duman testi + tam test + servisi yeniden baslat (kirmizida durur)
 """
 
 from __future__ import annotations
@@ -733,6 +734,9 @@ def main(argv=None) -> int:
         sub, rest = argv[0], argv[1:]
         if sub == "check":
             return cmd_check()
+        if sub in ("guncelle", "update"):
+            from .updater import main as update_main
+            return update_main(rest)
         if sub == "backtest":
             return cmd_backtest(rest)
         if sub == "chatid":
