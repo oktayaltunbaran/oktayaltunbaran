@@ -60,6 +60,27 @@ CREATE TABLE IF NOT EXISTS signals (
     action  TEXT NOT NULL,
     detail  TEXT
 );
+-- S5 / USTA U3: F1b golge defteri (bot/addon_shadow.py); islem basina tek satir, gercek isleme dokunmaz
+CREATE TABLE IF NOT EXISTS addon_shadow (
+    trade_id INTEGER PRIMARY KEY,
+    symbol   TEXT NOT NULL,
+    side     TEXT NOT NULL,
+    r_dist   REAL NOT NULL,            -- ilk stop mesafesi (R)
+    trigger  REAL NOT NULL,            -- giris +/- 2R
+    add_ts   INTEGER,                  -- ek bacak mumunun acilis ms
+    add_px   REAL,
+    qty      REAL,
+    stop     REAL NOT NULL,            -- ilk giris fiyati
+    status   TEXT NOT NULL,            -- acik | kapali | bosluk | tetiklenmedi
+    exit_ts  INTEGER,
+    exit_px  REAL,
+    why      TEXT,                     -- stop | islem
+    pnl      REAL,                     -- $ (komisyon dahil, funding yok)
+    funding  TEXT,
+    note     TEXT,
+    created  INTEGER NOT NULL,
+    updated  INTEGER NOT NULL
+);
 """
 
 

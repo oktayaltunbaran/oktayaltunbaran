@@ -18,6 +18,7 @@
   python -m bot yedek-ac DOSYA              -> yedegi geri yukle (eski data/ ve .env silinmez, yeniden adlandirilir)
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
   python -m bot saglik                      -> tek bakista bot sagligi (= Telegram /saglik; yalniz okur, bot kapaliyken de)
+  python -m bot golge-f1b                   -> F1b golge defteri (+2R'de ek bacak alsaydik; yalniz okur)
 """
 
 from __future__ import annotations
@@ -604,6 +605,28 @@ def cmd_drift(args, cfg=None) -> int:
     return 0
 
 
+def cmd_addon_shadow(args, cfg=None) -> int:
+    """S5 / USTA U3: F1b golge defteri ozeti. Veritabanini SALT OKUNUR acar."""
+    import sqlite3
+
+    from . import addon_shadow
+
+    cfg = cfg or load_settings()
+    path = cfg.data_dir / "bot.sqlite3"
+    if not path.exists():
+        print(f"Veritabani yok: {path}")
+        return 3
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    try:
+        print(addon_shadow.summary(conn, cfg.risk_per_trade_usdt))
+    finally:
+        conn.close()
+    if not addon_shadow.enabled_for(cfg):
+        print("Not: golge yalniz paper + RISK_MODE=risk iken kayit yazar (su an " + cfg.mode + " / "
+              + cfg.risk_mode + ").")
+    return 0
+
+
 def cmd_health(args, cfg=None, db_path=None) -> int:
     """S1 saglik ozeti (Telegram /saglik ile ayni views.health). Veritabanini SALT OKUNUR acar; calisan surec
     gerekmez (son tur bilgisi yalniz calisan botta bellekte durur: burada '—')."""
@@ -732,6 +755,8 @@ def main(argv=None) -> int:
             return cmd_drift(rest)
         if sub in ("saglik", "health"):
             return cmd_health(rest)
+        if sub in ("golge-f1b", "addon-shadow"):
+            return cmd_addon_shadow(rest)
         if sub in ("balina-sec", "whales"):
             return cmd_whales(rest)
         if sub in ("giris-gecikmesi", "entry-delay"):

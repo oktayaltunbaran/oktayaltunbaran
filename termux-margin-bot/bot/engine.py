@@ -108,6 +108,18 @@ class Engine:
                 self.level_shadow_on = True
             except Exception as e:  # noqa: BLE001 - golge kurulamazsa bot yine calisir
                 log.warning("seviye golgesi kurulamadi: %s", e)
+        # S5 / USTA U3: F1b golge defteri (+2R'de ek bacak); yalniz paper + risk modu, mum onbellegi (ag istegi yok)
+        self.addon_shadow = None
+        try:
+            from . import addon_shadow as _addon
+            if isinstance(self.broker, PaperBroker) and _addon.enabled_for(cfg):
+                self.addon_shadow = _addon.AddonShadow(cfg, self.storage, _addon.cache_source(self.md, self.venue, cfg))
+        except Exception as e:  # noqa: BLE001 - golge kurulamazsa bot yine calisir
+            log.warning("F1b golgesi kurulamadi: %s", e)
+        # Haftalik rapora istege bagli bolumler (S4 kancasi): F1b golge ozeti yalniz sayilar (E040 erken bakis yok)
+        self.weekly_extra = []
+        if self.addon_shadow is not None:
+            self.weekly_extra.append(Engine._weekly_addon)
         self.pending: Dict[str, Dict[str, Any]] = {}
         # Kapatma menusu: {nonce: {"t": olusturma, "ids": menudeki islemler, "used": basilan tuslar}}.
         # Yalnizca en son /kapat menusu gecerli; her tus tek kullanimlik.
@@ -401,6 +413,7 @@ class Engine:
                      "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start, "cycle_progress": None}
         if cfg.cycle_report and summary:
             self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
+        self._addon_call("tick")  # F1b golge: yalniz olcer
         self._open_candidates(cand)
 
     def _fast_first(self, syms: List[str]) -> tuple:
@@ -497,6 +510,20 @@ class Engine:
                 getattr(book, method)(*args)
             except Exception as e:  # noqa: BLE001 - bir defterin hatasi digerini de durdurmaz
                 log.warning("golge sema %s (%s): %s", book.book, method, e)
+
+    def _weekly_addon(self) -> str:
+        from . import addon_shadow
+        return addon_shadow.summary(self.storage.conn, self.cfg.risk_per_trade_usdt)
+
+    def _addon_call(self, method: str, *args) -> None:
+        """F1b golge hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
+        book = getattr(self, "addon_shadow", None)
+        if book is None:
+            return
+        try:
+            getattr(book, method)(*args)
+        except Exception as e:  # noqa: BLE001
+            log.warning("F1b golge (%s): %s", method, e)
 
     def _closed_during(self, symbol: str, bar_open_ms: int) -> bool:
         return any(t.symbol == symbol for t in self.storage.closed_trades(bar_open_ms, mode=self.broker.mode))
@@ -751,6 +778,7 @@ class Engine:
             drift.check(self.storage, self.cfg, self.notify, esc)
         except Exception as e:  # noqa: BLE001
             log.warning("sapma bekcisi: %s", e)
+        self._addon_call("on_close", t)  # F1b golge: acik ek bacak gercek cikisla kapanir
 
     # ------------------------------------------------------------ commands
     # Uzun analiz dongusu (or. acilista 30 coin) sirasinda bilgi komutlari beklemesin.
