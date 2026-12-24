@@ -1306,3 +1306,11 @@ olarak uygulandı: `ENTRY_PRIORITY=adx|hacim` (varsayılan adx). hacim: hızlı 
 `FAST_ENTRY_N` coin seçilir, taranma/açılma sırası `venues.rows.total_volume` (ağ isteği yok); tur sonu adayları
 hacim, eşitlikte ADX. Strateji sinyali değişmez. `FAST_ENTRY_N=70` yalnız ayar (izinli 5..200).
 
+## 49. Usta trader + mühendis Ar-Ge planı (24.12.2026, kullanıcı: "profesyonel trader ve yazılım mühendisi olsan ne yaparsın; AI ajanı aktif kendini eğitmeli")
+
+Görev metni `docs/orion/USTA_PROMPT.md` (U0–U6, her aşama onayla; SUREKLI/EKIP üzerine). Tespit: ST sinyaline filtre
+arama tükendi (E001–E039 neredeyse hepsi FAILED). Sıradaki aday aileler: F1 kazanana ekleme, F2 oynaklık hedefli boyut,
+F3 kesitsel momentum, F4 coin'in günlük trendi, F5 sıkışma→kırılım girişi, F6 funding taşıma (yalnız ölçüm).
+"Kendini eğitme" = aylık şampiyon/meydan okuyucu gölge defter + ızgara içinde yürüyen yeniden kestirim + yalnız yeni
+ayda değerlendirme; üretim ayarı asla otomatik değişmez. Kod yazılmadı; U0 kararı kullanıcıda.
+

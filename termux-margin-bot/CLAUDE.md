@@ -208,6 +208,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `_open_candidates` sırası `Engine._volumes()` (venues 24s toplam hacim). Simülasyonda sıra kuralı fark yaratmadı
   (gürültü; rastgele sıra bile bir hücrede en iyi). Telefonda 24.12.2026 22:44 `FAST_ENTRY_N=70 ENTRY_PRIORITY=hacim` kaydedildi + `sv restart` (pid 32160).
 
+- Usta Ar-Ge (kullanıcı 24.12.2026: "profesyonel trader + yazılım mühendisi olsan ne yaparsın; AI ajanı aktif kendini
+  eğitmeli"): `docs/orion/USTA_PROMPT.md` (U0–U6), ROADMAP §49. Filtre arama tükendi → yeni aileler F1 piramit,
+  F2 oynaklık hedefli boyut, F3 kesitsel momentum (+F4–F6). Kendini eğitme = aylık şampiyon/meydan okuyucu gölge +
+  ızgara içi yeniden kestirim + yalnız görülmemiş ayda karar; ayar asla otomatik değişmez. Yalnız belge; U0 bekliyor.
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
