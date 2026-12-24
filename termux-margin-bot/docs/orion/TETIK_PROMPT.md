@@ -54,3 +54,8 @@ Strateji, emir türü, risk, canlı mod, veri bütçesi — her karar kullanıc�
 ## G1 sonucu (24.12.2026)
 
 Bkz. `docs/orion/ROADMAP.md` §44.
+
+## G2 kuruldu (24.12.2026, kullanıcı: "Evet hızlı girişi paper modda kur")
+
+`FAST_ENTRY=true` (yalnız paper), `FAST_ENTRY_N=40`. Kural aynı; tetiği hazır coinler turun başında taranır ve
+sinyalleri hemen açılır. Önce/sonra ölçü: `python main.py giris-gecikmesi paper --sonra <açılış tarihi>`. ROADMAP §45.

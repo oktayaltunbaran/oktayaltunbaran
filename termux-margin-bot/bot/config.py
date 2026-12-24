@@ -110,6 +110,10 @@ class Settings:
     candle_close_delay_sec: int = 20
     confirm_timeout_min: int = 15
     cycle_report: bool = False  # her 2s mumda kisa ozet gonder
+    # G2 hizli giris (docs/orion/TETIK_PROMPT.md, kullanici 24.12.2026): kapanista once tetigi hazir coinler
+    # taranir, sinyalleri hemen acilir; kural ayni. YALNIZ paper (canlida kapali).
+    fast_entry: bool = False
+    fast_entry_n: int = 40
 
     # Sermaye ve risk
     # risk_mode: "fixed" -> her islem FIXED_MARGIN_USDT x LEVERAGE nominal, stop = SL_LOSS_USDT
@@ -277,6 +281,8 @@ class Settings:
             errs.append("SCAN_MAX_PAIRS 10..400 olmali")
         if not (1024 <= self.dashboard_port <= 65535):
             errs.append("DASHBOARD_PORT 1024..65535 olmali")
+        if not (5 <= self.fast_entry_n <= 200):
+            errs.append("FAST_ENTRY_N 5..200 olmali")
         if not (1 <= self.max_open_positions <= 10):
             errs.append("MAX_OPEN_POSITIONS 1..10 olmali")
         if self.volume_symbols and not (10 <= self.volume_count <= 1000):
@@ -370,12 +376,14 @@ _INT_FIELDS = {
     "SCAN_INTERVAL_MIN": "scan_interval_min",
     "SCAN_MAX_PAIRS": "scan_max_pairs",
     "SCAN_OI_TOP": "scan_oi_top",
+    "FAST_ENTRY_N": "fast_entry_n",
 }
 _BOOL_FIELDS = {
     "AUTO_TRADE": "auto_trade",
     "USE_TESTNET": "use_testnet",
     "REQUIRE_ISOLATED": "require_isolated",
     "CYCLE_REPORT": "cycle_report",
+    "FAST_ENTRY": "fast_entry",
     "COINS_ENABLED": "coins_enabled",
     "DASHBOARD_ENABLED": "dashboard_enabled",
     "SCANNER_ENABLED": "scanner_enabled",

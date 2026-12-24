@@ -176,7 +176,14 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (G0–G4, her aşama onayla), `python -m orion tetik` (G1 sayım, ROADMAP §44). Tetiğe mum içinde dokunuşların %73'ü sahte
   kırılım; stop-giriş (B) tabanı +412R → +81R'ye düşürür, geri-test limiti (C) +327R ve en iyi %10'un 83/305'ini kaçırır.
   Bot kuralı DEĞİŞMEDİ. Panel "Tetik" = bir sonraki işlemin seviyesi (trend yukarıyken SHORT tetiği), açık pozisyonun
-  girişi değil. Önerilen G2 = hızlı teyit (kapanıştan sonra önce silahlı coinler; kural aynı) — kullanıcı onayı bekliyor.
+  girişi değil.
+  G2 hızlı giriş kuruldu (kullanıcı 24.12.2026: "hızlı girişi paper modda kur"): `FAST_ENTRY=true` (varsayılan false,
+  YALNIZ paper; `cfg.is_live` iken kapalı), `FAST_ENTRY_N` (40, 5..200). `Engine._fast_first` son taramada tetiği hazır
+  coinleri (`views.armed_symbols` = panel Takip kartı kuralı, fiyata en yakın N) tur başına alır (mumları da önce
+  çekilir); bu grup bitince `_open_candidates` sinyallerini hemen açar (grup içinde ADX sırası, slot/kilit aynı), kalan
+  sinyaller tur sonunda. Strateji kuralı aynı; değişen: hazır coinlerin sinyali sonradan çıkan daha yüksek ADX'li
+  sinyale slot bırakmaz. Yeniden başlatma sonrası ilk turda tarama olmadığı için hızlı geçiş yok. Ölçü:
+  `giris-gecikmesi paper --sonra <açılış tarihi>`.
 - Giriş gecikmesi telefon ölçümü (23.12.2026, 41 işlem): ortanca 11,5 dk, fiyat etkisi −31,48$ (≈ −0,037R/işlem,
   ST'nin simüle +0,12R'sinin ~üçte biri; anlamlı değil, aykırı değerli). Telefon K0 sürümünde (612 test). Paralel
   ön-çekim sonrası tur süresi ("Son analiz") ve yeni işlemlerin gecikmesi henüz doğrulanmadı.

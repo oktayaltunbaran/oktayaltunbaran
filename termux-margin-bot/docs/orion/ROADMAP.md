@@ -1251,3 +1251,12 @@ hepsi aynı ST çıkış yolu; R net (komisyon %0,06 × 2, kayma %0,05); mum iç
 - Sonuç (hipotez, karar değil): ne B ne C tabanı geçiyor; ikisi için ön kayıt önerilmedi. Kaldırılabilir gerçek maliyet
   kapanıştan sonraki **gecikme** (telefonda ortanca 11,5 dk, ≈ −0,037R/işlem) → G2 (hızlı teyit, kural aynı) önerildi,
   kullanıcı onayı bekliyor. Sınırlılık: 2s OHLC (mum içi yol yok), funding/baz filtresi ve 9 slot yok.
+
+## 45. G2 hızlı giriş kuruldu (24.12.2026, kullanıcı: "Evet hızlı girişi paper modda kur")
+
+- `bot/engine.py` `_fast_first` + `_open_candidates`; `bot/views.armed_symbols`; ayar `FAST_ENTRY` (yalnız paper) /
+  `FAST_ENTRY_N`. Testler `tests/test_fast_entry.py` (sıra, slot, canlıda kapalı, varsayılan kapalı).
+- Strateji/teyit kuralı değişmedi (kapanışta teyit). Tek davranış farkı: hazır gruptaki sinyaller turun geri kalanından
+  önce açılır; boş yerden fazla sinyal varsa seçim ADX'e göre değil önce bu gruptan (K1: ADX sırasının yararı kanıtlı değil).
+- Beklenen: kapanıştan girişe gecikme (telefonda ortanca 11,5 dk) hazır coinlerde ~kapanış + 20 sn + grubun taranması.
+  Doğrulama telefonda `giris-gecikmesi paper --sonra`; ≥ 30 işlemden önce yorum yapılmaz. Kâr iddiası yok.

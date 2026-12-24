@@ -304,9 +304,15 @@ class Engine:
         t_start = time.time()
         analyses: Dict[str, Any] = {}
         syms = self.symbols()
+        syms, fast_n = self._fast_first(syms)
         net_fail = 0
         futs = self._start_prefetch(syms)
         for i, sym in enumerate(syms):
+            if fast_n and i == fast_n and self.running:
+                if cand:
+                    log.info("hizli giris: %d hazir coinden %d sinyal, %.1f sn", fast_n, len(cand), time.time() - t_start)
+                    self._open_candidates(cand)
+                    cand = []
             if self.running:
                 self._wait_prefetch(futs.get(sym))
             if not self.running:
@@ -388,6 +394,23 @@ class Engine:
                      "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start, "cycle_progress": None}
         if cfg.cycle_report and summary:
             self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
+        self._open_candidates(cand)
+
+    def _fast_first(self, syms: List[str]) -> tuple:
+        """G2 hizli giris (docs/orion/TETIK_PROMPT.md): tetigi hazir coinler (son tarama) one alinir; mumlari da
+        once cekilir ve sinyalleri bu grup bitince hemen acilir. Kural ayni, yalniz bekleme kisalir. Yalniz paper."""
+        c = self.cfg
+        if not c.fast_entry or c.is_live:
+            return syms, 0
+        have = set(syms)
+        first = [s for s in views.armed_symbols(self.live.get("analyses") or {}, c, c.fast_entry_n) if s in have]
+        if not first:
+            return syms, 0
+        fs = set(first)
+        return first + [s for s in syms if s not in fs], len(first)
+
+    def _open_candidates(self, cand: List[tuple]) -> None:
+        """Taze sinyalleri bos yer kadar, en guclu trend (ADX) once acar. Tur sonunda ve G2 hizli giriste."""
         if not cand:
             return
         if not self.reconciled:

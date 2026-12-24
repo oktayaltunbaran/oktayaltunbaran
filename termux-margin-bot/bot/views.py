@@ -60,6 +60,25 @@ def roi_at(t: Trade, price: Optional[float], leverage: int) -> Optional[float]:
     return t.direction * (price - t.entry_price) * t.base_qty / margin * 100
 
 
+def armed_symbols(analyses: Dict[str, Dict[str, Any]], cfg, n: int) -> List[str]:
+    """G2 hizli giris: son taramada tetigi HAZIR coinler (EMA200 sarti tamam, tahmini stop <= MAX_SL_PCT; panel
+    'Takip' karti ile ayni kural), fiyata en yakin n tanesi. analyses = engine.live['analyses'] (analysis_to_dict)."""
+    rows = []
+    for sym, d in (analyses or {}).items():
+        p = d.get("plan")
+        if d.get("signal") or not p or not p.get("trigger") or p.get("sl") is None or not d.get("close"):
+            continue
+        if p.get("waiting_for"):
+            continue
+        trig = float(p["trigger"])
+        dist = max(abs(trig - float(p["sl"])), 0.5 * float(d.get("atr") or 0), trig * cfg.min_sl_pct / 100)
+        if not cfg.fixed and dist / trig * 100 > cfg.max_sl_pct:
+            continue
+        rows.append((abs(trig - d["close"]) / d["close"], sym))
+    rows.sort()
+    return [s for _, s in rows[:n]]
+
+
 def close_now(t: Trade, mark: Optional[float], fee_rate: float, slip_pct: float) -> Optional[float]:
     """Pozisyon SIMDI piyasadan kapatilsa NET K/Z: botun paper kapanis formulu (cikis fiyatina kayma, iki bacak
     komisyon; execution.PaperBroker.close_position + fee_for). Canlida gercek dolum farkli olabilir (tahmin)."""
