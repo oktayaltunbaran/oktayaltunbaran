@@ -175,6 +175,8 @@ class TestEngineDaily(unittest.TestCase):
 class TestCli(unittest.TestCase):
     def test_setup_status_restore(self):
         from bot.__main__ import cmd_backup, cmd_restore
+        repo_key = B.key_path(Path("data"))    # telefonda gercek anahtar olabilir (yedek kur): yalniz dokunulmamali
+        before = repo_key.read_bytes() if repo_key.exists() else None
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             (base / "data").mkdir()
@@ -188,7 +190,7 @@ class TestCli(unittest.TestCase):
             self.assertEqual(cmd_restore([str(B.backups(out)[0])], ask=lambda _: "yanlis-parola-123", base=base), 1)
             self.assertEqual(cmd_restore([str(B.backups(out)[0])], ask=lambda _: PW, base=base), 0)
             self.assertTrue(B.key_path(base / "data").exists())
-        self.assertFalse(B.key_path(Path("data")).exists())                 # depoya yazmadi
+        self.assertEqual(repo_key.read_bytes() if repo_key.exists() else None, before)   # depoya yazmadi
 
 
 if __name__ == "__main__":
