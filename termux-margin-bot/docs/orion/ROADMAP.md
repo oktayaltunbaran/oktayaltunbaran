@@ -1289,3 +1289,20 @@ Kod: paper'da `MAX_OPEN_POSITIONS` ≤ 30 (canlı ≤ 10), `sim-sifirla --acik-k
 (`python -m orion k0 --yaz --pozisyon 27 --bakiye 10000`; 9 poz yeniden üretimi eski referansla birebir: 2.200 işlem,
 +0,1047R). Referans/bot pozisyon sayısı uyuşmazsa bekçi sessiz, `/sapma` uyarır. Strateji ve risk ayarı değişmedi.
 
+## 48. Giriş önceliği: ADX yerine hacim (24.12.2026, kullanıcı: "hızlı giriş grubunu 70 yapalım, en hacimli olanlara giriş önceliği versin")
+
+Ölçüm (portföy simülatörü, ST modu, 2021-01..2026-01, görülmüş veri; hacim = 30 gün ortalaması, bot 24s toplamı kullanır):
+
+| Evren | Poz | ADX sırası | Hacim sırası | Rastgele sıra |
+|---|---|---|---|---|
+| ≥ 5M$ | 9 | +3.804 $ / +0,095R | +4.349 $ / +0,107R | +3.521 $ / +0,087R |
+| ≥ 5M$ | 27 | +5.860 $ / +0,080R, düşüş 1.527 | +5.784 $ / +0,079R, düşüş 1.749 | +7.761 $ / +0,106R |
+| ≥ 20M$ | 9 | +4.105 $ / +0,120R | +3.537 $ / +0,102R | +3.963 $ / +0,115R |
+| ≥ 20M$ | 27 | +4.190 $ / +0,081R | +4.108 $ / +0,079R | +4.313 $ / +0,083R |
+
+Sıra kuralı sonucu sistematik değiştirmiyor (rastgele sıra bile bir hücrede en iyi → gürültü). 27 pozisyonda slot
+nadiren dolduğu için sıra az önemli; hacim sırası ≥ 5M$/27'de düşüşü 1.527 → 1.749 $ büyüttü. Kullanıcı kararı
+olarak uygulandı: `ENTRY_PRIORITY=adx|hacim` (varsayılan adx). hacim: hızlı grup yine tetiğe en yakın
+`FAST_ENTRY_N` coin seçilir, taranma/açılma sırası `venues.rows.total_volume` (ağ isteği yok); tur sonu adayları
+hacim, eşitlikte ADX. Strateji sinyali değişmez. `FAST_ENTRY_N=70` yalnız ayar (izinli 5..200).
+

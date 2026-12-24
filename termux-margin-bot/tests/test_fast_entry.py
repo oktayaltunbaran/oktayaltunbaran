@@ -90,5 +90,50 @@ class TestFastEntry(unittest.TestCase):
             h.cfg.validate()
 
 
+class TestVolumePriority(unittest.TestCase):
+    """Kullanici 24.12.2026: "hizli giris grubunu 70 yapalim, en hacimli olanlara giris onceligi versin"."""
+
+    def rows(self, h, vols):
+        from types import SimpleNamespace as NS
+        h.eng.venues.rows = [NS(symbol=s, total_volume=v) for s, v in vols.items()]
+
+    def test_fast_group_scanned_by_volume(self):
+        h = StHarness(symbols=SYMS, fast_entry=True, entry_priority="hacim")
+        h.eng.live = {**h.eng.live, "analyses": {"A/USDT": plan_row(100.0, 100.5, 97.0),
+                                                   "C/USDT": plan_row(100.0, 102.0, 99.0)}}
+        self.rows(h, {"A/USDT": 1e6, "B/USDT": 5e9, "C/USDT": 9e8})
+        self.assertEqual(h.eng._fast_first(list(SYMS)), (["C/USDT", "A/USDT", "B/USDT"], 2))
+        h.cfg.entry_priority = "adx"                                   # eski: tetige en yakin once
+        self.assertEqual(h.eng._fast_first(list(SYMS)), (["A/USDT", "C/USDT", "B/USDT"], 2))
+
+    def test_open_order_by_volume_when_slots_short(self):
+        h = StHarness(symbols=SYMS, max_open_positions=1, entry_priority="hacim")
+        self.rows(h, {"A/USDT": 1e6, "B/USDT": 5e9, "C/USDT": 9e8})
+        h.eng.run_cycle()
+        self.assertEqual([t.symbol for t in h.st.open_trades()], ["B/USDT"])
+
+    def test_default_adx_and_validation(self):
+        from bot.config import ConfigError, Settings
+        self.assertEqual(Settings().entry_priority, "adx")
+        h = StHarness()
+        h.cfg.entry_priority = "rastgele"
+        with self.assertRaisesRegex(ConfigError, "ENTRY_PRIORITY"):
+            h.cfg.validate()
+
+    def test_ayar_command(self):
+        import io
+        import shutil
+        from contextlib import redirect_stdout
+        from bot.__main__ import cmd_set
+        from bot.config import load_settings
+        from tests.test_volume_universe import env_with
+        d = env_with()
+        self.addCleanup(shutil.rmtree, d)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cmd_set(["FAST_ENTRY_N=70", "ENTRY_PRIORITY=hacim"], base=d), 0)
+        s = load_settings(d / ".env")
+        self.assertEqual((s.fast_entry_n, s.entry_priority), (70, "hacim"))
+
+
 if __name__ == "__main__":
     unittest.main()

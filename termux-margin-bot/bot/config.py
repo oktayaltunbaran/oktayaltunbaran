@@ -114,6 +114,9 @@ class Settings:
     # taranir, sinyalleri hemen acilir; kural ayni. YALNIZ paper (canlida kapali).
     fast_entry: bool = False
     fast_entry_n: int = 40
+    # Bos yerden fazla sinyal varsa / hizli grubun tarama sirasi: adx (en guclu trend once, varsayilan) ya da
+    # hacim (borsalarin toplam 24s hacmi buyuk olan once). Kullanici 24.12.2026; ROADMAP §48.
+    entry_priority: str = "adx"
 
     # Sermaye ve risk
     # risk_mode: "fixed" -> her islem FIXED_MARGIN_USDT x LEVERAGE nominal, stop = SL_LOSS_USDT
@@ -259,6 +262,8 @@ class Settings:
             errs.append("RISK_PER_TRADE_USDT > 0 olmali")
         if self.risk_per_trade_usdt > self.margin_usdt:
             errs.append("RISK_PER_TRADE_USDT, MARGIN_USDT'den buyuk olamaz")
+        if self.entry_priority not in ("adx", "hacim"):
+            errs.append("ENTRY_PRIORITY adx veya hacim olmali")
         if self.risk_mode not in ("fixed", "risk"):
             errs.append("RISK_MODE fixed veya risk olmali")
         if self.risk_mode == "fixed":
@@ -410,6 +415,7 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
         s.timeframe = raw.get("TIMEFRAME", s.timeframe).strip()
         s.strategy = raw.get("STRATEGY", s.strategy).strip().lower()
         s.risk_mode = raw.get("RISK_MODE", s.risk_mode).strip().lower()
+        s.entry_priority = raw.get("ENTRY_PRIORITY", s.entry_priority).strip().lower()
         if raw.get("DATA_EXCHANGES"):
             s.data_exchanges = [x.strip().lower() for x in raw["DATA_EXCHANGES"].split(",") if x.strip()]
         if raw.get("SYMBOLS"):
@@ -469,7 +475,7 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
 
 def _known_keys() -> set:
     keys = set(_FLOAT_FIELDS) | set(_INT_FIELDS) | set(_BOOL_FIELDS)
-    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "CMC_API_KEY", "COINGECKO_API_KEY", "SCAN_TIMEFRAME", "SCAN_WATCHLIST"}
+    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "ENTRY_PRIORITY", "CMC_API_KEY", "COINGECKO_API_KEY", "SCAN_TIMEFRAME", "SCAN_WATCHLIST"}
     for ex in SUPPORTED_EXCHANGES:
         p = ex.upper()
         keys |= {f"{p}_API_KEY", f"{p}_API_SECRET", f"{p}_API_PASSWORD"}

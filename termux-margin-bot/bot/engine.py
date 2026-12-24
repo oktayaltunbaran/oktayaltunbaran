@@ -406,8 +406,18 @@ class Engine:
         first = [s for s in views.armed_symbols(self.live.get("analyses") or {}, c, c.fast_entry_n) if s in have]
         if not first:
             return syms, 0
+        vol = self._volumes()
+        if vol:   # secim yine tetige en yakin N; tarama (= acilis) sirasi hacme gore
+            first.sort(key=lambda s: -vol.get(s, 0.0))
         fs = set(first)
         return first + [s for s in syms if s not in fs], len(first)
+
+    def _volumes(self) -> Dict[str, float]:
+        """ENTRY_PRIORITY=hacim iken sembol -> borsalarin toplam 24s hacmi (son evren listesi, ag istegi yok).
+        adx modunda ya da liste yoksa bos (eski davranis)."""
+        if self.cfg.entry_priority != "hacim":
+            return {}
+        return {r.symbol: r.total_volume for r in (getattr(self.venues, "rows", None) or [])}
 
     def _open_candidates(self, cand: List[tuple]) -> None:
         """Taze sinyalleri bos yer kadar, en guclu trend (ADX) once acar. Tur sonunda ve G2 hizli giriste."""
@@ -437,8 +447,9 @@ class Engine:
         if not guard.allowed:
             self.notify(f"⏸ Sinyal atlandi: {esc(guard.reason)}", silent=True)
             return
-        # Bos yer kadar sinyal; once en guclu trend (ADX)
-        cand.sort(key=lambda x: x[0].adx, reverse=True)
+        # Bos yer kadar sinyal; once en guclu trend (ADX) ya da ENTRY_PRIORITY=hacim ise en hacimli coin
+        vol = self._volumes()
+        cand.sort(key=lambda x: (vol.get(x[0].symbol, 0.0), x[0].adx) if vol else x[0].adx, reverse=True)
         for an, snap, oi in cand[:slots]:
             self.handle_signal(an, snap, oi)
 

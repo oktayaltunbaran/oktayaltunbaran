@@ -203,6 +203,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   daha çok işlem (≈ 1,5–1,8×), işlem başı R düşük, düşüş ~1,5–1,8× (tablo COKLU_PROMPT). Günlük 200 $ / seri 6 /
   min 2.000 $ değişmedi (kullanıcının kararı). Telefonda uygulandığı henüz görülmedi.
 
+- Giriş önceliği (kullanıcı 24.12.2026: "hızlı giriş grubunu 70 yapalım, en hacimli olanlara öncelik"): ROADMAP §48.
+  `ENTRY_PRIORITY=adx|hacim` (varsayılan adx). hacim: hızlı grup seçimi yine tetiğe yakınlık, sırası ve
+  `_open_candidates` sırası `Engine._volumes()` (venues 24s toplam hacim). Simülasyonda sıra kuralı fark yaratmadı
+  (gürültü; rastgele sıra bile bir hücrede en iyi). Telefonda `FAST_ENTRY_N=70 ENTRY_PRIORITY=hacim` uygulandığı görülmedi.
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
