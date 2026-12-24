@@ -1487,6 +1487,44 @@ class Engine:
                 return
             self.notify(text)
 
+    def backup_tick(self) -> None:
+        """Gunde bir kez sifreli yedek (bot/backup.py), yalniz `yedek kur` yapildiysa. Ayri is parcaciginda;
+        sonucu burada bildirir. Hata islemleri ASLA etkilemez; ertesi gun yeniden denenir."""
+        res = getattr(self, "_backup_res", None)
+        if res is not None:
+            self._backup_res = None
+            day, r = res
+            self.storage.set("backup:last_day", day)
+            if isinstance(r, Exception):
+                self.notify(f"⚠️ Gunluk yedek alinamadi: {esc(r)} (yarin yeniden denenecek)", silent=True)
+            else:
+                self.notify(f"💾 Gunluk yedek alindi: {esc(r['path'].rsplit('/', 1)[-1])} ({r['bytes'] // 1024} KB). "
+                            "Arada bir Google Drive'a yukleyin.", silent=True)
+            return
+        th = getattr(self, "_backup_th", None)
+        if th is not None and th.is_alive():
+            return
+        day = utc_day_start_ms()
+        if self.storage.get("backup:last_day") == day:
+            return
+        from . import backup as B
+        base = Path(__file__).resolve().parent.parent
+        try:
+            if B.load_key(self.cfg.data_dir) is None:
+                return
+        except Exception as e:  # noqa: BLE001
+            self._backup_res = (day, e)
+            return
+
+        def job():
+            try:
+                self._backup_res = (day, B.create(self.cfg.data_dir, base / ".env", B.default_dir(base)))
+            except Exception as e:  # noqa: BLE001
+                log.warning("gunluk yedek: %s", e)
+                self._backup_res = (day, e)
+        self._backup_th = threading.Thread(target=job, name="gunluk-yedek", daemon=True)
+        self._backup_th.start()
+
     def heartbeat(self) -> None:
         """Her UTC gunu bir kez 'bot calisiyor' ozeti. Gelmezse bot durmus demektir."""
         day = utc_day_start_ms()
@@ -1597,6 +1635,7 @@ class Engine:
                     self.universe.tick()  # arka planda tek adim (liste/ag/guvenlik taramasi)
                 self.drain_scanner_alerts()
                 self.drain_panel_notices()
+                self.backup_tick()
             except Exception as e:  # noqa: BLE001
                 self.notify_error("ana dongu", e)
                 time.sleep(5)

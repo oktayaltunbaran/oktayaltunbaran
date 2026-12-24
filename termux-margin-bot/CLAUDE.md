@@ -308,6 +308,17 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 - Paper ve risk kontrolleri doğrulanmadan canlıya geçilmez. Garanti kâr vaadi yok.
 - Başka markaların logosu veya marka kimliği kopyalanmaz.
 
+## 3b. Günlük şifreli yedek (kullanıcı 24.12.2026: "telefon çökerse verilerime nasıl ulaşacağım"; "otomatik günlük yedeği ekle")
+
+- `bot/backup.py`: `data/` (SQLite tutarlı anlık kopya, loglar/-wal hariç) + `.env` → zip → açık anahtarlı şifreleme
+  (scrypt → X25519, HKDF, AES-256-GCM parçalı). Diskte yalnız açık anahtar: bot yedeği ALIR ama AÇAMAZ.
+- Komutlar: `python main.py yedek kur | durum`, `yedek` (şimdi), `yedek-ac DOSYA` (eski data/.env yeniden adlandırılır).
+- `Engine.backup_tick` (ana döngü) UTC günde bir kez, yalnız `backup_key.json` varsa, ayrı iş parçacığında; sonuç
+  sessiz Telegram bildirimi; hata işlemi etkilemez, ertesi gün yeniden denenir. Klasör `~/storage/downloads/ORION-yedek`
+  (`termux-setup-storage` gerekir), yoksa `proje/yedek/` (gitignore). Son 7 tutulur. Drive'a yüklemek kullanıcıda.
+- Kullanıcı 24.12.2026 elle `tar` yedeğini denedi; komutlar `termux-setup-storage` sorusuyla karıştı, `sv down`
+  çalıştı — `sv up` ve tar'ın çalıştığı doğrulanmadı (kullanıcıya kontrol söylendi).
+
 ## 4. Çalıştırma ve test (Termux, `termux-margin-bot/` içinde)
 
 ```bash

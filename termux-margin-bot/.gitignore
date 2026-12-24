@@ -6,3 +6,7 @@
 .venv/
 __pycache__/
 *.pyc
+/yedek/
+*.orionbak
+/data.eski-*/
+.env.eski-*

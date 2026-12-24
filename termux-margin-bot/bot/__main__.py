@@ -13,6 +13,9 @@
   python -m bot panel-pin [sil]      -> mobil panel icin kalici giris PIN'i belirle / kaldir
   python -m bot giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]] -> alim gecikmesinin giris fiyatina etkisi (yalniz okur; tarih UTC)
   python -m bot balina-sec [N]              -> Hyperliquid sira listesinden izlenecek N (<=20) cuzdani sec (~40 MB indirir; Wi-Fi)
+  python -m bot yedek kur | durum           -> gunluk sifreli yedek: parolayi belirle / son yedekleri gor
+  python -m bot yedek                       -> simdi yedek al (data/ + .env, sifreli; Indirilenler/ORION-yedek)
+  python -m bot yedek-ac DOSYA              -> yedegi geri yukle (eski data/ ve .env silinmez, yeniden adlandirilir)
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
 """
 
@@ -484,6 +487,84 @@ def cmd_panel_pin(args, ask=None, base=None) -> int:
     return 0
 
 
+def cmd_backup(args, ask=None, base=None, out_dir=None) -> int:
+    """Gunluk sifreli yedek. Parola ekrana/diske/loga yazilmaz; diskte yalniz acik anahtar (bot yedegi acamaz)."""
+    import getpass
+    from pathlib import Path
+
+    from . import backup as B
+
+    ask = ask or getpass.getpass
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
+    cfg = load_settings(validate=False, env_path=base / ".env")
+    out = Path(out_dir) if out_dir else B.default_dir(base)
+    sub = args[0] if args else "simdi"
+    try:
+        if sub in ("kur", "setup"):
+            if B.load_key(cfg.data_dir) and ask("Yedek anahtari zaten var. Yenisiyle degistirilsin mi? "
+                                                "(eski yedekler ESKI parolayla acilir) [e/H]: ").strip().lower() \
+                    not in ("e", "evet", "y"):
+                print("Degisiklik yapilmadi.")
+                return 1
+            print("Yedek parolasi belirleyin (en az 12 karakter). Telefon bozulunca yedegi YALNIZ bu parola acar;")
+            print("telefonda saklanmaz. Unutursaniz yedek ACILAMAZ. Bir kagida yazin; sohbete/Telegram'a yazmayin.")
+            for _ in range(3):
+                p1 = ask("  Yedek parolasi: ")
+                if ask("  Parola (tekrar): ") != p1:
+                    print("  Parolalar ayni degil")
+                    continue
+                try:
+                    B.setup(cfg.data_dir, p1)
+                except B.BackupError as e:
+                    print(f"  {e}")
+                    continue
+                print("Yedek anahtari kuruldu (data/backup_key.json, yalniz acik anahtar).")
+                r = B.create(cfg.data_dir, base / ".env", out)
+                print(f"Ilk yedek: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya). "
+                      "Bot bundan sonra her gun kendisi yedekler.")
+                return 0
+            print("HATA: parola belirlenemedi.")
+            return 1
+        if sub in ("durum", "status"):
+            info = B.load_key(cfg.data_dir)
+            print("Yedek anahtari: " + (f"kurulu ({info['created']})" if info else "YOK (python main.py yedek kur)"))
+            print(f"Klasor: {out}")
+            for p in B.backups(out):
+                print(f"  {p.name}  {p.stat().st_size // 1024} KB")
+            return 0
+        r = B.create(cfg.data_dir, base / ".env", out)
+        print(f"Yedek alindi: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya; son {B.KEEP} yedek tutulur)")
+        return 0
+    except B.BackupError as e:
+        print(f"HATA: {e}")
+        return 1
+
+
+def cmd_restore(args, ask=None, base=None) -> int:
+    import getpass
+    from pathlib import Path
+
+    from . import backup as B
+
+    if not args:
+        print("Kullanim: python main.py yedek-ac DOSYA   (once botu durdurun: sv -w 30 down marginbot)")
+        return 2
+    ask = ask or getpass.getpass
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
+    cfg = load_settings(validate=False, env_path=base / ".env") if (base / ".env").exists() else None
+    data_dir = cfg.data_dir if cfg else base / "data"
+    try:
+        r = B.restore(Path(args[0]), ask("Yedek parolasi: "), base, data_dir)
+    except (B.BackupError, OSError) as e:
+        print(f"HATA: {e}")
+        return 1
+    print(f"Geri yuklendi: {r['files']} dosya (yedek tarihi {r['created']}).")
+    for m in r["moved"]:
+        print(f"  eski hali saklandi: {m}")
+    print("Botu baslatin: sv up marginbot")
+    return 0
+
+
 def cmd_drift(args, cfg=None) -> int:
     """K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore. Veritabanini SALT OKUNUR acar."""
     import re
@@ -606,6 +687,10 @@ def main(argv=None) -> int:
             return cmd_vault(rest)
         if sub in ("panel-pin", "pin"):
             return cmd_panel_pin(rest)
+        if sub in ("yedek", "backup"):
+            return cmd_backup(rest)
+        if sub in ("yedek-ac", "restore"):
+            return cmd_restore(rest)
         if sub in ("sapma", "drift"):
             return cmd_drift(rest)
         if sub in ("balina-sec", "whales"):

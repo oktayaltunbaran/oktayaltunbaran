@@ -677,6 +677,26 @@ sv-enable marginbot && sv up marginbot
   yeniden başlama döngüsüne girmemek için 60 sn bekler.
 - **Termux:Boot** telefon açılınca `termux-wake-lock` alır ve servisleri başlatır.
 
+### Günlük şifreli yedek (telefon bozulursa)
+
+İşlem geçmişi, paper bakiye, ayarlar (`.env`), kasa ve panel PIN'i yalnız telefonda durur; kod GitHub'da.
+
+```bash
+termux-setup-storage                 # bir kez: Indirilenler klasorune erisim
+python main.py yedek kur             # yedek parolasi belirle + ilk yedek
+python main.py yedek durum           # son yedekler
+```
+
+- Bot her UTC gününde bir kez `Indirilenler/ORION-yedek/orion-yedek-TARIH.orionbak` yazar (son 7 tutulur), Telegram'a
+  sessiz bildirim gönderir. Dosyaları arada bir **Google Drive'a yükleyin** (telefonda kalan yedek telefonla gider).
+- İçerik: `data/` (SQLite dosyaları çalışırken tutarlı anlık kopya; loglar hariç) + `.env`.
+- Şifreleme açık anahtarlı: yedek parolasından türeyen X25519 anahtarı + AES-256-GCM. Telefonda yalnız açık anahtar
+  durur; bot yedeği **alabilir ama açamaz**. Yedeği yalnız parola açar; **parolayı unutursanız yedek açılmaz**.
+  Parolayı kâğıda yazın, sohbete/Telegram'a yazmayın.
+- Geri yükleme (yeni telefonda kurulumdan sonra, bot durmuşken):
+  `python main.py yedek-ac ~/storage/downloads/orion-yedek-TARIH.orionbak` → eski `data/` ve `.env` silinmez,
+  `data.eski-…` / `.env.eski-…` olarak saklanır; sonra `sv up marginbot`.
+
 ### Android ayarları (çok önemli)
 
 Android, arka plandaki uygulamaları agresif biçimde öldürür:
@@ -772,7 +792,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-672 test (ağ gerektirmez):
+683 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
