@@ -60,8 +60,22 @@ def roi_at(t: Trade, price: Optional[float], leverage: int) -> Optional[float]:
     return t.direction * (price - t.entry_price) * t.base_qty / margin * 100
 
 
-def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[float]], leverage: int) -> List[Dict[str, Any]]:
-    """Acik pozisyon satirlari. price_of(sembol) -> anlik fiyat ya da None (uydurulmaz)."""
+def close_now(t: Trade, mark: Optional[float], fee_rate: float, slip_pct: float) -> Optional[float]:
+    """Pozisyon SIMDI piyasadan kapatilsa NET K/Z: botun paper kapanis formulu (cikis fiyatina kayma, iki bacak
+    komisyon; execution.PaperBroker.close_position + fee_for). Canlida gercek dolum farkli olabilir (tahmin)."""
+    if not mark:
+        return None
+    from .risk import realized_pnl
+    s = slip_pct / 100
+    px = mark * (1 - s) if t.side == "long" else mark * (1 + s)
+    return realized_pnl(t.side, t.entry_price, px, t.base_qty, fee_rate)[0]
+
+
+def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[float]], leverage: int,
+                  fee_rate: Optional[float] = None, slip_pct: float = 0.0) -> List[Dict[str, Any]]:
+    """Acik pozisyon satirlari. price_of(sembol) -> anlik fiyat ya da None (uydurulmaz).
+    upnl = brut (giris fiyatina gore); upnl_net = simdi kapatilsa (fee_rate verilirse; komisyon + kayma);
+    roi_* = marjine gore yuzde (marjin = acilis nominali / kaldirac)."""
     rows = []
     for t in trades:
         try:
@@ -69,10 +83,15 @@ def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[fl
         except Exception:  # noqa: BLE001
             mark = None
         upnl = t.direction * (mark - t.entry_price) * t.base_qty if mark else None
+        net = close_now(t, mark, fee_rate, slip_pct) if fee_rate is not None else None
+        margin = t.notional_usdt / leverage if t.notional_usdt and leverage > 0 else None
         rows.append({
             "id": t.id, "symbol": t.symbol, "side": t.side, "mode": t.mode, "entry": t.entry_price, "mark": mark,
             "sl": t.sl, "tp": t.tp or None, "liq": t.liq_price, "qty": t.base_qty, "notional": t.notional_usdt,
-            "upnl": upnl, "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
+            "upnl": upnl, "upnl_net": net,
+            "roi_pct": upnl / margin * 100 if upnl is not None and margin else None,
+            "roi_net_pct": net / margin * 100 if net is not None and margin else None,
+            "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
             "tp_roi": roi_at(t, t.tp, leverage) if t.tp and t.tp > 0 else None,
             "sl_roi": roi_at(t, t.sl, leverage),
         })

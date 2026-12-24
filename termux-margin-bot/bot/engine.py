@@ -893,7 +893,8 @@ class Engine:
                 f"{esc(self.broker.mode)} gosterilmez/kapatilamaz).") if other else ""
 
     def cmd_pozisyon(self, args):
-        rows = views.position_rows(self._closable(), self.broker.last_price, self.cfg.leverage)
+        rows = views.position_rows(self._closable(), self.broker.last_price, self.cfg.leverage,
+                                   fee_rate=self.cfg.fee_rate, slip_pct=self.cfg.slippage_pct)
         note = self._other_mode_note()
         if not rows:
             self.notify("Acik pozisyon yok." + note)
@@ -905,7 +906,11 @@ class Engine:
                 f"{fmt.side_label(r['side'])} <b>{esc(r['symbol'])}</b> · {esc(r['mode'])}",
                 f"Giris {fmt.px(r['entry'])} · Simdi {fmt.px(r['mark'])}",
                 f"Stop {fmt.px(r['sl'])}{' (BE)' if r['breakeven'] else ''} · {tgt} · Liq {fmt.px(r['liq'])}",
-                f"Gerceklesmemis K/Z: <b>{fmt.usd(r['upnl'])} USDT</b> (komisyon haric)",
+                f"Anlik K/Z (giris fiyatina gore): <b>{fmt.usd(r['upnl'])} USDT</b>"
+                + (f" ({fmt.num(r['roi_pct'], 1, True)}% ROI)" if r["roi_pct"] is not None else ""),
+                f"Simdi kapatirsan ≈ <b>{fmt.usd(r['upnl_net'])} USDT</b>"
+                + (f" ({fmt.num(r['roi_net_pct'], 1, True)}% ROI)" if r["roi_net_pct"] is not None else "")
+                + " (komisyon + kayma dahil)",
                 f"Acilis {fmt.ts_str(r['opened_at'])}",
             ]))
         if note:

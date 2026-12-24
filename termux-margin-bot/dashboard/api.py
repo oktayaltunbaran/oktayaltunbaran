@@ -725,13 +725,9 @@ class DashboardAPI:
         def px(sym: str, venue: Optional[str] = None) -> Optional[float]:
             hit = f.price(sym, venue) if f is not None else None
             return hit[0] if hit else None
-        by_id = {t.id: t for t in trades}
-        rows = views.position_rows(trades, lambda s: None, self.cfg.leverage)
-        for r in rows:
-            t = by_id[r["id"]]
-            m = px(t.symbol, t.exchange)
-            r["mark"] = m
-            r["upnl"] = t.direction * (m - t.entry_price) * t.base_qty if m else None
+        marks = {t.symbol: px(t.symbol, t.exchange) for t in trades}   # islemin borsasindan
+        rows = views.position_rows(trades, marks.get, self.cfg.leverage,
+                                   fee_rate=self.cfg.fee_rate, slip_pct=self.cfg.slippage_pct)
         known = [r["upnl"] for r in rows if r["upnl"] is not None]
         eq = float(self._kv("paper_equity", self.cfg.paper_start_equity)) if mode == "paper" else self._live().get("equity")
         wp = {}
@@ -741,7 +737,9 @@ class DashboardAPI:
             c = (f.changes(hit[2]).get(s) if (f is not None and hit) else None) or {}
             wp[b] = {"last": hit[0], "ts": hit[1], "venue": hit[2], "change_pct": c.get("change_pct")} if hit else None
         return {"ts": now_ms(), "mode": mode,
-                "positions": [{"id": r["id"], "symbol": r["symbol"], "mark": r["mark"], "upnl": r["upnl"]} for r in rows],
+                "positions": [{"id": r["id"], "symbol": r["symbol"], "mark": r["mark"], "upnl": r["upnl"],
+                               "upnl_net": r["upnl_net"], "roi_pct": r["roi_pct"], "roi_net_pct": r["roi_net_pct"]}
+                              for r in rows],
                 "unrealized": sum(known) if len(known) == len(rows) else None, "equity": eq,
                 "prices": wp, "sig": self.db_signature(),
                 "feed": f.snapshot() if f is not None else {}}
@@ -954,7 +952,8 @@ class DashboardAPI:
         trades = self._trades("open_mode", (mode,))
         trades.sort(key=lambda t: t.id or 0)
         prices = {p["symbol"]: p["last"] for p in (self.prices()["data"] or []) if p.get("last")}
-        rows = views.position_rows(trades, prices.get, self.cfg.leverage)
+        rows = views.position_rows(trades, prices.get, self.cfg.leverage,
+                                   fee_rate=self.cfg.fee_rate, slip_pct=self.cfg.slippage_pct)
         return wrap(rows, "simulated" if mode == "paper" else "real", mode)
 
     def history(self) -> Dict[str, Any]:

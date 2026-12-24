@@ -154,9 +154,13 @@ class TestApiFromFeed(unittest.TestCase):
         self.assertEqual(len(d["positions"]), 3)
         for p in d["positions"]:
             t = trades[p["id"]]
-            ref = views.position_rows([t], lambda s: self.e.venue.prices[s], self.e.h.cfg.leverage)[0]
+            c = self.e.h.cfg
+            ref = views.position_rows([t], lambda s: self.e.venue.prices[s], c.leverage,
+                                      fee_rate=c.fee_rate, slip_pct=c.slippage_pct)[0]
             self.assertAlmostEqual(p["mark"], ref["mark"])
             self.assertAlmostEqual(p["upnl"], ref["upnl"])
+            self.assertAlmostEqual(p["upnl_net"], ref["upnl_net"])
+            self.assertAlmostEqual(p["roi_pct"], ref["roi_pct"])
         self.assertAlmostEqual(d["unrealized"], sum(p["upnl"] for p in d["positions"]))
         self.assertEqual(d["prices"]["A"]["last"], self.e.venue.prices["A/USDT"])
         self.assertTrue(d["sig"])

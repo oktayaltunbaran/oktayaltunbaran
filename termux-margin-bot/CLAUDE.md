@@ -220,6 +220,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (yüzde etiketli çubuk, hesap sayıları), kalan coinler ve hesaplar `<details class="fold">` içinde katlı. Hesaplar
   "Hesap #N" (N = 30 gün K/Z sırası, `rank`), pozisyonsuzlar yalnız sayılır. Tutarlar `usdShort` (bin/milyon/milyar
   yazılı; uygulamadaki "B $" = bin milyar sanılıyordu — diğer kartlarda `fmtVol` değişmedi).
+- Anlık K/Z (kullanıcı 24.12.2026: "anlık kar zarar farklı fiyat farklı görünüyor"): `views.position_rows` artık
+  `upnl` (brüt, giriş fiyatına göre) yanında `upnl_net` (`views.close_now` = paper kapanış formülü: çıkışa kayma + iki
+  bacak komisyon) ve `roi_pct`/`roi_net_pct` (marjin = nominal / kaldıraç) verir; Telegram `/pozisyon`, panel ilk yükleme
+  ve SSE aynı fonksiyon. Not: paper girişi zaten +%0,05 kaymalı (`PaperBroker.open_position`), giriş tetik değil tur
+  sonundaki son fiyat.
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.

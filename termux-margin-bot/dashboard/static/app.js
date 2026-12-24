@@ -1044,7 +1044,7 @@ async function loadPortfolio() {
       cb.addEventListener("click", async (ev) => {
         ev.stopPropagation();
         if (await confirmSheet({ title: base(t.symbol) + " " + t.side.toUpperCase() + " kapatılsın mı?", danger: true, okText: "Piyasadan kapat",
-          body: ["Giriş " + fmtPx(t.entry) + " · şimdi " + fmtPx(livePos(t).mark), "Anlık K/Z ≈ " + fmtUsd(livePos(t).upnl) + " (komisyon hariç)"] }))
+          body: ["Giriş " + fmtPx(t.entry) + " · şimdi " + fmtPx(livePos(t).mark), "Anlık K/Z " + posPnl(livePos(t)), "Kapatınca ≈ " + posNet(livePos(t)).replace("net ", "") + " (komisyon + kayma dahil)"] }))
           act("close", { trade_id: String(t.id) }, cb);
       });
       box.append(el("div", { class: "row click", onclick: () => openChart(t.symbol) },
@@ -1054,7 +1054,8 @@ async function loadPortfolio() {
             (t.tp ? " · hedef " + fmtPx(t.tp) + (t.tp_roi !== null && t.tp_roi !== undefined ? " (hedefte " + TRF.num(t.tp_roi, 0, true) + "% ROI, brüt)" : "") : " · çıkış: Supertrend dönüşü") +
             " · liq " + fmtPx(t.liq))),
         el("div", { class: "num" }, el("div", { "data-pos-mark": String(t.id) }, fmtPx(t.mark)),
-          el("div", { class: "small " + cls(t.upnl), "data-pos-upnl": String(t.id) }, fmtUsd(t.upnl)), cb)));
+          el("div", { class: "small " + cls(t.upnl), "data-pos-upnl": String(t.id) }, posPnl(t)),
+          el("div", { class: "small " + cls(t.upnl_net), "data-pos-net": String(t.id), title: "şimdi kapatırsan: komisyon + kayma dahil" }, posNet(t)), cb)));
     });
     const pa = clear($("pos-actions"));
     if (p.data.length > 1) {
@@ -1390,6 +1391,10 @@ function startStream() {
   live.es.onerror = () => { $("dot").classList.remove("live"); };  // EventSource kendiliginden yeniden baglanir
 }
 function stopStream() { if (live.es) { live.es.close(); live.es = null; } $("dot").classList.remove("live"); }
+// K/Z gosterimi (24.12.2026): brut = giris fiyatina gore; net = simdi kapatilsa (komisyon + kayma), bot/views.close_now
+const roiTxt = (v) => (v === null || v === undefined ? "" : " (" + TRF.num(v, 1, true) + "%)");
+const posPnl = (t) => fmtUsd(t.upnl) + roiTxt(t.roi_pct);
+const posNet = (t) => (t.upnl_net === null || t.upnl_net === undefined ? "" : "net " + fmtUsd(t.upnl_net));
 function livePos(t) {
   const p = live.tick && liveOk() && live.tick.positions.find((x) => x.id === t.id);
   return p && p.mark ? p : t;
@@ -1408,7 +1413,8 @@ function applyTick(d) {
   d.positions.forEach((p) => {
     if (p.mark === null || p.mark === undefined) return;  // fiyat yoksa eski deger kalir (uydurulmaz)
     document.querySelectorAll('[data-pos-mark="' + p.id + '"]').forEach((n) => setLiveText(n, fmtPx(p.mark), 0));
-    document.querySelectorAll('[data-pos-upnl="' + p.id + '"]').forEach((n) => setLiveText(n, fmtUsd(p.upnl), p.upnl));
+    document.querySelectorAll('[data-pos-upnl="' + p.id + '"]').forEach((n) => setLiveText(n, posPnl(p), p.upnl));
+    document.querySelectorAll('[data-pos-net="' + p.id + '"]').forEach((n) => setLiveText(n, posNet(p), p.upnl_net));
   });
   if (d.unrealized !== null && d.unrealized !== undefined)
     document.querySelectorAll('[data-live="unrealized"]').forEach((n) => setLiveText(n, fmtUsd(d.unrealized), d.unrealized));
