@@ -169,6 +169,8 @@ class Settings:
 
     # Izleme
     monitor_interval_sec: int = 30
+    # Servis bekcisi (S3): bu kadar dk ilerleme yoksa servis altinda yeniden baslar; 0 = kapali, 5..120
+    watchdog_min: int = 20
 
     # Akilli tarayici (arka plan)
     scanner_enabled: bool = True
@@ -316,6 +318,8 @@ class Settings:
             errs.append("BREAKEVEN_AT_R >= 0 olmali")
         if not (self.ema_fast < self.ema_mid < self.ema_slow):
             errs.append("EMA_FAST < EMA_MID < EMA_SLOW olmali")
+        if self.watchdog_min != 0 and not (5 <= self.watchdog_min <= 120):
+            errs.append("WATCHDOG_MIN 0 (kapali) veya 5..120 olmali")
         if self.monitor_interval_sec < 10:
             errs.append("MONITOR_INTERVAL_SEC >= 10 olmali (rate-limit)")
         if self.is_live and not self.vault_file.exists():  # kasa varsa anahtarlar acilista cozulur
@@ -375,6 +379,7 @@ _INT_FIELDS = {
     "ADX_LEN": "adx_len",
     "MAX_HOLD_CANDLES": "max_hold_candles",
     "MONITOR_INTERVAL_SEC": "monitor_interval_sec",
+    "WATCHDOG_MIN": "watchdog_min",
     "MEME_COUNT": "meme_count",
     "UNIVERSE_REFRESH_MIN": "universe_refresh_min",
     "MEME_REFRESH_MIN": "meme_refresh_min",

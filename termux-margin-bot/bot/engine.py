@@ -30,6 +30,7 @@ from .risk import RiskReject, check_guards, fixed_tp_frac, implied_tp_roi, size_
 from .storage import Storage, Trade
 from .strategy import Analysis, Strategy
 from .telegram_api import Telegram, esc
+from .watchdog import ALIVE_KEY, AliveMark, Watchdog, gap_message
 
 log = logging.getLogger("bot.engine")
 
@@ -129,6 +130,10 @@ class Engine:
         self.last_monitor = 0.0
         self._last_err_notice = 0.0
         self._last_symbols: List[str] = []
+        # S3 servis bekcisi: yasam isareti (meta alive_ms, <= 60 sn'de bir) + takilma bekcisi (run'da baslar)
+        self.wall_ms = now_ms  # testlerde sahte saat
+        self.alive = AliveMark(self.storage, lambda: self.wall_ms())
+        self.watchdog: Optional[Watchdog] = None
 
     # ------------------------------------------------------------ helpers
     @property
@@ -679,6 +684,7 @@ class Engine:
     # ------------------------------------------------------------ monitor
     def monitor(self) -> None:
         for t in self.storage.open_trades():
+            self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
             if t.mode != self.broker.mode:
                 continue
             try:
@@ -757,7 +763,27 @@ class Engine:
 
     QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
 
+    def mark_alive(self, force: bool = False) -> None:
+        """Ilerleme: bekciyi besler (bellek) + alive_ms (kisitli DB yazimi). Asla hata firlatmaz."""
+        try:
+            if self.watchdog is not None:
+                self.watchdog.beat()
+            self.alive.tick(force=force)
+        except Exception as e:  # noqa: BLE001
+            log.warning("yasam isareti: %s", e)
+
+    def startup_gap_notice(self, prev_alive: Any) -> None:
+        """Acilis: onceki alive_ms'ten > 15 dk gectiyse tek (sessiz olmayan) bildirim; sonra isaret yenilenir."""
+        try:
+            msg = gap_message(prev_alive, self.wall_ms(), self.cfg.timeframe_ms, self.cfg.timeframe)
+            if msg:
+                self.notify(msg)
+        except Exception as e:  # noqa: BLE001 - bildirim acilisi durdurmaz
+            log.warning("acilis bildirimi: %s", e)
+        self.mark_alive(force=True)
+
     def poll_quick(self) -> None:
+        self.mark_alive()  # tur ici coin ilerlemesi ve on-cekim beklemesi
         if not self.running:
             return
         # Her coinde bir Telegram istegi turu seri olarak uzatiyordu (271 coin x ag gecikmesi; hatada
@@ -1627,6 +1653,12 @@ class Engine:
     def run(self) -> None:
         _signal.signal(_signal.SIGTERM, self.stop)
         _signal.signal(_signal.SIGINT, self.stop)
+        try:
+            prev_alive = self.storage.get(ALIVE_KEY)
+        except Exception:  # noqa: BLE001
+            prev_alive = None
+        self.watchdog = Watchdog(self.cfg.watchdog_min, notify=lambda t: self.tg.send(t))
+        self.watchdog.start()
         self.tg.skip_pending()
         self.tg.set_commands(COMMANDS)
         startup = [f"🚀 <b>Bot basladi</b> · {self.broker.mode.upper()} · {esc(self.broker.name)}"]
@@ -1673,6 +1705,7 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 startup.append(f"⚠️ Tarayici baslatilamadi: {esc(e)}")
         self.notify("\n".join(startup))
+        self.startup_gap_notice(prev_alive)
         try:
             self.reconcile()
         except Exception as e:  # noqa: BLE001
@@ -1686,6 +1719,7 @@ class Engine:
         self.next_cycle_ms = now_ms()
         while self.running:
             try:
+                self.mark_alive()
                 self.process_commands()
                 self.handle_deferred()
                 for u in self.tg.get_updates(timeout=3):
@@ -1720,4 +1754,6 @@ class Engine:
         if self.dashboard is not None:
             self.dashboard.stop()
         self.notify("🛑 Bot durduruldu. Acik pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")
+        self.watchdog.stop()
+        self.mark_alive(force=True)  # planli kapanis: yeniden acilista "kapaliydi" abartilmasin
         self.storage.close()
