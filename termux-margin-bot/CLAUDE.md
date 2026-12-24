@@ -332,6 +332,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   çalıştı — `sv up` ve tar'ın çalıştığı doğrulanmadı (kullanıcıya kontrol söylendi).
 - `yedek kur` telefonda kuruldu: 24.12.2026 `update.sh` testinde `data/backup_key.json` var olduğu için
   `test_backup.TestCli` düştü (test anahtar YOK sanıyordu; artık yalnız dokunulmadığını kontrol eder).
+  Düzeltme sonrası kullanıcı 24.12.2026: "Güncelledim, testler geçti" (telefon b5045e2, 692 test; çıktı görülmedi).
 
 ## 4. Çalıştırma ve test (Termux, `termux-margin-bot/` içinde)
 
