@@ -219,7 +219,7 @@ def whale_summary(wallets: List[Dict[str, Any]], positions: Dict[str, Optional[L
     coins: Dict[str, Dict[str, Any]] = {}
     rows = []
     failed = 0
-    for w in wallets:
+    for rank, w in enumerate(wallets, 1):           # liste 30 gun K/Z'ye gore sirali: 1 = en cok kazanan
         ps = positions.get(w["address"])
         if ps is None:
             failed += 1
@@ -229,14 +229,18 @@ def whale_summary(wallets: List[Dict[str, Any]], positions: Dict[str, Optional[L
                                              "n_long": 0, "n_short": 0})
             c[p["side"] + "_usd"] += p["value_usd"]
             c["n_" + p["side"]] += 1
-        rows.append({**w, "positions": len(ps), "gross_usd": sum(p["value_usd"] for p in ps),
+        rows.append({**w, "rank": rank, "positions": len(ps), "gross_usd": sum(p["value_usd"] for p in ps),
                      "upnl": sum(p["upnl"] or 0.0 for p in ps), "top": ps[:3]})
     for c in coins.values():
         c["net_usd"] = c["long_usd"] - c["short_usd"]
         c["gross_usd"] = c["long_usd"] + c["short_usd"]
     top = sorted(coins.values(), key=lambda c: c["gross_usd"], reverse=True)[:n]
     rows.sort(key=lambda r: r["gross_usd"], reverse=True)
-    return {"tracked": len(wallets), "read": len(wallets) - failed, "failed": failed,
+    long_t = sum(c["long_usd"] for c in coins.values())
+    short_t = sum(c["short_usd"] for c in coins.values())
+    return {"long_usd": long_t, "short_usd": short_t,
+            "long_share": long_t / (long_t + short_t) * 100 if long_t + short_t else None,
+            "tracked": len(wallets), "read": len(wallets) - failed, "failed": failed,
             "with_positions": sum(1 for r in rows if r["positions"]), "coins": top, "wallets": rows}
 
 

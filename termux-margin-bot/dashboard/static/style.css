@@ -244,3 +244,12 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 /* Hyperliquid balina: long/short orani */
 .lsbar { height: 4px; border-radius: 2px; background: var(--down); margin-top: 4px; overflow: hidden; }
 .lsbar .l { display: block; height: 100%; background: var(--up); }
+/* balina karti sadelestirme (Ar-Ge 24.12.2026) */
+.whale-sum { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
+.whale-lean { font-size: 20px; font-weight: 800; margin: 6px 0 4px; }
+.sidebar { margin-top: 6px; } .sidebar .lsbar { height: 6px; margin-top: 0; } .sidebar.big .lsbar { height: 10px; border-radius: 5px; }
+.sidebar-l { display: flex; justify-content: space-between; font-size: 11px; margin-top: 3px; }
+details.fold > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; color: var(--accent);
+  font-size: 14px; border-top: 1px solid var(--line); list-style: none; }
+details.fold > summary::before { content: "▸"; margin-right: 6px; } details.fold[open] > summary::before { content: "▾"; }
+.row .sub.wrap { white-space: normal; overflow: visible; }

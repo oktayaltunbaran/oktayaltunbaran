@@ -86,6 +86,9 @@ class TestParse(unittest.TestCase):
         self.assertEqual((btc["long_usd"], btc["short_usd"], btc["n_long"], btc["n_short"]), (50000, 100000, 1, 1))
         self.assertEqual(btc["net_usd"], -50000)
         self.assertEqual(s["wallets"][0]["address"], A1)
+        self.assertEqual((s["long_usd"], s["short_usd"]), (50600, 100000))      # ozet: toplam yon
+        self.assertAlmostEqual(s["long_share"], 50600 / 150600 * 100)
+        self.assertEqual({w["address"]: w["rank"] for w in s["wallets"]}, {A1: 1, A2: 2})  # kazanc sirasi korunur
 
 
 class TestApi(unittest.TestCase):
@@ -134,6 +137,23 @@ class TestApi(unittest.TestCase):
         self.assertEqual(cmd_whales(["99"], cfg=cfg), 2)
         self.assertEqual(cmd_whales([], cfg=cfg, opener=lambda url: io.BytesIO(b"{}")), 1)   # bos liste: yazilmaz
 
+
+
+class TestWhaleCard(unittest.TestCase):
+    """Balina karti sadelestirme (Ar-Ge 24.12.2026): tutar birimi acik yazilir ("B $" milyar sanilmasin),
+    ozet once, ayrinti katlanir; katlama basligi dokunma hedefi >= 44 px."""
+    def test_card_layout_rules(self):
+        from pathlib import Path
+        st = Path(__file__).resolve().parent.parent / "dashboard" / "static"
+        js = (st / "app.js").read_text(encoding="utf-8")
+        css = (st / "style.css").read_text(encoding="utf-8")
+        body = js[js.index("function renderWhales"):js.index("function lsBar")]
+        self.assertNotIn("fmtBig", body)
+        self.assertNotIn("fmtVol", body)
+        self.assertIn('" milyar $"', js)
+        self.assertIn('"%1\'den az"', js)                     # 1 hesap varken "%0" yazmaz
+        self.assertIn("sort((a, b) => a.rank - b.rank)", body)
+        self.assertRegex(css, r"details\.fold > summary \{ min-height: var\(--tap")
 
 if __name__ == "__main__":
     unittest.main()

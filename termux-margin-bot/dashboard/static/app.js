@@ -403,6 +403,67 @@ async function loadMarket() {
 /* ------------------------------------------------------------ Hyperliquid (yalniz bilgi, /api/hyperliquid) */
 const fpct8 = (v) => (v === null || v === undefined ? "—" : TRF.num(v * 100, 4) + "%");
 const fusd = (v) => (v === null || v === undefined ? "—" : (v < 0 ? "−" : "") + fmtBig(Math.abs(v)));
+/* Balina karti (Ar-Ge 24.12.2026): once tek cumlelik ozet + genel yon, sonra ilk 5 coin, ayrinti katlanir.
+   Tutarlar tek bicimde (bin / milyon / milyar yazili; "B $" milyar sanilmasin). */
+const WHALE_TOP = 5;
+function usdShort(v) {
+  if (v === null || v === undefined) return "—";
+  const a = Math.abs(v), sg = v < 0 ? "−" : "";
+  if (a >= 1e9) return sg + TRF.num(a / 1e9, 1) + " milyar $";
+  if (a >= 1e6) return sg + TRF.num(a / 1e6, a >= 1e7 ? 0 : 1) + " milyon $";
+  if (a >= 1e3) return sg + TRF.num(a / 1e3, 0) + " bin $";
+  return sg + TRF.num(a, 0) + " $";
+}
+function sideBar(longPct, big) {  // yesil = long payi, kirmizi = short payi; yuzdeler yazili
+  const share = (v) => (v > 0 && v < 1 ? "%1'den az" : v < 100 && v > 99 ? "%99+" : "%" + Math.round(v));  // 1 hesap varken "%0" yazmasin
+  return el("div", { class: "sidebar" + (big ? " big" : "") },
+    lsBar(Math.round(longPct)), el("div", { class: "sidebar-l" }, el("span", { class: "up" }, "▲ Long " + share(longPct)),
+      el("span", { class: "down" }, "Short " + share(100 - longPct) + " ▼")));
+}
+function whaleCoinRow(c) {
+  const lp = c.gross_usd ? c.long_usd / c.gross_usd * 100 : 50;
+  const lean = c.net_usd > 0 ? "çoğu LONG" : c.net_usd < 0 ? "çoğu SHORT" : "dengeli";
+  return el("div", { class: "row click", onclick: () => openChart(c.coin + "/USDT") },
+    el("div", { class: "grow" },
+      el("div", { class: "wtop" }, el("span", { class: "sym" }, c.coin), el("span", { class: "grow" }),
+        el("span", { class: "small " + cls(c.net_usd) }, lean)),
+      sideBar(lp),
+      el("div", { class: "sub" }, c.n_long + " hesap long · " + c.n_short + " hesap short · toplam " + usdShort(c.gross_usd))));
+}
+function renderWhales(w, x) {
+  const pos = x.wallets.filter((r) => r.positions).sort((a, b) => a.rank - b.rank);  // #1 = en cok kazanan
+  const lean = x.long_share === null ? null : x.long_share >= 55 ? "LONG" : x.long_share <= 45 ? "SHORT" : "dengeli";
+  const box = el("div", { class: "whale-sum" },
+    el("div", {}, "Son 30 günde en çok kazanan ", el("b", {}, x.read + " hesabın " + pos.length), "'i şu an pozisyonda."),
+    lean === null ? el("div", { class: "muted" }, "Açık pozisyon yok.")
+      : el("div", { class: "whale-lean " + (lean === "LONG" ? "up" : lean === "SHORT" ? "down" : "") },
+        lean === "dengeli" ? "Ağırlık: dengeli" : "Ağırlık: " + lean),
+    x.long_share === null ? null : sideBar(x.long_share, true),
+    x.long_share === null ? null : el("div", { class: "sub" }, "Long " + usdShort(x.long_usd) + " · Short " + usdShort(x.short_usd)));
+  if (x.failed) box.append(el("div", { class: "hint warn" }, x.failed + " hesap okunamadı; toplamlara girmedi."));
+  w.append(box);
+  if (!x.coins.length) return;
+  w.append(el("h3", {}, "En çok tutulan coinler"));
+  const top = el("div", { class: "list" });
+  x.coins.slice(0, WHALE_TOP).forEach((c) => top.append(whaleCoinRow(c)));
+  w.append(top);
+  if (x.coins.length > WHALE_TOP) {
+    const more = el("div", { class: "list" });
+    x.coins.slice(WHALE_TOP).forEach((c) => more.append(whaleCoinRow(c)));
+    w.append(el("details", { class: "fold" }, el("summary", {}, "Diğer " + (x.coins.length - WHALE_TOP) + " coin"), more));
+  }
+  const wl = el("div", { class: "list" });
+  pos.forEach((r) => wl.append(el("div", { class: "row" }, el("div", { class: "grow" },
+    el("div", { class: "wtop" }, el("span", { class: "sym" }, "Hesap #" + r.rank), el("span", { class: "grow" }),
+      el("span", { class: "small " + cls(r.month_pnl) }, "30 günde " + (r.month_pnl > 0 ? "+" : "") + usdShort(r.month_pnl))),
+    el("div", { class: "sub wrap" }, "Pozisyonlar: " + r.top.map((t) => (t.side === "long" ? "▲" : "▼") + t.coin + " " + usdShort(t.value_usd)).join(" · ")
+      + (r.positions > r.top.length ? " · +" + (r.positions - r.top.length) + " daha" : "")),
+    el("div", { class: "sub" }, "Toplam " + usdShort(r.gross_usd) + " · açık K/Z ", el("span", { class: cls(r.upnl) }, (r.upnl > 0 ? "+" : "") + usdShort(r.upnl)),
+      el("span", { class: "muted" }, " · " + shortAddr(r.address)))))));
+  const idle = x.wallets.length - pos.length;
+  w.append(el("details", { class: "fold" }, el("summary", {}, "Hesap ayrıntıları (" + pos.length + " pozisyonda" + (idle ? ", " + idle + " boşta" : "") + ")"), wl,
+    el("div", { class: "hint" }, "Hesap #1 = son 30 günde en çok kazanan. Adresler herkese açık blokzincir adresleridir.")));
+}
 function lsBar(longPct) {  // CSP satir ici style'a izin vermez: genislik CSSOM ile
   const l = el("span", { class: "l" }); l.style.width = longPct + "%";
   return el("div", { class: "lsbar", title: "long %" + longPct }, l);
@@ -450,26 +511,9 @@ async function loadHL() {
         el("pre", { class: "small" }, "python main.py balina-sec"));
       return;
     }
-    $("whale-meta").append(x.read + "/" + x.tracked + " cüzdan okundu · liste " + fmtTime(x.selected_at));
-    if (x.failed) w.append(el("div", { class: "hint warn" }, x.failed + " cüzdan okunamadı; toplamlara girmedi."));
-    w.append(el("h3", {}, "Coin başına toplam (izlenen cüzdanlar)"));
-    const cl = el("div", { class: "list" });
-    if (!x.coins.length) cl.append(empty("İzlenen cüzdanlarda açık pozisyon yok."));
-    x.coins.forEach((c) => {
-      const lp = c.gross_usd ? Math.round(c.long_usd / c.gross_usd * 100) : 0;
-      cl.append(el("div", { class: "row click", onclick: () => openChart(c.coin + "/USDT") },
-        el("div", { class: "grow" }, el("div", { class: "sym small" }, c.coin),
-          el("div", { class: "sub" }, "long " + (c.long_usd ? fmtBig(c.long_usd) : "0 $") + " (" + c.n_long + ") · short " + (c.short_usd ? fmtBig(c.short_usd) : "0 $") + " (" + c.n_short + ")"),
-          lsBar(lp)),
-        el("div", { class: "num small " + cls(c.net_usd) }, "net " + fusd(c.net_usd))));
-    });
-    w.append(cl, el("h3", {}, "Cüzdanlar"));
-    const wl = el("div", { class: "list" });
-    x.wallets.forEach((r) => wl.append(el("div", { class: "row" },
-      el("div", { class: "grow" }, el("div", { class: "sym small" }, shortAddr(r.address), el("span", { class: "muted" }, " · 30g " + fusd(r.month_pnl))),
-        el("div", { class: "sub" }, r.positions ? r.top.map((t) => (t.side === "long" ? "▲" : "▼") + t.coin + " " + fmtBig(t.value_usd)).join(" · ") : "açık pozisyon yok")),
-      el("div", { class: "num small" }, fmtBig(r.gross_usd), el("div", { class: "small " + cls(r.upnl) }, fusd(r.upnl))))));
-    w.append(wl, el("div", { class: "hint" }, "", fresh(d.whales)));
+    $("whale-meta").append(x.read + "/" + x.tracked + " hesap · liste " + fmtTime(x.selected_at));
+    renderWhales(w, x);
+    w.append(el("div", { class: "hint" }, "", fresh(d.whales)));
   }
 }
 function renderMarkets() {

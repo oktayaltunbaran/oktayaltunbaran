@@ -215,6 +215,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `data/hl_whales.json`; seçim aylık K/Z'ye göre (hesap değerine göre en büyük 12 hesabın hiçbirinde vadeli pozisyon
   yoktu). Ana sayfa 🐋 düğmesi artık gerçek. Bot kararına/riskine GİRMEZ; sinyal olarak kullanmak ön kayıtlı deney ister.
   Hyperliquid'de işlem (cüzdan anahtarı) önerilmedi/yapılmadı. Bulut ortamına api/stats-data.hyperliquid.xyz eklendi.
+  Balina kartı sadeleştirme (kullanıcı 24.12.2026: "cüzdan karmaşık görünüyor, Ar-Ge yap"): önce tek cümle özet +
+  "Ağırlık: LONG/SHORT" + genel long/short çubuğu (`whale_summary` `long_usd/short_usd/long_share`), sonra ilk 5 coin
+  (yüzde etiketli çubuk, hesap sayıları), kalan coinler ve hesaplar `<details class="fold">` içinde katlı. Hesaplar
+  "Hesap #N" (N = 30 gün K/Z sırası, `rank`), pozisyonsuzlar yalnız sayılır. Tutarlar `usdShort` (bin/milyon/milyar
+  yazılı; uygulamadaki "B $" = bin milyar sanılıyordu — diğer kartlarda `fmtVol` değişmedi).
 - P2 tamam (kullanıcı seçimi: kendi PIN'i): `dashboard/pin.py` + `POST /login`; PIN yalnız Termux'tan
   (`python main.py panel-pin [sil]`), `data/panel_pin.json` tuzlu scrypt. Panelden/Telegram'dan PIN değiştirme yok.
   Bildirimler panel iş parçacığından `Engine.panel_notices` kuyruğuyla ana döngüde gönderilir.
