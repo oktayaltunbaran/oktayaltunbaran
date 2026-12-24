@@ -126,3 +126,97 @@ def scheme_text(cfg) -> str:
           else f"-{g(cfg.sl_loss_usdt)}$ net")
     return (f"{g(cfg.fixed_margin_usdt)}$ x {cfg.leverage} = {money(cfg.fixed_margin_usdt * cfg.leverage)}$ nominal · "
             f"hedef +%{g(cfg.tp_roi_pct)} ROI (~{g(cfg.fixed_margin_usdt * cfg.tp_roi_pct / 100)}$ net) · stop {sl}")
+
+
+DAY_MS = 86_400_000
+WEEKLY_NOTE = "Gecmis haftalar kar garantisi degildir; ~1.700 islem olmadan kesin sonuc yok."
+
+
+def weekly_report(trades: Iterable[Trade], start_ms: int, end_ms: int, risk_per_trade: Optional[float] = None,
+                  equity_now: Optional[float] = None, reset_in_window: bool = False,
+                  max_daily_loss: Optional[float] = None, mode: str = "", drift: Optional[Dict[str, Any]] = None,
+                  drift_warn: bool = False, backup_on: bool = False,
+                  backup_last_day: Optional[int] = None) -> Dict[str, Any]:
+    """S4 haftalik rapor (ag yok). trades = botun modundaki kapanan islemler (en az onceki haftanin basindan
+    bugune). Pencere [start_ms, end_ms); onceki hafta ayni uzunlukta hemen oncesi. Sayilar stats() ile (panel =
+    Telegram). risk_per_trade yalniz risk modunda verilir (R). equity_now = simdiki bakiye; pencereden sonra kapanan
+    islemlerin K/Z'si cikarilip hafta sonu bakiyesi, ondan haftanin net'i cikarilip hafta basi bulunur (paper'da
+    birebir; pencerede sim-sifirla varsa bas bakiye bilinmez -> None). Bilinmeyen = None (uydurulmaz)."""
+    ts = [t for t in trades if t.pnl_usdt is not None and t.closed_at is not None]
+    span = end_ms - start_ms
+    week = _by_close(t for t in ts if start_ms <= t.closed_at < end_ms)
+    prev = [t for t in ts if start_ms - span <= t.closed_at < start_ms]
+    after = sum(t.pnl_usdt for t in ts if t.closed_at >= end_ms)
+    st, pst = stats(week), stats(prev)
+    best = max(week, key=lambda t: t.pnl_usdt) if week else None
+    worst = min(week, key=lambda t: t.pnl_usdt) if week else None
+    eq_end = equity_now - after if equity_now is not None else None
+    days: Dict[int, List[Trade]] = {}
+    for t in week:
+        days.setdefault(t.closed_at // DAY_MS, []).append(t)
+    lim_days = (sum(1 for d in days.values() if day_pnl(d) <= -max_daily_loss)
+                if max_daily_loss is not None and max_daily_loss > 0 else None)
+    return {
+        "mode": mode, "start_ms": start_ms, "end_ms": end_ms,
+        "trades": st["trades"], "wins": st["wins"], "win_rate": st["win_rate"], "net": st["net"],
+        "net_r": st["net"] / risk_per_trade if week and risk_per_trade and risk_per_trade > 0 else None,
+        "max_dd": st["max_dd"] if week else None,
+        "best": {"symbol": best.symbol, "pnl": best.pnl_usdt} if best else None,
+        "worst": {"symbol": worst.symbol, "pnl": worst.pnl_usdt} if worst else None,
+        "equity_end": eq_end,
+        "equity_start": eq_end - st["net"] if eq_end is not None and not reset_in_window else None,
+        "prev_trades": pst["trades"], "prev_net": pst["net"],
+        "diff_trades": st["trades"] - pst["trades"], "diff_net": st["net"] - pst["net"],
+        "daily_limit_days": lim_days,
+        "drift": drift, "drift_warn": bool(drift_warn),
+        "backup_on": bool(backup_on), "backup_last_day": backup_last_day,
+    }
+
+
+def weekly_text(r: Dict[str, Any], extra_sections: Optional[Iterable[Optional[str]]] = None) -> str:
+    """Haftalik rapor metni (Telegram HTML, Turkce sayi bicimi). extra_sections: istege bagli ek bolumler (or. F1b
+    golge ozeti); bos/None olanlar atlanir. Uyari cumlesi hep en sonda."""
+    from datetime import datetime, timezone
+
+    from .drift import LABEL
+    from .fmt import money, num, usd
+    from .telegram_api import esc
+
+    def day(ms: int, f: str = "%d.%m") -> str:
+        return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime(f)
+
+    mode = f" · {esc(r['mode'].upper())}" if r.get("mode") else ""
+    L = [f"📅 <b>Haftalik rapor</b>{mode} · {day(r['start_ms'])}–{day(r['end_ms'] - 1)} (son 7 gun, UTC)"]
+    rr = f" ({num(r['net_r'], 2, sign=True)}R)" if r.get("net_r") is not None else ""
+    wr = "—" if r["win_rate"] is None else "%" + num(r["win_rate"], 0)
+    L.append(f"Kapanan islem {r['trades']} · kazanan {wr} · net <b>{usd(r['net'])} USDT</b>{rr}")
+
+    def tr(x):
+        return "—" if not x else f"{esc(x['symbol'])} {usd(x['pnl'])}"
+    L.append(f"En iyi: {tr(r['best'])} · En kotu: {tr(r['worst'])}")
+    L.append("Haftalik en buyuk dusus: " + ("—" if r["max_dd"] is None else money(r["max_dd"]) + " USDT"))
+    eb, ee = r["equity_start"], r["equity_end"]
+    ap = "~" if r.get("mode") == "live" else ""   # canli: funding/transfer dahil degil (gerceklesen K/Z'den geri hesap)
+    L.append(f"Bakiye: {'—' if eb is None else ap + money(eb)} → {'—' if ee is None else ap + money(ee)} USDT")
+    L.append(f"Onceki haftaya gore: islem {r['diff_trades']:+d} · net {usd(r['diff_net'])} USDT "
+             f"(onceki: {r['prev_trades']} islem, {usd(r['prev_net'])})")
+    if r.get("daily_limit_days") is not None:
+        L.append(f"Gunluk kayip limitine ulasilan gun: {r['daily_limit_days']} (kapanislardan hesap)")
+    d = r.get("drift")
+    if d is None:
+        L.append("🧭 Sapma bekcisi: yalniz Supertrend modunda")
+    elif r.get("drift_warn"):
+        L.append("🧭 Sapma bekcisi: ⚠️ referans pozisyon sayisi farkli, karsilastirma gecersiz (/sapma)")
+    else:
+        L.append(f"🧭 Sapma bekcisi: {LABEL.get(d.get('status'), esc(str(d.get('status'))))} "
+                 f"(ST islem {d.get('n', 0)}) · ayrinti /sapma")
+    if r.get("backup_on"):
+        last = r.get("backup_last_day")
+        L.append(f"💾 Son yedek: {'—' if last is None else day(int(last), '%d.%m.%Y')} · "
+                 "Bu hafta en yeni .orionbak dosyasini Google Drive'a yukleyin.")
+    for s in extra_sections or ():
+        if s:
+            L.append("")
+            L.append(s)
+    L.append(f"<i>{WEEKLY_NOTE}</i>")
+    return "\n".join(L)

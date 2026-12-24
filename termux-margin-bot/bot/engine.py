@@ -47,6 +47,7 @@ COMMANDS = [
     ("tara", "Akilli tarayicinin en guclu bulgulari (/tara yenile)"),
     ("karne", "Tarayici bulgularinin 4s/24s sonraki gercek sonucu"),
     ("sapma", "Supertrend paper sonucu gecmis banda gore (K0 bekcisi)"),
+    ("haftalik", "Son 7 gunun ozeti (her Pazartesi kendiliginden gelir)"),
     ("top30", "24s hacme gore en buyuk 30 coin"),
     ("meme", "En hacimli 30 meme coin + ag + guvenlik: /meme PEPE ayrinti"),
     ("kasa", "Sifreli API anahtari kasasinin durumu"),
@@ -751,7 +752,7 @@ class Engine:
     # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
     # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
     QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "sapma", "tara", "kasa",
-                      "pozisyon", "top30", "meme", "kapat"}
+                      "pozisyon", "top30", "meme", "kapat", "haftalik"}
     CLOSE_CONFIRM_SEC = 60
 
     QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
@@ -1537,6 +1538,68 @@ class Engine:
         self._backup_th = threading.Thread(target=job, name="gunluk-yedek", daemon=True)
         self._backup_th.start()
 
+    def weekly_report_text(self, end_ms: int) -> str:
+        """S4: [end-7g, end) haftalik rapor metni; hesap views.weekly_report (panel/Telegram ile ayni)."""
+        from . import backup as B
+        from . import drift
+        start = end_ms - 7 * views.DAY_MS
+        mode = self.broker.mode
+        trades = self.storage.closed_trades(start - 7 * views.DAY_MS, mode=mode)
+        try:
+            eq = self.broker.equity()
+        except Exception as e:  # noqa: BLE001
+            log.warning("haftalik rapor bakiye: %s", e)
+            eq = None
+        reset = self.storage.get("paper_reset_at")
+        risk = self.cfg.risk_mode == "risk"
+        dr, warn = None, False
+        if risk:
+            ref = drift.load_ref()
+            warn = drift.ref_mismatch(self.cfg, ref) is not None
+            dr = drift.report(self.storage.closed_trades(0, mode=self.cfg.mode), self.cfg.mode,
+                              self.cfg.risk_per_trade_usdt, ref)
+        try:
+            backup_on = B.load_key(self.cfg.data_dir) is not None
+        except Exception:  # noqa: BLE001
+            backup_on = False
+        rep = views.weekly_report(
+            trades, start, end_ms, risk_per_trade=self.cfg.risk_per_trade_usdt if risk else None,
+            equity_now=eq, reset_in_window=bool(mode == "paper" and reset and int(reset) >= start),
+            max_daily_loss=self.cfg.max_daily_loss_usdt, mode=mode, drift=dr, drift_warn=warn,
+            backup_on=backup_on, backup_last_day=self.storage.get("backup:last_day"))
+        extra = []
+        for fn in getattr(self, "weekly_extra", ()):   # istege bagli ek bolumler (or. F1b golge); hata yalniz log
+            try:
+                extra.append(fn(self))
+            except Exception as e:  # noqa: BLE001
+                log.warning("haftalik rapor ek bolum: %s", e)
+        return views.weekly_text(rep, extra_sections=[x for x in extra if isinstance(x, str)])
+
+    def weekly_tick(self) -> None:
+        """Her ISO haftada bir kez (UTC Pazartesi) sessiz haftalik rapor; anahtar `weekly:last`. Hata yalniz loglanir,
+        ana dongu durmaz; o hafta yeniden denenmez (mesaj seli olmasin)."""
+        try:
+            from datetime import datetime, timezone
+            t = now_ms()
+            d = datetime.fromtimestamp(t / 1000, tz=timezone.utc)
+            if d.weekday() != 0:
+                return
+            y, w, _ = d.isocalendar()
+            key = f"{y}-W{w:02d}"
+            if self.storage.get("weekly:last") == key:
+                return
+            self.storage.set("weekly:last", key)
+            self.notify(self.weekly_report_text(t - t % views.DAY_MS), silent=True)
+        except Exception as e:  # noqa: BLE001
+            log.warning("haftalik rapor: %s", e)
+
+    def cmd_haftalik(self, args):
+        try:
+            self.notify(self.weekly_report_text(now_ms()))
+        except Exception as e:  # noqa: BLE001
+            log.warning("haftalik rapor: %s", e)
+            self.notify("Haftalik rapor hazirlanamadi (log'a yazildi).")
+
     def heartbeat(self) -> None:
         """Her UTC gunu bir kez 'bot calisiyor' ozeti. Gelmezse bot durmus demektir."""
         day = utc_day_start_ms()
@@ -1648,6 +1711,7 @@ class Engine:
                 self.drain_scanner_alerts()
                 self.drain_panel_notices()
                 self.backup_tick()
+                self.weekly_tick()
             except Exception as e:  # noqa: BLE001
                 self.notify_error("ana dongu", e)
                 time.sleep(5)
