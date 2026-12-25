@@ -246,7 +246,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   OK, 77 sn, pid 30717), `ayar DOM_FILTER=matris` kaydedildi + `sv restart` (pid 31311) → **filtre telefonda AÇIK**.
   `check`: Telegram + binance/bybit/okx hepsi OK. Kullanıcı gece 12 saat işlem yokken hacim sıralamasını iptal etmek
   istedi; arşivde ST modunda 12 saatlik pencerelerin %63'ü sinyalsiz (≥ 5M$), sıralama sinyal engellemez — kullanıcıya
-  `ayar ENTRY_PRIORITY=adx` komutu verildi, uygulanıp uygulanmadığı görülmedi. `check` ilk satırı ALL evreninde yedek
+  `ayar ENTRY_PRIORITY=adx` komutu verildi; kullanıcı 25.12.2026: "Hacim sıralamasını iptal etmeyelim" →
+  `ENTRY_PRIORITY=hacim` kalıyor. `check` ilk satırı ALL evreninde yedek
   10 coinlik listeyi gösteriyordu → `universe_text` ile düzeltildi.
 
 ## 2c. Mobil panel Ar-Ge
