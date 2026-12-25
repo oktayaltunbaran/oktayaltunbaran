@@ -177,6 +177,7 @@ class CycleMixin:
             self.live = {**self.live, "cycle_progress": (i, len(syms))}
             self.poll_quick()
             self.process_urgent_commands()  # panelden Kapat / Tumunu kapat / Acil durdurma beklemez
+            self._cycle_monitor()
             if net_fail >= 8:
                 # Ag/borsa erisimi yok: yuzlerce coinde 15 sn'lik zaman asimlarini beklemek yerine
                 # turu yarida birak, 2 dk sonra kaldigi yerden dene (islenen mumlar tekrar islenmez).
@@ -292,6 +293,10 @@ class CycleMixin:
         slots = self.cfg.max_open_positions - len(open_now)
         skip([x for x in cand if x[0].symbol in held], "skipped_open_position")
         cand = [x for x in cand if x[0].symbol not in held]  # ayni sembolde ikinci pozisyon yok
+        # Tur icinde izleme de kapatabilir: bu mumda kapanan coine ayni mumda yeniden giris yok (run_cycle ile ayni kural)
+        again = {x[0].symbol for x in cand if self._closed_during(x[0].symbol, x[0].bar_ts)}
+        skip([x for x in cand if x[0].symbol in again], "skipped_just_closed")
+        cand = [x for x in cand if x[0].symbol not in again]
         if slots <= 0 or not cand:
             if cand:
                 skip(cand, "skipped_max_positions")
@@ -323,7 +328,9 @@ class CycleMixin:
         vol = self._volumes()
         cand.sort(key=lambda x: (vol.get(x[0].symbol, 0.0), x[0].adx) if vol else x[0].adx, reverse=True)
         skip(cand[slots:], "skipped_max_positions")
-        for an, snap, oi in cand[:slots]:
+        for k, (an, snap, oi) in enumerate(cand[:slots]):
+            if k and self.cfg.is_live:
+                self._cycle_monitor()  # canlida her acilis saniyeler surer; oncekiler izlemesiz kalmaz
             self.handle_signal(an, snap, oi)
 
     # ------------------------------------------------------------ paralel mum on-cekimi
@@ -348,6 +355,14 @@ class CycleMixin:
             if not fut.done():
                 self.poll_quick()
                 self.process_urgent_commands()
+                self._cycle_monitor()
+
+    def _cycle_monitor(self) -> None:
+        """Tur ici izleme; hatasi turu (ve bulunan sinyalleri) dusurmez."""
+        try:
+            self.monitor_tick()
+        except Exception as e:  # noqa: BLE001
+            self.notify_error("izleme", e)
 
     def _cancel_prefetch(self) -> None:
         c = getattr(self.md, "cancel_prefetch", None)

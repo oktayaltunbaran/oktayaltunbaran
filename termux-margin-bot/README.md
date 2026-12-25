@@ -60,7 +60,11 @@ için tasarlanmış, tamamen **telefonda (Android + Termux)** çalışan Telegra
 | `bot/strategy.py` | Sinyal kuralları, türev/çapraz-borsa filtreleri, SL/TP |
 | `bot/risk.py` | Risk bazlı pozisyon boyutu, likidasyon kontrolü, günlük/seri kayıp korumaları |
 | `bot/execution.py` | `PaperBroker` (simülasyon) ve `LiveBroker` (gerçek emir) |
-| `bot/engine.py` | Zamanlayıcı, onay akışı, izleme, breakeven, zaman stopu, komutlar |
+| `bot/engine.py` | Kurulum, ortak durum ve ana döngü (zamanlayıcı); aşağıdaki dört dosya aynı `Engine` nesnesinin parçasıdır |
+| `bot/engine_cycle.py` | Tarama turu: coin evreni, analiz, sinyal seçimi, tur içi izleme |
+| `bot/engine_trades.py` | İşlem yaşam döngüsü: açma, izleme, stop taşıma, breakeven, kapatma, onay, uzlaştırma |
+| `bot/engine_commands.py` | Telegram komutları ve panel komut kuyruğu |
+| `bot/engine_upkeep.py` | Kasa, günlük yedek, haftalık rapor, günlük özet |
 | `bot/storage.py` | SQLite: işlemler, durum, OI geçmişi, sinyal günlüğü |
 | `bot/telegram_api.py` | Bağımlılıksız Telegram istemcisi (long-polling, flood/429 yönetimi) |
 | `bot/backtest.py` | Kötümser varsayımlı geriye dönük test |
@@ -803,7 +807,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-903 test (ağ gerektirmez):
+919 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

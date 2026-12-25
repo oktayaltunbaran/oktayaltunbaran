@@ -29,7 +29,7 @@ anahtar yazdırmaz. Bağımlılık kararları bu rapora göre verilir (aşağıd
 | `scanner/` | `engine.run_cycle` + `/analiz` özeti | 🟡 hacim patlaması, kırılım, likidite süpürmesi, funding/OI anomalisi, izleme listesi ❌ |
 | `risk_manager/` | `bot/risk.py` (boyutlama, likidasyon, günlük kayıp, seri kayıp, min bakiye) | ✅ · acil durdurma düğmesi ❌ |
 | `paper_trading/` | `execution.PaperBroker` (1 dk mumlarla SL/TP) | ✅ |
-| `trading_engine/` | `bot/engine.py` (zamanlayıcı, onay akışı, stop bekçisi, uzlaştırma) | ✅ |
+| `trading_engine/` | `bot/engine.py` + `engine_cycle/trades/commands/upkeep.py` (zamanlayıcı, tarama, onay akışı, stop bekçisi, uzlaştırma) | ✅ |
 | `dashboard/` | — | ❌ (en büyük eksik) |
 
 Kod bugün tek paket (`bot/`) içinde. M1'de istenen klasör yapısına taşınacak;

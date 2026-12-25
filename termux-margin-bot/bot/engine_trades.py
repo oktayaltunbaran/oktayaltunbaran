@@ -17,6 +17,11 @@ from .telegram_api import esc
 log = logging.getLogger("bot.engine")
 
 
+def _why(st, reason: str) -> str:
+    """Kapatma nedeni. Simulasyonda kapatma aninda stopun/hedefin zaten calismis oldugu anlasilirsa broker onu bildirir."""
+    return reason if st.exit_reason in (None, "MANUEL") else st.exit_reason
+
+
 class TradesMixin:
     def manage_trailing(self, t: Trade, an: Analysis) -> None:
         """Supertrend islemi: her yeni 2s kapanista
@@ -30,7 +35,7 @@ class TradesMixin:
         if an.st_dir != t.direction:
             try:
                 st = self.broker.close_position(t)
-                self.finalize(t, st.exit_price, "ST-DONUS")
+                self.finalize(t, st.exit_price, _why(st, "ST-DONUS"))
             except Exception as e:  # noqa: BLE001
                 self.notify_error("supertrend cikisi", e)
                 self.storage.update_trade(t)
@@ -187,6 +192,15 @@ class TradesMixin:
         return n
 
     # ------------------------------------------------------------ monitor
+    def monitor_tick(self) -> None:
+        """Acik pozisyonlari en gec MONITOR_INTERVAL_SEC'te bir izler. Ana donguden ve tarama turunun icinden (coin
+        aralarinda, mum beklerken) cagrilir; tur dakikalarca sursa da stop bekcisi ve simulasyon izleme durmaz."""
+        if self.locked or time.time() - self.last_monitor < self.cfg.monitor_interval_sec:
+            return
+        self.last_monitor = time.time()
+        self.monitor()
+        self._shadow_call("check_stops")
+
     def monitor(self) -> None:
         for t in self.storage.open_trades():
             self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
@@ -229,7 +243,7 @@ class TradesMixin:
             if self.cfg.max_hold_candles > 0 and held >= self.cfg.max_hold_candles:
                 try:
                     st2 = self.broker.close_position(t)
-                    self.finalize(t, st2.exit_price, f"ZAMAN ({held} mum)")
+                    self.finalize(t, st2.exit_price, _why(st2, f"ZAMAN ({held} mum)"))
                     continue
                 except Exception as e:  # noqa: BLE001
                     self.notify_error("zaman stopu", e)
@@ -299,7 +313,7 @@ class TradesMixin:
         """(ok, hata_metni, net_kz). Hata her zaman donulur; genel bildirim kisitlamasina takilmaz."""
         try:
             st = self.broker.close_position(t)
-            self.finalize(t, st.exit_price, "MANUEL")
+            self.finalize(t, st.exit_price, _why(st, "MANUEL"))
             return True, "", t.pnl_usdt or 0.0
         except Exception as e:  # noqa: BLE001
             log.exception("kapatma %s", t.symbol)

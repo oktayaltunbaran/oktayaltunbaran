@@ -102,7 +102,7 @@ class TestEngineLogsEveryDrop(unittest.TestCase):
     """Once: kilit, kilitli coin ve yer kalmamasi kayit birakmiyordu; 'neden' cevabi eksik kaliyordu."""
 
     def an(self, sym):
-        return types.SimpleNamespace(symbol=sym, adx=1.0, signal=types.SimpleNamespace(side="long"))
+        return types.SimpleNamespace(symbol=sym, adx=1.0, bar_ts=int(time.time() * 1000), signal=types.SimpleNamespace(side="long"))
 
     def run_with(self, prep, syms=("X/USDT",)):
         h = Env().h

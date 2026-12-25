@@ -57,7 +57,7 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 > **DURUM: Faz 0 bitti (25.12.2026), B1–B5 düzeltildi** (`tests/test_faz0.py`; sahte borsa, gerçek borsada/testnette
 > denenmedi). "Sonra" listesi: (a) canlıda giriş emri kabul edilip pozisyon 8 denemede hiç görünmezse
 > işlem kaydedilmez, yalnız uyarı + uzlaştırma kilidi var; (b) paper'da elle/trend kapanışında, son kontrolden sonraki
-> dakikalarda stop vurulmuş mu diye bakılmıyor (M2 ile birlikte ele al).
+> dakikalarda stop vurulmuş mu diye bakılmıyordu (Faz 4'te düzeltildi).
 
 | # | Bulgu | Yer | Kanıt |
 |---|---|---|---|
@@ -69,7 +69,7 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 
 ### Anlaşılırlık (Faz 1–3)
 > **DURUM: Faz 1 bitti (25.12.2026)**: U6, U7, U8, U9, U12 ve U11'in yazı boyu + uzun açıklama kısmı düzeltildi
-> (`tests/test_faz1.py`; Chromium'da 360×740 ve 393×851, telefonda henüz görülmedi). **Faz 2 bitti (25.12.2026)**: 6.1 Ana Sayfa, `/neden`, yapılacak kartı, sağlık penceresi (`tests/test_faz2.py`). **Faz 3 bitti (25.12.2026)**: 6.2 İşlemler (U2, U3; `tests/test_faz3.py`). Sıradaki: Faz 4. Vurgu moru yazıda
+> (`tests/test_faz1.py`; Chromium'da 360×740 ve 393×851, telefonda henüz görülmedi). **Faz 2 bitti (25.12.2026)**: 6.1 Ana Sayfa, `/neden`, yapılacak kartı, sağlık penceresi (`tests/test_faz2.py`). **Faz 3 bitti (25.12.2026)**: 6.2 İşlemler (U2, U3; `tests/test_faz3.py`). Faz 4 aşağıda. Sıradaki: Faz 5. Vurgu moru yazıda
 > 4,5:1 karşıtlık için `--accent-text`, dolu düğmede `--accent-fill`. "Sonra": Telegram komut metinlerinin çoğu hâlâ
 > Türkçe harfsiz; ucuz coinlerde grafik ekseni 0,01 adımla; demo satırında "liq" kısaltması.
 | # | Bulgu |
@@ -88,6 +88,9 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 | U12 | `style.css` üst üste binmiş katmanlar; grafik renkleri JS içinde sabit; tanımsız `--fg` kullanılıyor |
 
 ### Motor (Faz 4)
+> **DURUM: Faz 4 bitti (25.12.2026)**: M2 (tur içinde izleme en geç `MONITOR_INTERVAL_SEC` + bir coin), M4 (5 dosya, altın
+> kayıt `tests/test_golden.py`), M5'in CI kısmı (`.github/workflows/testler.yml`), Faz 0 "sonra" (b) (`tests/test_faz4.py`).
+> M1, M3 kullanıcı kararı; funding hâlâ simülasyonda yok.
 | # | Bulgu |
 |---|---|
 | M1 | `DOM_FILTER` açıkken `FAST_ENTRY` grubunun sinyalleri tur sonunu bekliyor; iki ayar birbirini boşa çıkarıyor (kullanıcı kararı) |

@@ -113,6 +113,7 @@ class Rig:
         else:
             b = PaperBroker(self.cfg, self.md, self.st)
         self.eng = Engine(self.cfg, tg=self.tg, md=self.md, storage=self.st, broker=b)
+        self.eng.last_monitor = clock.time()
 
     def sync_live(self):
         self.ex.price = p = self.md.prices[self.syms[0]]
@@ -136,6 +137,9 @@ class Rig:
         self.k.ms = start + TF + 95_000
         if self.ex:
             self.sync_live()
+        self.eng.monitor()                              # gercekte tur basindan once 30 sn'de bir izlenir
+        self.eng._shadow_call("check_stops")
+        self.eng.last_monitor = self.k.time()
 
     def cmd(self, text):
         self.eng.on_update({"message": {"chat": {"id": self.cfg.telegram_chat_id}, "text": text}})
@@ -261,7 +265,7 @@ def sc_live(clock, name):
             h.eng.reconcile()
             h.ex.positions.pop("Q/USDT:USDT")
             h.eng.reconcile()
-    with mock.patch.object(h.ex, "fetch_positions", side_effect=ccxt.NetworkError("ag")), mock.patch("bot.engine_trades.log"):
+    with mock.patch.object(h.ex, "fetch_positions", side_effect=ccxt.NetworkError("ag")), mock.patch("bot.engine.log"):
         h.eng.reconcile()
     h.panel("close_all")
     return h.result()

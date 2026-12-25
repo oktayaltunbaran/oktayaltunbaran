@@ -253,6 +253,19 @@ class PaperBroker:
         return None
 
     def close_position(self, t: Trade) -> PositionStatus:
+        """Piyasadan kapat. Son izlemeden sonraki dakikalarda stop/hedef zaten calistiysa sonuc odur: gercek borsada
+        pozisyon o anda kapanmis olurdu. 1 dk mumlari alinamazsa kapatma yine yapilir."""
+        try:
+            seen = None
+            while t.meta.get("paper_checked_ms", 0) != seen:  # 500 mumluk sayfa: uzun kapali kalmada birkac kez
+                seen = t.meta.get("paper_checked_ms", 0)
+                st = self.check(t)
+                if not st.open:
+                    return st
+                if time.time() * 1000 - t.meta.get("paper_checked_ms", 0) < 10 * 60_000:
+                    break
+        except Exception as e:  # noqa: BLE001
+            log.warning("kapatma oncesi stop kontrolu %s: %s", t.symbol, e)
         px = self.last_price(t.symbol)
         slip = self.cfg.slippage_pct / 100
         ex_px = px * (1 - slip) if t.side == "long" else px * (1 + slip)

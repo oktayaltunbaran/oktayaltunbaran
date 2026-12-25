@@ -293,10 +293,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 since = time.time() - self._last_reconcile_try
                 if not self.locked and ((not self.reconciled and since >= 60) or since >= 900):
                     self.reconcile()  # basarisizsa 1 dk, sonra 15 dk'da bir
-                if not self.locked and time.time() - self.last_monitor >= self.cfg.monitor_interval_sec:
-                    self.last_monitor = time.time()
-                    self.monitor()
-                    self._shadow_call("check_stops")
+                self.monitor_tick()
                 self.expire_pending()
                 self.publish_pending()
                 if not self.locked:

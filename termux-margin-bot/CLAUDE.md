@@ -267,7 +267,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
-  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 4.
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 5.
   **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
   B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
   dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
@@ -297,8 +297,16 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (`views.closed_page`, 50'lik sayfa); gün = botun günü (UTC). "kapandı" yalnız kayıttan yazılır, istek sürerken
   "Kapatılıyor…". Canlı değer yazarken `POS_LIVE` listesine ekle (alan başına tek arama; 27 pozisyon için).
   Telefon 25.12.2026 (7 gün hunisi): 136 sinyal, 50 açıldı, 49 geniş stop, 84 mumun 41'i taranmamış (son 24 saat henüz
-  bilinmiyor). "24 saat düğmesi bir şey çıkarmıyor": burada yeniden üretilemedi; beklerken "Yükleniyor…", eksik mum yoksa
+  bilinmiyor). "24 saat düğmesi bir şey çıkarmıyor" → güncellemeden sonra "çalışıyor" (kullanıcı 25.12.2026); beklerken "Yükleniyor…", eksik mum yoksa
   "eksik tarama yok" yazılır (`shell-v25`).
+  **Faz 4 bitti** (kullanıcı 25.12.2026: "Faz 4'e başla"; `tests/test_faz4.py`, telefonda henüz görülmedi). Motor 5 dosya: `engine.py`
+  (kurulum, durum, `run`) + `engine_cycle` / `engine_trades` / `engine_commands` / `engine_upkeep` mixin'leri; aynı `Engine`
+  nesnesi, durum yalnız `Engine.__init__`'te. Testte saat/log yamalarken metodun durduğu modülü yamala (`bot.engine_upkeep.now_ms`).
+  **Altın kayıt** `tests/test_golden.py` + `tests/golden/engine.json` (9 senaryo: paper, onaylı, canlı ×3 sahte borsa, ana döngü;
+  bölünmeden önceki motorla üretildi): düşerse davranış değişmiştir; bilerek değiştiyse `python -m tests.test_golden --yaz` + nedeni
+  commit mesajına. M2: `monitor_tick` ana döngüde ve turun içinde (coin aralarında, mum beklerken; canlıda açılışlar arasında);
+  hatası turu düşürmez. Turda kapanan coine aynı mumda giriş yok (`skipped_just_closed`). Paper `close_position` önce son 1 dk
+  mumlarında stop/hedef çalışmış mı bakar; çalıştıysa sonuç odur (`_why`). CI: `.github/workflows/testler.yml` (repo kökünde).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
   tur sonuna erteliyor (kapat ya da kod değişsin).

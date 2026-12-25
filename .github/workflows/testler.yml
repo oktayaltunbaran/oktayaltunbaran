@@ -1,0 +1,35 @@
+# termux-margin-bot testleri: her push'ta calisir. Ag, borsa anahtari ya da baska sir kullanmaz; hicbir yere yazmaz.
+name: testler
+on:
+  push:
+    paths: ["termux-margin-bot/**", ".github/workflows/testler.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: testler-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: termux-margin-bot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Bagimliliklar (telefondaki gibi, ccxt --no-deps)
+        run: |
+          pip install --no-deps "ccxt==4.5.93"
+          pip install "requests>=2.31" "certifi>=2024.2.2" "typing_extensions>=4.9" cryptography pyflakes bandit
+      - name: Statik kontroller
+        run: |
+          python -m pyflakes bot dashboard scanner orion tests
+          python -m bandit -q -r bot dashboard scanner orion
+          node --check dashboard/static/app.js
+      - name: Testler
+        run: python -m unittest discover -s tests -t . -q
