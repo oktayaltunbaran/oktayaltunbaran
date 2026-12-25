@@ -674,6 +674,8 @@ def why_no_trade(conn, cfg, period: str = "24h", now_ms: Optional[int] = None) -
     miss = exp - len(per_bar)
     if miss > 0 and out["scanned"]:
         out["notes"].append(f"{exp} mumdan {miss} tanesi taranmadı; bot o sırada kapalıydı ya da ağ yoktu.")
+    elif period != "last" and out["scanned"]:
+        out["notes"].append(f"Bu sürede eksik tarama yok ({exp} mumun hepsi tarandı).")
     return out
 
 

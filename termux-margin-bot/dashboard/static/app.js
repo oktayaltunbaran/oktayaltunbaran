@@ -327,8 +327,8 @@ function renderHomePos(r) {
 const WHY_TABS = [["last", "Son mum"], ["24h", "24 saat"], ["7d", "7 gün"]];
 const whySt = { p: "24h" };
 function loadWhy() {
-  const seg = clear($("why-seg")), p = whySt.p;
-  WHY_TABS.forEach(([k, l]) => seg.append(el("button", { class: k === p ? "on" : "", onclick: () => { whySt.p = k; homeAt.why = 0; clear($("why")).append(el("span", { class: "skel" })); loadWhy(); } }, l)));
+  const p = whySt.p;
+  segBtns($("why-seg"), WHY_TABS, p, (k) => { whySt.p = k; homeAt.why = 0; clear($("why")).append(empty("Yükleniyor…")); loadWhy(); });
   return homeBlock("why", () => api("why", { period: p }), (r) => { if (p === whySt.p) renderWhy(r.data); });
 }
 function renderWhy(d) {

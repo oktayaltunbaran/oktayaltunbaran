@@ -63,14 +63,27 @@ class TestFunnel(unittest.TestCase):
         self.assertIn("trend dönmedi", r["answer"])
         self.assertIn("%63", " ".join(r["notes"]))
         fixed = types.SimpleNamespace(timeframe_ms=TF, strategy="supertrend", fixed=True)
-        self.assertEqual(self.why([scan(0, "A")], cfg=fixed)["notes"], [])   # olcum yalniz ST semasi icin
+        self.assertEqual(self.why([scan(0, "A")], cfg=fixed)["notes"],
+                         ["Bu sürede eksik tarama yok (1 mumun hepsi tarandı)."])   # olcum yalniz ST semasi icin
 
     def test_missed_bars_are_told(self):
         r = self.why([scan(k, "A") for k in (0, 1, 5, 11)])
         self.assertEqual((r["bars"], r["bars_expected"]), (4, 12))
         self.assertIn("8 tanesi taranmadı", " ".join(r["notes"]))
         r = self.why([scan(1, "A"), scan(2, "A")], now=NOW - 30 * 60_000)   # yeni mum, tarama daha basliyor
-        self.assertEqual(r["notes"][1:], [])
+        self.assertNotIn("taranmadı", " ".join(r["notes"]))
+
+    def test_no_missed_bar_is_said_too(self):
+        """Eksik yoksa kart susmaz (kullanici 25.12.2026: '24 saat'e basinca bir sey cikmiyor')."""
+        full = [scan(k, "A") for k in range(12)]
+        self.assertIn("eksik tarama yok (12 mumun hepsi", " ".join(self.why(full)["notes"]))
+        self.assertNotIn("eksik tarama yok", " ".join(self.why(full[1:5])["notes"]))
+        self.assertNotIn("eksik tarama yok", " ".join(self.why(full, "last")["notes"]))
+
+    def test_waiting_card_is_not_blank(self):
+        js = (Path(__file__).resolve().parent.parent / "dashboard/static/app.js").read_text(encoding="utf-8")
+        body = js[js.index("function loadWhy"):js.index("function renderWhy")]
+        self.assertIn('empty("Yükleniyor…")', body)
 
     def test_empty_db_and_bad_period(self):
         for c in (None, db([]), sqlite3.connect(":memory:")):

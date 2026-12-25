@@ -288,7 +288,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `open_failed`; karar değişmedi): yeni bir eleme yeri eklersen `log_signal` yaz ve kodu `views._OUTCOMES` + `fmt.ACTION_TEXT`'e
   ekle. Eski sürümün kayıtsız elemeleri "nedeni kaydedilmemiş" görünür. Takip listesinin tamamı Tarayıcı'da, trend/hareketliler
   Piyasalar'da, logo + "Yakında" kartı Ayarlar → Hakkında'da. Üst şeritteki nokta sağlık penceresini açar.
-  **Faz 3 bitti** (kullanıcı 25.12.2026: "Faz 3'e başla"; `tests/test_faz3.py`, kabuk `shell-v24`, telefonda henüz görülmedi):
+  **Faz 3 bitti** (kullanıcı 25.12.2026: "Faz 3'e başla"; `tests/test_faz3.py`, kabuk `shell-v24`, telefonda yüklendi: ekran görüntüsü 25.12.2026 15:02):
   Portföy sekmesinin adı İşlemler (adres `#portfolio` aynı), dört bölme (`showSec`: open/history/perf/demo; yalnız açık olan
   yüklenir). Satır/ayrıntı sayıları `views.position_rows` (`r_net`, `stop_net`, `liq_dist_pct`), toplam `views.open_summary`;
   R = tutar / `risk_usdt` (`views.r_mult`). Ayrıntı sayfası `#trade` = `/api/trade?id=`, coin sayfası gibi `DETAIL` kümesinde
@@ -296,6 +296,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   kontrolünün kendi verisi, silinir); eskiden taşınmışsa `stops_missing`, saat uydurulmaz. Geçmiş `/api/trades`
   (`views.closed_page`, 50'lik sayfa); gün = botun günü (UTC). "kapandı" yalnız kayıttan yazılır, istek sürerken
   "Kapatılıyor…". Canlı değer yazarken `POS_LIVE` listesine ekle (alan başına tek arama; 27 pozisyon için).
+  Telefon 25.12.2026 (7 gün hunisi): 136 sinyal, 50 açıldı, 49 geniş stop, 84 mumun 41'i taranmamış (son 24 saat henüz
+  bilinmiyor). "24 saat düğmesi bir şey çıkarmıyor": burada yeniden üretilemedi; beklerken "Yükleniyor…", eksik mum yoksa
+  "eksik tarama yok" yazılır (`shell-v25`).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
   tur sonuna erteliyor (kapat ya da kod değişsin).
