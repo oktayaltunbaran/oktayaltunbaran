@@ -260,6 +260,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   gölge), `bot/tol_shadow.py` her tur sonu mum önbelleğinden iki sistem (taban/esneme) backtest, tablo `tol_shadow`,
   başlangıç `kv tol_shadow:start`. `python main.py golge-esneme` + haftalık rapor yalnız sayı. Karar ≥ 180 gün + ≥ 300
   esneme işlemi: `python -m orion e044 --karar --bot-db …` (tek bakış). Gerçek işlemlere dokunmaz.
+  Telefonda 25.12.2026 12:47: `guncelle` 1d2d37a → 2d56284 (duman 143 test 7,7 sn, tam 826 test OK 83 sn, pid 14477),
+  `golge-esneme`: taban 0 / esneme 0, hazırlık 0/180 gün, 0/300 → gölge başladı. Tur süresine etkisi henüz görülmedi.
 
 ## 2c. Mobil panel Ar-Ge
 
