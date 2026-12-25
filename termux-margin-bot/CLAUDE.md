@@ -309,7 +309,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   mumlarında stop/hedef çalışmış mı bakar; çalıştıysa sonuç odur (`_why`). CI: `.github/workflows/testler.yml` (repo kökünde).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). M1 kararı: kullanıcı 25.12.2026 "Dominans
-  filtresi kapandı" → `DOM_FILTER=kapali` (telefon çıktısı sohbette görülmedi), hızlı giriş artık grup bitince açar. Karar bekleyen: M3 açık risk tavanı.
+  filtresi kapandı" → `DOM_FILTER=kapali` (telefon çıktısı sohbette görülmedi), hızlı giriş artık grup bitince açar. M3 kararı: kullanıcı 25.12.2026 "Sınır koyma" → açık risk tavanı YOK (27 × 21 $ ≈ 567 $ bilinerek kabul edildi); yeniden önerme.
   **Faz 5 bitti** (kullanıcı 25.12.2026: "Faz 5'e başla"; `tests/test_faz5.py`, kabuk `shell-v26`, telefonda güncellendi, testler geçti: kullanıcı 25.12.2026):
   menü Ana Sayfa · İşlemler · Piyasa · Araştırma · Ayarlar (adresler `#portfolio/#markets/#scanner` aynı). Piyasa tek liste
   (`MK_SRC`, 30'ar satır `cut`/`moreBtn`), katlı kartlar `details.card.sec`: verisi yalnız açıkken istenir (`isOpen`). Yenileme
