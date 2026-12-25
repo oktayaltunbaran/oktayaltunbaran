@@ -90,7 +90,7 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 ### Motor (Faz 4)
 > **DURUM: Faz 4 bitti (25.12.2026)**: M2 (tur içinde izleme en geç `MONITOR_INTERVAL_SEC` + bir coin), M4 (5 dosya, altın
 > kayıt `tests/test_golden.py`), M5'in CI kısmı (`.github/workflows/testler.yml`), Faz 0 "sonra" (b) (`tests/test_faz4.py`).
-> M1, M3 kullanıcı kararı; funding hâlâ simülasyonda yok.
+> M1: kullanıcı filtreyi kapattı (25.12.2026). M3 kullanıcı kararı; funding hâlâ simülasyonda yok.
 | # | Bulgu |
 |---|---|
 | M1 | `DOM_FILTER` açıkken `FAST_ENTRY` grubunun sinyalleri tur sonunu bekliyor; iki ayar birbirini boşa çıkarıyor (kullanıcı kararı) |

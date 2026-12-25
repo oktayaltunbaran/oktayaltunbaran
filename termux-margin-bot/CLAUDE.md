@@ -243,7 +243,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   (duman 7 sn, tam 790 test 82 sn, GUNCELLEME TAMAM, pid 23555) — 9d91b61 henüz gelmemişti; ardından `ayar
   DOM_FILTER=matris` "bilinmeyen ayar" (doğru: o kodda yoktu; ama 9d91b61'de de `_known_keys` eksikti → düzeltildi,
   `.env.example`'daki her anahtarı kontrol eden genel test eklendi). 25.12.2026 07:19: `guncelle` 1d2d37a (810 test
-  OK, 77 sn, pid 30717), `ayar DOM_FILTER=matris` kaydedildi + `sv restart` (pid 31311) → **filtre telefonda AÇIK**.
+  OK, 77 sn, pid 30717), `ayar DOM_FILTER=matris` kaydedildi + `sv restart` (pid 31311) → filtre telefonda açıktı (aynı gün kullanıcı kapattı, bkz. M1).
   `check`: Telegram + binance/bybit/okx hepsi OK. Kullanıcı gece 12 saat işlem yokken hacim sıralamasını iptal etmek
   istedi; arşivde ST modunda 12 saatlik pencerelerin %63'ü sinyalsiz (≥ 5M$), sıralama sinyal engellemez — kullanıcıya
   `ayar ENTRY_PRIORITY=adx` komutu verildi; kullanıcı 25.12.2026: "Hacim sıralamasını iptal etmeyelim" →
@@ -308,8 +308,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   hatası turu düşürmez. Turda kapanan coine aynı mumda giriş yok (`skipped_just_closed`). Paper `close_position` önce son 1 dk
   mumlarında stop/hedef çalışmış mı bakar; çalıştıysa sonuç odur (`_why`). CI: `.github/workflows/testler.yml` (repo kökünde).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
-  E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
-  tur sonuna erteliyor (kapat ya da kod değişsin).
+  E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). M1 kararı: kullanıcı 25.12.2026 "Dominans
+  filtresini kapattım" → `DOM_FILTER=kapali` (telefon çıktısı görülmedi; `/dominans` ile doğrulanır), hızlı giriş artık grup
+  bitince açar. Karar bekleyen: M3 açık risk tavanı.
 
 ## 2c. Mobil panel Ar-Ge
 
