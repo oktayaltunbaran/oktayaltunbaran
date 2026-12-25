@@ -27,6 +27,7 @@ def stats(trades: Iterable[Trade]) -> Dict[str, Any]:
         eq += p
         peak = max(peak, eq)
         mdd = max(mdd, peak - eq)
+    rs = [r for r in (r_mult(t, t.pnl_usdt) for t in ts) if r is not None]
     return {
         "trades": len(ts), "wins": len(wins), "losses": len(losses),
         "win_rate": (len(wins) / len(ts) * 100) if ts else None,
@@ -34,7 +35,13 @@ def stats(trades: Iterable[Trade]) -> Dict[str, Any]:
         "net": sum(pnls), "max_dd": mdd,
         "avg_win": (gp / len(wins)) if wins else None,
         "avg_loss": (-gl / len(losses)) if losses else None,
+        "avg_r": (sum(rs) / len(rs)) if rs else None,
     }
+
+
+def r_mult(t: Trade, usdt: Optional[float]) -> Optional[float]:
+    """Tutarin R karsiligi: R = islem acilirken goze alinan zarar (ilk stopa kadar, komisyonsuz)."""
+    return usdt / t.risk_usdt if usdt is not None and t.risk_usdt and t.risk_usdt > 0 else None
 
 
 def day_pnl(closed_today: Iterable[Trade]) -> float:
@@ -103,6 +110,7 @@ def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[fl
             mark = None
         upnl = t.direction * (mark - t.entry_price) * t.base_qty if mark else None
         net = close_now(t, mark, fee_rate, slip_pct) if fee_rate is not None else None
+        stop_net = close_now(t, t.sl, fee_rate, slip_pct) if fee_rate is not None and t.sl and t.sl > 0 else None
         margin = t.notional_usdt / leverage if t.notional_usdt and leverage > 0 else None
         rows.append({
             "id": t.id, "symbol": t.symbol, "side": t.side, "mode": t.mode, "entry": t.entry_price, "mark": mark,
@@ -110,6 +118,9 @@ def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[fl
             "upnl": upnl, "upnl_net": net,
             "roi_pct": upnl / margin * 100 if upnl is not None and margin else None,
             "roi_net_pct": net / margin * 100 if net is not None and margin else None,
+            "r_net": r_mult(t, net), "stop_net": stop_net, "stop_r": r_mult(t, stop_net),   # stop simdi calisirsa
+            "initial_sl": t.initial_sl, "leverage": leverage,
+            "liq_dist_pct": max(0.0, t.direction * (mark - t.liq_price) / mark * 100) if mark and t.liq_price else None,
             "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
             "tp_roi": roi_at(t, t.tp, leverage) if t.tp and t.tp > 0 else None,
             "sl_roi": roi_at(t, t.sl, leverage),
@@ -117,6 +128,96 @@ def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[fl
             "stop_dist_pct": max(0.0, t.direction * (mark - t.sl) / mark * 100) if mark and t.sl and t.sl > 0 else None,
         })
     return rows
+
+
+def open_summary(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Acik islemler toplami. all_stop = hepsi su anki stopunda kapanirsa net (tahmin); biri hesaplanamiyorsa None."""
+    def total(k):
+        v = [r[k] for r in rows]
+        return None if any(x is None for x in v) else sum(v)
+    return {"n": len(rows), "net": total("upnl_net"), "all_stop": total("stop_net")}
+
+
+# ---------------------------------------------------------------- islem ayrintisi ve gecmis (Faz 3)
+PROOF_N = 1700      # karli oldugunu kanitlamak icin gereken yaklasik islem (docs/orion/ROADMAP.md, K0)
+TRADES_PAGE = 50
+
+
+def trade_events(t: Trade, timeframe_ms: int) -> Dict[str, Any]:
+    """Islemin zaman cizelgesi: YALNIZ kayitli olaylar. Stop tasimalari meta.stops'tan (Faz 3'ten beri yazilir);
+    daha once tasinmis stopun zamani bilinmez, uydurulmaz: stops_missing=True."""
+    m = t.meta or {}
+    ev: List[Dict[str, Any]] = []
+    sig = t.opened_bar_ts + timeframe_ms if t.opened_bar_ts else None
+    if sig and sig <= t.opened_at:
+        ev.append({"ts": sig, "kind": "signal", "price": m.get("signal_close")})
+    ev.append({"ts": t.opened_at, "kind": "entry", "price": t.entry_price,
+               "delay_ms": t.opened_at - sig if sig and sig <= t.opened_at else None})
+    stops = m.get("stops") or []
+    for ts, old, new in stops:
+        ev.append({"ts": ts, "kind": "stop", "from": old, "price": new})
+    for h in m.get("tp_history") or []:
+        ev.append({"ts": h["ts"], "kind": "target", "from": h.get("old"), "price": h.get("new")})
+    if t.closed_at:
+        ev.append({"ts": t.closed_at, "kind": "exit", "price": t.exit_price})
+    first = stops[0][1] if stops else t.sl
+    return {"events": sorted(ev, key=lambda e: e["ts"]),
+            "stops_missing": bool(t.initial_sl) and abs(first - t.initial_sl) > 1e-9 * abs(t.initial_sl)}
+
+
+def exit_rule(t: Trade) -> str:
+    if (t.meta or {}).get("must_close"):
+        return "Stop konulamadı: bot bu pozisyonu kapatmayı deniyor. Borsa uygulamasından kontrol edin."
+    if t.tp and t.tp > 0:
+        return "Fiyat hedefe ya da stopa değerse kapanır."
+    return "2 saatlik mumda trend dönerse ya da fiyat stopa değerse kapanır."
+
+
+def closed_row(t: Trade) -> Dict[str, Any]:
+    from .fmt import exit_text
+    return {"id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "exit": t.exit_price,
+            "pnl": t.pnl_usdt, "r": r_mult(t, t.pnl_usdt), "fees": t.fees_usdt, "reason": exit_text(t.exit_reason),
+            "opened_at": t.opened_at, "closed_at": t.closed_at}
+
+
+def closed_page(trades: Iterable[Trade], *, result: str = "", coin: str = "", days: int = 0, offset: int = 0,
+                now_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Suzulmus gecmis, yeniden eskiye. Gun = botun gunu (UTC; Turkiye 03:00'te baslar), "Bugun" sayisiyla ayni.
+    Gun toplami sayfadaki satirlardan degil, suzgece uyan BUTUN islemlerden."""
+    if result not in ("", "win", "loss") or days < 0 or offset < 0:
+        raise ValueError("gecersiz suzgec")
+    now = _now_ms() if now_ms is None else now_ms
+    c = coin.strip().upper()
+    sel = [t for t in reversed(_by_close(trades))
+           if (not result or ((t.pnl_usdt or 0) > 0) == (result == "win"))
+           and t.symbol.split("/")[0].startswith(c)
+           and (not days or (t.closed_at or 0) >= now - days * DAY_MS)]
+    sums: Dict[int, Dict[str, Any]] = {}
+    for t in sel:
+        d = sums.setdefault((t.closed_at or 0) // DAY_MS * DAY_MS, {"n": 0, "net": 0.0})
+        d["n"] += 1
+        d["net"] += t.pnl_usdt or 0.0
+    page = [{**closed_row(t), "day": (t.closed_at or 0) // DAY_MS * DAY_MS} for t in sel[offset:offset + TRADES_PAGE]]
+    return {"total": len(sel), "net": sum(t.pnl_usdt or 0.0 for t in sel), "offset": offset, "rows": page,
+            "days": {d: sums[d] for d in dict.fromkeys(r["day"] for r in page)}, "today": now // DAY_MS * DAY_MS}
+
+
+DRIFT_TEXT = {"bant": "Beklenen bandın içinde", "alt": "Beklenen bandın altında", "ust": "Beklenen bandın üstünde",
+              "az": "Karşılaştırma için henüz az işlem var", "referans_yok": "Referans dosyası yok", "yok": "—"}
+
+
+def drift_view(trades: Iterable[Trade], cfg, mode: str) -> Dict[str, Any]:
+    """Performans bolmesi: sapma bekcisi durumu (/sapma ile ayni drift.report) ve ornek sayisi."""
+    from . import drift
+    ts = list(trades)
+    if cfg.risk_mode != "risk":
+        return {"status": "kapali", "text": "Yalnız trend çıkışı modunda çalışır", "n": len(ts), "proof_n": PROOF_N}
+    r = drift.report(ts, mode, cfg.risk_per_trade_usdt)
+    bad_ref = drift.ref_mismatch(cfg)
+    return {"status": "referans_farkli" if bad_ref else r["status"], "n": r["n"], "window": r.get("N"),
+            "next_n": r.get("next_n"), "proof_n": PROOF_N,
+            "text": "Referans başka pozisyon sayısıyla üretilmiş; karşılaştırma geçersiz" if bad_ref
+            else DRIFT_TEXT.get(r["status"], "—")}
 
 
 def scheme_text(cfg) -> str:

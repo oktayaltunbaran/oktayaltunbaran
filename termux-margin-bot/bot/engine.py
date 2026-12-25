@@ -626,6 +626,7 @@ class Engine:
             t.sl_order_id = self.broker.move_stop(t, new_sl)
             old = t.sl
             t.sl = new_sl
+            t.meta.setdefault("stops", []).append([now_ms(), old, new_sl])   # yalniz kayit (islem ayrintisi)
             self.storage.update_trade(t)
             self.notify(f"🔁 {esc(t.symbol)} iz suren stop: <code>{fmt.px(old)}</code> → <code>{fmt.px(new_sl)}</code>",
                         silent=True)
@@ -826,6 +827,7 @@ class Engine:
                     if valid:
                         try:
                             t.sl_order_id = self.broker.move_stop(t, new_sl)
+                            t.meta.setdefault("stops", []).append([now_ms(), t.sl, new_sl])   # yalniz kayit
                             t.sl = new_sl
                             t.breakeven_done = 1
                             self.notify(f"🛡 {esc(t.symbol)} stop basabase tasindi: <code>{fmt.px(new_sl)}</code>")
@@ -1085,9 +1087,15 @@ class Engine:
                 + (f" ({fmt.num(r['roi_pct'], 1, True)}% ROI)" if r["roi_pct"] is not None else ""),
                 f"Simdi kapatirsan ≈ <b>{fmt.usd(r['upnl_net'])} USDT</b>"
                 + (f" ({fmt.num(r['roi_net_pct'], 1, True)}% ROI)" if r["roi_net_pct"] is not None else "")
+                + (f" · {fmt.num(r['r_net'], 1, True)}R" if r["r_net"] is not None else "")
                 + " (komisyon + kayma dahil)",
+                f"Stop calisirsa ≈ {fmt.usd(r['stop_net'])} USDT",
                 f"Acilis {fmt.ts_str(r['opened_at'])}",
             ]))
+        if len(rows) > 1:
+            s = views.open_summary(rows)
+            self.notify(f"<b>Toplam {s['n']} pozisyon</b>\nHepsi simdi kapanirsa ≈ {fmt.usd(s['net'])} USDT\n"
+                        f"Hepsi stopta kapanirsa ≈ {fmt.usd(s['all_stop'])} USDT")
         if note:
             self.notify(note.strip())
 

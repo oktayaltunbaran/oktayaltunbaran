@@ -33,6 +33,8 @@ Tarih: 22.12.2026 · Görev: `docs/PANEL_ARGE_PROMPT.md` v2, P3. Bu belgeyle kod
 | 20 | Kapatma | `close_trade` / `close_many` (P1) | aynı fonksiyonlar | `trades` | Aynı (P1'de birleşti) |
 | 21 | Zaman | "22.12 07:32" (Türkiye) | aynı; UTC, yaş yazısının ipucu metninde (telefonda görünmeyebilir) | `*_at` (ms, UTC) | Aynı (Faz 1, 25.12.2026) |
 | 22 | Neden işlem yok | `/neden` | Ana Sayfa hunisi (`/api/why`) | `signals` | Aynı (`views.why_no_trade`, Faz 2) |
+| 23 | R, stop çalışırsa, açık toplam | `/pozisyon` | İşlemler → Açık, işlem ayrıntısı (`/api/trade`) | `trades` | Aynı (`views.position_rows`, `open_summary`, Faz 3) |
+| 24 | Ortalama R | `/rapor` | İşlemler → Performans | `trades` | Aynı (`views.stats`, Faz 3) |
 
 ## 2. Fark listesi (önem sırasıyla)
 

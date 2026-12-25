@@ -267,7 +267,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
-  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 3.
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 4.
   **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
   B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
   dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
@@ -281,13 +281,21 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   Büyük tutar `fmt.big` = `TRF.big` (bin/milyon/milyar yazılı). Yeni `log_signal` kodu → `fmt.ACTION_TEXT`, yeni çıkış nedeni →
   `fmt.EXIT_TEXT` (yoksa test düşer). Uzun açıklama `<p class="hint help">` → başlıkta "?" penceresi. Geçmiş yığını: Ana
   Sayfa → bir sekme → coin → pencere (`switchTab` geçmişi yönetir, `showTab` yalnız çizer; kayıtlarda `nav: 1`).
-  **Faz 2 bitti** (kullanıcı 25.12.2026: "Faz 2'ye başla"; `tests/test_faz2.py`, kabuk `shell-v23`, telefonda henüz görülmedi):
+  **Faz 2 bitti** (kullanıcı 25.12.2026: "Faz 2'ye başla"; `tests/test_faz2.py`, kabuk `shell-v23`, telefonda güncellendi, testler geçti: kullanıcı 25.12.2026):
   Ana Sayfa = bakiye → `views.todo` (sabit öncelikli tek iş kartı) → stopa en yakın 3 işlem (`stop_dist_pct`) →
   `views.why_no_trade` hunisi (panel `/api/why` = Telegram `/neden`) → 3 aday → piyasa satırı. `/api/home` = sağlık +
   yapılacak + dominans; ikisi de ağ isteği atmaz. Elenen HER sinyal `signals`'a yazılır (`skipped_unreconciled/blocked/guard`,
   `open_failed`; karar değişmedi): yeni bir eleme yeri eklersen `log_signal` yaz ve kodu `views._OUTCOMES` + `fmt.ACTION_TEXT`'e
   ekle. Eski sürümün kayıtsız elemeleri "nedeni kaydedilmemiş" görünür. Takip listesinin tamamı Tarayıcı'da, trend/hareketliler
   Piyasalar'da, logo + "Yakında" kartı Ayarlar → Hakkında'da. Üst şeritteki nokta sağlık penceresini açar.
+  **Faz 3 bitti** (kullanıcı 25.12.2026: "Faz 3'e başla"; `tests/test_faz3.py`, kabuk `shell-v24`, telefonda henüz görülmedi):
+  Portföy sekmesinin adı İşlemler (adres `#portfolio` aynı), dört bölme (`showSec`: open/history/perf/demo; yalnız açık olan
+  yüklenir). Satır/ayrıntı sayıları `views.position_rows` (`r_net`, `stop_net`, `liq_dist_pct`), toplam `views.open_summary`;
+  R = tutar / `risk_usdt` (`views.r_mult`). Ayrıntı sayfası `#trade` = `/api/trade?id=`, coin sayfası gibi `DETAIL` kümesinde
+  (işlem → coin üst üste durabilir). Stop taşıması `meta.stops` = [zaman, eski, yeni] (yalnız kayıt; `meta.sl_moves` paper
+  kontrolünün kendi verisi, silinir); eskiden taşınmışsa `stops_missing`, saat uydurulmaz. Geçmiş `/api/trades`
+  (`views.closed_page`, 50'lik sayfa); gün = botun günü (UTC). "kapandı" yalnız kayıttan yazılır, istek sürerken
+  "Kapatılıyor…". Canlı değer yazarken `POS_LIVE` listesine ekle (alan başına tek arama; 27 pozisyon için).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
   tur sonuna erteliyor (kapat ya da kod değişsin).

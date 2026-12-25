@@ -96,6 +96,20 @@ def utc_str(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%d.%m %H:%M UTC")
 
 
+def dur(ms: Optional[int]) -> str:
+    """Sure: '40 sn' · '12 dk' · '9 sa' · '3 gün 4 sa'."""
+    if ms is None:
+        return "—"
+    s = max(0, int(ms)) // 1000
+    if s < 60:
+        return f"{s} sn"
+    if s < 3600:
+        return f"{s // 60} dk"
+    if s < 86_400:
+        return f"{s // 3600} sa" + (f" {s % 3600 // 60} dk" if s % 3600 >= 60 else "")
+    return f"{s // 86_400} gün" + (f" {s % 86_400 // 3600} sa" if s % 86_400 >= 3600 else "")
+
+
 def big(v: Optional[float]) -> str:
     """Buyuk tutar, birim yazili ('B' bin mi milyar mi karismasin): '9,0 milyar $' · '20 milyon $' · '100 bin $'."""
     if v is None or (isinstance(v, float) and math.isnan(v)):
@@ -305,7 +319,7 @@ def stats_text(trades: Iterable[Trade], title: str) -> str:
             f"Islem {st['trades']} · Kazanan {st['wins']} · Kaybeden {st['losses']} · Isabet %{num(st['win_rate'], 0)}",
             f"Net K/Z <b>{usd(st['net'])} USDT</b> · Kar faktoru {pf}",
             f"Ort. kazanc {money(st['avg_win'] or 0)} · Ort. kayip {num(st['avg_loss'] or 0)}",
-            f"Maks. dusus {money(st['max_dd'])} USDT",
+            f"Maks. dusus {money(st['max_dd'])} USDT · Ort. {num(st['avg_r'], 2, True)}R",
         ]
     )
 

@@ -452,7 +452,7 @@ Güncellemeler `update.sh` ile kendiliğinden gelir; APK derlemek gerekmez.
 | 🏠 Ana Sayfa | **ORION görünümü** (kullanıcının kendi görselleri: üst görsel + uygulama içi arka plan); toplam bakiye + bugünkü K/Z ve gerçekleşen K/Z eğrisi, BTC/ETH, korku/açgözlülük göstergesi, hızlı geçiş düğmeleri (Balina takibi **Yakında**); toplam bakiye, kullanılabilir bakiye, günlük/7/30 gün K/Z; BTC ve ETH fiyatı; toplam piyasa değeri, BTC/ETH dominansı, 24s hacim, korku/açgözlülük; onay bekleyen sinyal kısayolu; trend coinler, en çok yükselen/düşenler. "🤖 Yapay zekâ piyasa özeti" kartı **Yakında** olarak işaretli (Claude API, sonraki aşama) |
 | 📊 Piyasalar | **Arama**, **★ favoriler** (telefonda saklanır), filtre (Tümü/★/Vadeli/Top 30/Meme), sıralama (hacim/değişim/oynaklık/ad); botun vadeli coinleri, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi), funding uç değerleri, açık pozisyon (OI). Bir coine dokununca **coin ekranı**: mum grafiği (5dk–1g), EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri, analiz (kontroller, sinyal veya sonraki tetik, stop/hedef) |
 | 🔍 Tarayıcı | Onay bekleyen sinyaller (✅/❌, geri sayım; menüde sayı rozeti), akıllı tarayıcı bulguları (10 dedektör, filtreler, kanıtlar), botun son analizleri, sinyal günlüğü |
-| 💼 Portföy | Bakiye, kullanılabilir, kullanılan marjin, gerçekleşen/gerçekleşmemiş K/Z; açık pozisyonlar (**Kapat**, **Tümünü kapat**); risk izleme (günlük zarar limiti, seri kayıp, açık risk); performans, bakiye eğrisi, işlem geçmişi |
+| 💼 İşlemler | **Açık:** net K/Z, R, stopa uzaklık çubuğu, sıralama, **Tümünü kapat**; satıra dokununca işlem ayrıntısı (grafik, stop çalışırsa sonuç, zaman çizelgesi, **İşlemi kapat**). **Geçmiş:** gün gün, süzgeçli. **Performans:** net, kâr faktörü, düşüş, ortalama R, sapma bekçisi, portföy, risk izleme. **Demo:** sanal hesap |
 | ⚙️ Ayarlar | **Kontrol merkezi** (Duraklat/Devam, oto işlem, 🚨 ACİL DURDURMA), **API anahtar kasası**, uygulama kurulumu, sistem durumu, son hatalar |
 
 Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
@@ -499,7 +499,7 @@ Botun simülasyonundan **ayrı**, sizin elle işlem açıp kapattığınız sana
 - **İşlem açma:** bir coine dokunun → coin ekranında **🎮 Demo işlem**: LONG/SHORT, marjin,
   kaldıraç (1–20x), isteğe bağlı stop/hedef → onay. Piyasa fiyatından, aleyhte kayma ve
   taker komisyonuyla açılır; borsaya emir gitmez.
-- **Portföy → 🎮 Demo hesap:** varlık, kullanılabilir bakiye, anlık K/Z (5 sn'de bir
+- **İşlemler → Demo:** varlık, kullanılabilir bakiye, anlık K/Z (5 sn'de bir
   güncellenir; şimdi kapatılsa alınacak net tutar), gerçekleşen ve yatırılana göre toplam
   K/Z, açık pozisyonlar (ROI %, likidasyon fiyatı ve uzaklığı), **Kapat**, işlem geçmişi.
 - **➕ Bakiye ekle:** likidasyondan sonra (veya istediğinizde) sanal USDT ekler. Toplam K/Z
@@ -735,9 +735,9 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/meme` | En hacimli 30 meme coin: **ağ** (Solana, Ethereum, Base…) ve **güvenlik etiketi** 🟢 Güvenli / 🟡 Orta derece / 🔴 Riskli |
 | `/meme PEPE` | Tek meme coin: kontrat adresi, holder sayısı, ilk 10 cüzdan payı, DEX likiditesi, yaş ve etiketin gerekçeleri |
 | `/backtest [ETH] [gün]` | Geçmiş veride test (varsayılan: tüm semboller, 365 gün; 30–1095). Borsanın gerçek asgari tutarlarıyla; isabet, kâr faktörü, maks. düşüş, long/short ayrımı, son işlemlerin giriş→çıkış fiyatları |
-| `/pozisyon` | Açık pozisyon, stop/hedef/likidasyon, gerçekleşmemiş K/Z |
+| `/pozisyon` | Açık pozisyon, stop/hedef/likidasyon, net K/Z ve R, stop çalışırsa sonuç, toplam |
 | `/kapat` | Her açık pozisyon için ayrı tuş (anlık K/Z ile) + "Tümünü kapat"; 60 sn geçerli, her tuş tek kullanımlık, tarama sürerken de hemen çalışır; sonuç her zaman tek özet mesajı ("3/3 kapatıldı · net …", kapanmayanlar nedeniyle) |
-| `/rapor` | Son 7 gün ve tüm zamanlar: isabet, net K/Z, kâr faktörü, maks. düşüş |
+| `/rapor` | Son 7 gün ve tüm zamanlar: isabet, net K/Z, kâr faktörü, maks. düşüş, ortalama R |
 | `/dominans` | BTC 24s + BTC.D durumu (R1 BTC sürüklüyor / R2 altlara akış / R3 savunma / R4 geniş satış), vekil ve gerçek BTC.D (CoinGecko), filtre ayarı. Geçmiş testte filtre anlamlı fark yaratmadı (E041/E042, ROADMAP §51) |
 | `/neden` | Neden yeni işlem yok? Son mum / 24 saat / 7 gün: taranan → sinyal → elenen (nedeniyle) → açılan (panel Ana Sayfa ile aynı hesap) |
 | `/saglik` | Tek mesajda bot sağlığı: yaşam işareti, son tur, kilitler, sapma, hızlı giriş, son yedek; en altta ✅ iyi / ⚠️ dikkat |
@@ -803,7 +803,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-883 test (ağ gerektirmez):
+901 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

@@ -178,7 +178,7 @@
       </div>
       <div id="dt-preview" class="sub wrap mt8"></div>
       <button id="dt-open" class="btn primary wide mt8">LONG aç</button>
-      <p class="hint">Sanal para; borsaya emir gitmez. Gerçek piyasa fiyatı, komisyon ve kayma dahil. Pozisyonlar: Portföy → Demo hesap.</p>
+      <p class="hint">Sanal para; borsaya emir gitmez. Gerçek piyasa fiyatı, komisyon ve kayma dahil. Pozisyonlar: İşlemler → Demo.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Analiz</h2><span id="an-meta" class="meta"></span></div>
@@ -233,31 +233,53 @@
 
   <!-- ======================================================== PORTFOY -->
   <section id="tab-portfolio" class="tab">
-    <div class="card">
-      <div class="card-h"><h2>Açık pozisyonlar</h2><span id="pos-meta" class="meta"></span></div>
-      <div id="positions" class="list"></div>
-      <div id="pos-actions" class="actions"></div>
+    <div id="pf-secs" class="seg sticky secs"></div>
+    <div data-sec="open">
+      <div class="card">
+        <div class="card-h"><h2>Açık pozisyonlar <span id="pos-n" class="muted"></span></h2><span id="pos-meta" class="meta"></span></div>
+        <p class="hint help">Net: şimdi kapatılsa komisyon ve kayma düşüldükten sonra kalan tutar (tahmin). R: işlem açılırken göze alınan zararın katı; +2R, riske edilenin iki katı kâr demektir.</p>
+        <p class="hint help">Çubuk: kırmızı çizgi stop, gri çizgi giriş, parlak nokta şu anki fiyat. Nokta kırmızı çizgiye yaklaştıkça işlem stopa yaklaşır.</p>
+        <div id="pos-sum" class="two"></div>
+        <div id="pos-sort" class="seg mt8"></div>
+        <div id="positions" class="list"><span class="skel"></span></div>
+        <div id="pos-actions" class="actions"></div>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
-      <p class="hint help">Kullanılabilir: yeni işlemlere ayrılabilecek tutar. Gerçekleşmemiş K/Z: açık pozisyonların şu anki kâr/zararı; kapanana kadar değişir. "Bugün" Türkiye saatiyle 03:00'te (UTC 00:00) başlar; günlük zarar sınırı da o saatte sıfırlanır.</p>
-      <div id="pf" class="grid"></div>
+    <div data-sec="history">
+      <div class="card">
+        <div class="card-h"><h2>İşlem geçmişi</h2><span id="tr-meta" class="meta"></span></div>
+        <p class="hint help">Gün, botun günüdür: Türkiye saatiyle 03:00'te başlar. Bu yüzden gece 03:00'ten önce kapanan işlem bir önceki güne yazılır; günlük zarar sınırı da böyle sayar.</p>
+        <div id="hs-result" class="seg"></div>
+        <div class="two mt8">
+          <input id="hs-coin" class="search" placeholder="Coin (BTC…)" autocomplete="off" autocapitalize="characters" aria-label="Coin süz">
+          <select id="hs-days" aria-label="Tarih süz"><option value="0">Tümü</option><option value="7">7 gün</option><option value="30">30 gün</option><option value="90">90 gün</option></select>
+        </div>
+        <div id="history" class="list"><span class="skel"></span></div>
+        <div id="hs-more" class="actions"></div>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>Risk izleme</h2><span id="risk-meta" class="meta"></span></div>
-      <div id="risk"></div>
+    <div data-sec="perf">
+      <div class="card">
+        <div class="card-h"><h2>Performans</h2><span id="hist-meta" class="meta"></span></div>
+        <p class="hint help">Kâr faktörü: toplam kazanç ÷ toplam kayıp; 1'in üstü kâr demektir. Maks. düşüş: birikimli kârın tepeden en çok ne kadar gerilediği. Ortalama R: işlem başına kazanç, göze alınan zararın katı olarak.</p>
+        <p class="hint help">Sapma bekçisi: son işlemleri aynı kuralın geçmiş veride verdiği aralıkla karşılaştırır. Bandın içinde olmak kârlılık kanıtı değildir.</p>
+        <div id="stats" class="grid"></div>
+        <div id="proof"></div>
+        <div id="curve" class="chart small-chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
+        <p class="hint help">Kullanılabilir: yeni işlemlere ayrılabilecek tutar. Açık işlemler K/Z: açık pozisyonların şu anki kâr/zararı; kapanana kadar değişir. "Bugün" Türkiye saatiyle 03:00'te (UTC 00:00) başlar; günlük zarar sınırı da o saatte sıfırlanır.</p>
+        <div id="pf" class="grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Risk izleme</h2><span id="risk-meta" class="meta"></span></div>
+        <div id="risk"></div>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>Performans</h2><span id="hist-meta" class="meta"></span></div>
-      <div id="stats" class="grid"></div>
-      <div id="curve" class="chart small-chart"></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2>İşlem geçmişi</h2></div>
-      <div id="history" class="list"></div>
-    </div>
-    <div class="card demo-only hidden">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-practice"/></svg>Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
+    <div data-sec="demo">
+    <div class="card demo-card demo-only hidden">
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-practice"/></svg>Demo hesap <span class="pill demo">SANAL PARA</span></h2><span id="demo-meta" class="meta"></span></div>
       <div id="demo-sum"></div>
       <div class="controls mt8">
         <button id="demo-deposit" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Bakiye ekle</button>
@@ -269,6 +291,20 @@
       <div id="demo-hist" class="list"></div>
       <p class="hint help">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
     </div>
+    </div>
+  </section>
+  <section id="tab-trade" class="tab">
+    <div id="tr-head" class="card"><span class="skel"></span></div>
+    <div class="card">
+      <div id="tr-chart" class="chart"></div>
+      <div id="tr-chart-meta" class="meta"></div>
+    </div>
+    <div id="tr-info" class="card"></div>
+    <div class="card">
+      <div class="card-h"><h2>Zaman çizelgesi</h2></div>
+      <div id="tr-time"></div>
+    </div>
+    <div id="tr-act"></div>
   </section>
 
   <!-- ======================================================== AYARLAR -->
@@ -329,7 +365,7 @@
   <button data-tab="home" class="active"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Ana Sayfa</span></button>
   <button data-tab="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasalar</span></button>
   <button data-tab="scanner"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Tarayıcı</span><b id="pend-badge" class="nbadge hidden"></b></button>
-  <button data-tab="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>Portföy</span></button>
+  <button data-tab="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>İşlemler</span></button>
   <button data-tab="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ayarlar</span></button>
 </nav>
 

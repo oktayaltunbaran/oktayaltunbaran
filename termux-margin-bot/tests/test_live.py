@@ -265,7 +265,7 @@ class TestFrontendLive(unittest.TestCase):
         self.assertIn('new EventSource("/api/stream?w="', JS)
         self.assertIn("if (document.hidden) { stopStream(); return; }", JS)
         self.assertIn("data-pos-upnl", JS)
-        self.assertIn("p.mark === null || p.mark === undefined) return;", JS)
+        self.assertIn("p.mark !== null && p.mark !== undefined", JS)
 
 
 if __name__ == "__main__":

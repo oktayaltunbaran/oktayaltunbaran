@@ -43,6 +43,14 @@ const TRF = (() => {
     if (a >= 1e3) return sg + num(a / 1e3, 0) + " bin $";
     return (num(a, 0) === "0" ? "" : sg) + num(a, 0) + " $";
   }
+  function dur(ms) {  // sure (bot/fmt.dur ile ayni): "40 sn" · "12 dk" · "9 sa 5 dk" · "3 gün 4 sa"
+    if (bad(ms)) return "—";
+    const s = Math.floor(Math.max(0, ms) / 1000), F = Math.floor;
+    if (s < 60) return s + " sn";
+    if (s < 3600) return F(s / 60) + " dk";
+    if (s < 86400) return F(s / 3600) + " sa" + (s % 3600 >= 60 ? " " + F((s % 3600) / 60) + " dk" : "");
+    return F(s / 86400) + " gün" + (s % 86400 >= 3600 ? " " + F((s % 86400) / 3600) + " sa" : "");
+  }
   function age(ms, now) {  // veri yasi: "az önce" · "12 sn önce" · "3 dk önce" · "2 sa önce" · 1 gunden eskiyse tarih
     if (!ms) return "—";
     const s = Math.floor(((now === undefined ? Date.now() : now) - ms) / 1000);
@@ -52,6 +60,6 @@ const TRF = (() => {
     if (s < 86400) return Math.floor(s / 3600) + " sa önce";
     return ts(ms);
   }
-  return { num, px, pct, usd, money, g, big, ts, utc, clock, age };
+  return { num, px, pct, usd, money, g, big, ts, utc, clock, age, dur };
 })();
 if (typeof module !== "undefined") module.exports = TRF;

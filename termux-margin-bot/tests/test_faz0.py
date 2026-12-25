@@ -277,7 +277,7 @@ class TestBackButton(unittest.TestCase):
         """Davranis Chromium'da denendi; burada baglantinin kaybolmadigi korunur."""
         js = (Path(__file__).resolve().parent.parent / "dashboard/static/app.js").read_text(encoding="utf-8")
         self.assertIn('history.pushState({ modal: true }', js)
-        pop = js[js.index('addEventListener("popstate"'):][:200]
+        pop = js[js.index('addEventListener("popstate"'):][:600]
         self.assertLess(pop.index("state.modalPop"), pop.index("state.tab"))
 
 

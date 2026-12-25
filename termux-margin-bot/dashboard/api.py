@@ -120,6 +120,7 @@ class DashboardAPI:
     # Panelin calistirabilecegi TUM WHERE kaliplari (sabit metin; degerler her zaman parametre).
     _WHERE = {
         "symbol": "symbol=?",
+        "id": "id=?",
         "open": "status='open'",
         "closed": "status='closed'",
         "closed_since": "status='closed' AND closed_at>=?",
@@ -745,9 +746,11 @@ class DashboardAPI:
             wp[b] = {"last": hit[0], "ts": hit[1], "venue": hit[2], "change_pct": c.get("change_pct")} if hit else None
         return {"ts": now_ms(), "mode": mode,
                 "positions": [{"id": r["id"], "symbol": r["symbol"], "mark": r["mark"], "upnl": r["upnl"],
-                               "upnl_net": r["upnl_net"], "stop_dist_pct": r["stop_dist_pct"], "roi_pct": r["roi_pct"], "roi_net_pct": r["roi_net_pct"]}
+                               "upnl_net": r["upnl_net"], "stop_dist_pct": r["stop_dist_pct"], "r_net": r["r_net"],
+                               "liq_dist_pct": r["liq_dist_pct"], "roi_pct": r["roi_pct"], "roi_net_pct": r["roi_net_pct"]}
                               for r in rows],
                 "unrealized": sum(known) if len(known) == len(rows) else None, "equity": eq,
+                "open_net": views.open_summary(rows)["net"],
                 "prices": wp, "sig": self.db_signature(),
                 "feed": f.snapshot() if f is not None else {}}
 
@@ -792,6 +795,7 @@ class DashboardAPI:
             ("win_rate", "İsabet %", "num0", s["win_rate"], hs["win_rate"]),
             ("profit_factor", "Kâr faktörü", "pf", s["profit_factor"], hs["profit_factor"]),
             ("max_dd", "Maks. düşüş (USDT)", "money", s["max_dd"], hs["max_dd"]),
+            ("avg_r", "Ortalama R", "usd", s["avg_r"], hs["avg_r"]),
             ("day_pnl", "Bugünkü K/Z (USDT)", "usd", day, rk["day_pnl"]),
             ("loss_streak", "Üst üste kayıp", "int", streak, rk["loss_streak"]),
         ]
@@ -844,7 +848,7 @@ class DashboardAPI:
             "used_margin": used,
             "realized": hist["net"], "unrealized": sum(upnl_known) if upnl_known else (0.0 if not pos else None),
             "day": hist["day"], "week": hist["week"], "month": hist["month"],
-            "open_positions": len(pos), "available_is_estimate": mode != "paper",
+            "open_positions": len(pos), "open_summary": views.open_summary(pos), "available_is_estimate": mode != "paper",
             # paper: DB'deki deger her zaman guncel; canli: son olcum zamani (bayatsa panel rozet gosterir; F6)
             "equity_ts": now_ms() if mode == "paper" else self._live().get("equity_ts"),
         }
@@ -863,7 +867,7 @@ class DashboardAPI:
                 return self.md.ohlcv(venue, symbol, tf, limit=max(limit, 400))
 
         venue = self._venue(symbol)
-        raw = self._cached(f"c:{venue}:{symbol}:{tf}", 20, fetch)
+        raw = self._cached(f"c:{venue}:{symbol}:{tf}:{max(limit, 400)}", 20, fetch)
         h = [c[2] for c in raw]
         lo = [c[3] for c in raw]
         cl = [c[4] for c in raw]
@@ -980,11 +984,30 @@ class DashboardAPI:
             curve.append({"t": t.closed_at, "v": round(eq, 4)})
         stats = {**views.stats(closed), "day": pnl_since(day0), "week": pnl_since(now - 7 * 86_400_000),
                  "month": pnl_since(now - 30 * 86_400_000)}
-        rows = [{"id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "exit": t.exit_price,
-                 "pnl": t.pnl_usdt, "fees": t.fees_usdt, "reason": fmt.exit_text(t.exit_reason), "opened_at": t.opened_at,
-                 "closed_at": t.closed_at} for t in reversed(closed[-100:])]
-        return wrap({"stats": stats, "trades": rows, "curve": curve},
+        return wrap({"stats": stats, "trades": [views.closed_row(t) for t in reversed(closed[-100:])], "curve": curve,
+                     "drift": views.drift_view(closed, self.cfg, mode)},
                     "simulated" if mode == "paper" else "real", mode)
+
+    def trades(self, result: str = "", coin: str = "", days: int = 0, offset: int = 0) -> Dict[str, Any]:
+        """Islemler > Gecmis: suzulmus, sayfali, gun toplamli (views.closed_page)."""
+        mode = self._mode()
+        return wrap(views.closed_page(self._trades("closed_mode", (mode,), self.ALL), result=result, coin=coin,
+                                      days=days, offset=offset), "simulated" if mode == "paper" else "real", mode)
+
+    def trade(self, trade_id: int) -> Dict[str, Any]:
+        """Tek islemin ayrintisi (acik ya da kapanmis, yalniz gecerli mod). found=False: kayit yok."""
+        mode = self._mode()
+        kind = "simulated" if mode == "paper" else "real"
+        t = next((x for x in self._trades("id", (trade_id,)) if x.mode == mode), None)
+        if t is None:
+            return wrap({"found": False}, kind, mode)
+        pos = next((p for p in self.positions()["data"] if p["id"] == t.id), None) if t.status == "open" else None
+        return wrap({"found": True, "status": t.status, "symbol": t.symbol, "side": t.side, "venue": t.exchange,
+                     "entry": t.entry_price, "sl": t.sl, "initial_sl": t.initial_sl, "tp": t.tp or None,
+                     "liq": t.liq_price, "qty": t.base_qty, "notional": t.notional_usdt, "risk": t.risk_usdt,
+                     "leverage": self.cfg.leverage, "pos": pos, "rule": views.exit_rule(t),
+                     "closed": views.closed_row(t) if t.status == "closed" else None, "opened_at": t.opened_at,
+                     **views.trade_events(t, self.cfg.timeframe_ms)}, kind, mode)
 
     def health(self) -> Dict[str, Any]:
         """S1 saglik (salt okunur, ag istegi yok): Telegram /saglik ile ayni views.health_from_storage."""
