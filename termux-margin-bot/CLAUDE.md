@@ -317,7 +317,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   durmaz), göstergeler `INDS` (telefonda saklanır), açık işlem çizgileri `candles.open`. Gölge testler `views.shadow_tests`: yalnız
   gün/işlem sayısı, getiri ASLA. Ayarlar `views.active_settings` (salt okunur; yeni ayar çakışması `conflicts`'a). Acil durdurma HTML'de
   sabit. Kısayollar `LINKS` (#why, #health; işlem yaptırmaz). `sw.js` VERSION değişince `app.js` `APP_SHELL` de değişir (testli).
-  **Faz 6 bitti** (kullanıcı 25.12.2026: "Faz 6'ya başla"; `tests/test_faz6.py`, kabuk `shell-v27`, telefonda henüz görülmedi):
+  **Faz 6 bitti** (kullanıcı 25.12.2026: "Faz 6'ya başla"; `tests/test_faz6.py`, kabuk `shell-v27`, telefonda güncellendi, testler geçti, `yedek prova` çalıştı: kullanıcı 25.12.2026):
   Kullanıcıya görünen metin (Telegram, Termux'ta `main.py`, panel) Türkçe harfle; komut adları, kodlar, DB ve `.env` değerleri, log
   satırları, `termux/*.sh` ve `orion/` çıktıları ASCII kalır. Sunucu metni panelde anahtar olabilir (`SC_NAMES`, `EX_NAMES`; testli).
   Tıklanan `div` → `el()` kendisi düğme yapar (`asButton`, Enter/boşluk); pencerede arka plan `inert`, odak pencereye gider, onay
