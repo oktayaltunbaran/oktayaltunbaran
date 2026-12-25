@@ -54,6 +54,11 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 **Önce kendin doğrula, sonra düzelt.** "Üretildi" = sahte borsa ya da tarayıcıyla yeniden üretildi; "Okundu" = koddan.
 
 ### Güvenlik ve doğruluk (Faz 0)
+> **DURUM: Faz 0 bitti (25.12.2026), B1–B5 düzeltildi** (`tests/test_faz0.py`; sahte borsa, gerçek borsada/testnette
+> denenmedi). Sıradaki: Faz 1. "Sonra" listesi: (a) canlıda giriş emri kabul edilip pozisyon 8 denemede hiç görünmezse
+> işlem kaydedilmez, yalnız uyarı + uzlaştırma kilidi var; (b) paper'da elle/trend kapanışında, son kontrolden sonraki
+> dakikalarda stop vurulmuş mu diye bakılmıyor (M2 ile birlikte ele al).
+
 | # | Bulgu | Yer | Kanıt |
 |---|---|---|---|
 | B1 | Canlı "Kapat" önce stop emrini iptal ediyor, sonra piyasa emri gönderiyor. Emir ağ hatası alırsa pozisyon stopsuz kalır; bekçi yaklaşık 1 dk sonra, tarama sürüyorsa daha geç fark eder | `LiveBroker.close_position` | Üretildi |

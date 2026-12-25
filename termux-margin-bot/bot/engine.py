@@ -25,7 +25,7 @@ from . import fmt, views
 from .coins import RISKY, UNKNOWN, CoinUniverse
 from .config import ExchangeKeys, Settings
 from .exchanges import MarketData, MarketSnapshot, closed_candles, perp_symbol, resolve_perp
-from .execution import ExecutionError, LiveBroker, LockedBroker, PaperBroker
+from .execution import ExecutionError, LiveBroker, LockedBroker, PaperBroker, UnprotectedPosition
 from .risk import RiskReject, check_guards, fixed_tp_frac, implied_tp_roi, size_fixed, size_position, utc_day_start_ms
 from .storage import Storage, Trade
 from .strategy import Analysis, Strategy
@@ -668,6 +668,7 @@ class Engine:
         if not guard.allowed:
             self.notify(f"⛔ Islem acilmadi: {esc(guard.reason)}")
             return None
+        unsafe: Optional[str] = None
         try:
             price = self.broker.last_price(s.symbol)
             d = 1 if s.side == "long" else -1
@@ -686,6 +687,9 @@ class Engine:
         except RiskReject as e:
             self.notify(f"⛔ Islem acilmadi: {esc(e)}")
             return None
+        except UnprotectedPosition as e:  # pozisyon borsada: unutma, kaydet; izleme kapanana kadar dener
+            log.critical("UnprotectedPosition: %s", e)
+            res, unsafe = e.res, str(e)
         except ExecutionError as e:
             self.notify(f"🚨 <b>Yurutme hatasi</b>: {esc(e)}")
             log.error("ExecutionError: %s", e)
@@ -716,10 +720,15 @@ class Engine:
             tp_order_id=res.get("tp_order_id"),
             meta={"signal_close": s.entry_ref, "atr": s.atr, "adx": an.adx, "rsi": an.rsi,
                   "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode,
+                  **({"must_close": True} if unsafe is not None else {}),
                   **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
         )
         self.storage.insert_trade(t)
         self.storage.log_signal(s.symbol, s.side, "opened", {"trade_id": t.id})
+        if unsafe is not None:
+            self.notify(f"🚨🚨 <b>{esc(s.symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nIslem kaydedildi; bot kapatmayi "
+                        "yeniden deneyecek. Borsa uygulamasindan elle kontrol edin!")
+            return t
         self.notify(fmt.trade_open_text(t, self.broker.name))
         return t
 
@@ -1730,6 +1739,10 @@ class Engine:
         if self.storage.get("heartbeat_day") == day:
             return
         self.storage.set("heartbeat_day", day)
+        try:
+            self.storage.prune_signals(now_ms())
+        except Exception as e:  # noqa: BLE001 - bakim hatasi botu durdurmaz
+            log.warning("signals temizligi: %s", e)
         prev = self.storage.closed_trades(day - 86_400_000, mode=self.broker.mode)
         prev = [t for t in prev if (t.closed_at or 0) < day]
         try:

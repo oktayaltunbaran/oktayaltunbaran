@@ -813,7 +813,16 @@ function confirmSheet({ title, body, okText, danger, requireText, requireAmount 
     const ok = $("modal-ok");
     ok.textContent = okText || "Onayla";
     ok.className = "btn " + (danger ? "danger" : "primary");
-    const close = (v) => { $("modal").classList.add("hidden"); ok.onclick = null; $("modal-cancel").onclick = null; resolve(v); };
+    // Pencere bir gecmis kaydi tutar: Android geri tusu uygulamadan cikmak yerine pencereyi kapatir (= Vazgec)
+    let result = false;
+    const finish = () => {
+      if (state.modalPop !== finish) return;
+      state.modalPop = null;
+      $("modal").classList.add("hidden"); ok.onclick = null; $("modal-cancel").onclick = null; resolve(result);
+    };
+    const close = (v) => { result = v; ok.onclick = null; $("modal-cancel").onclick = null; $("modal").classList.add("hidden"); history.back(); };
+    if (state.modalPop) { state.modalPop(); history.replaceState({ modal: true }, ""); } else history.pushState({ modal: true }, "");
+    state.modalPop = finish;
     ok.onclick = () => {
       if (requireAmount) {
         const v = Number(String(inp.value).replace(",", "."));
@@ -1451,6 +1460,7 @@ function switchTab(tab) {
     tab === "coin" ? 30000 : 20000);
 }
 window.addEventListener("popstate", () => {
+  if (state.modalPop) { state.modalPop(); return; }
   if (state.tab === "coin") switchTab(state.prevTab || "markets");
   else { const t = location.hash.slice(1); if (LOADERS[t] && t !== "coin") switchTab(t); }
 });

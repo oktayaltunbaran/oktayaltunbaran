@@ -268,8 +268,13 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
   `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Yalnız belge;
-  hiçbir faz başlamadı. Sahte borsada yeniden üretilen hatalar (henüz DÜZELTİLMEDİ): canlı kapatma stopu önce iptal ediyor
-  (B1), başarısız acil kapatma koruma emirlerini siliyor (B2), paper'da taşınan stop eski mumlara uygulanıyor (B3).
+  sıradaki Faz 1.
+  **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
+  B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
+  dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
+  izleme her turda yeniden dener, uyarı en sık 10 dk'da bir. B3 paper `meta.sl_moves`: taşınan stop yalnız sonraki 1 dk
+  mumlara. B4 onay penceresi geçmiş kaydı tutar (`state.modalPop`), geri tuşu = Vazgeç; kabuk `shell-v21`. B5
+  `Storage.prune_signals` (heartbeat ile günde bir): yalnız sinyalsiz `analyzed` satırları 90 gün; diğerleri kalıcı.
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
   tur sonuna erteliyor (kapat ya da kod değişsin).

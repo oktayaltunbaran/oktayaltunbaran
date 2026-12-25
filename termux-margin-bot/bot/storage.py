@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS signals (
     action  TEXT NOT NULL,
     detail  TEXT
 );
+CREATE INDEX IF NOT EXISTS ix_signals_ts ON signals(ts);
+CREATE INDEX IF NOT EXISTS ix_signals_event ON signals(id) WHERE action != 'analyzed';
 -- S5 / USTA U3: F1b golge defteri (bot/addon_shadow.py); islem basina tek satir, gercek isleme dokunmaz
 CREATE TABLE IF NOT EXISTS addon_shadow (
     trade_id INTEGER PRIMARY KEY,
@@ -238,3 +240,13 @@ class Storage:
             (int(time.time() * 1000), symbol, side, action, json.dumps(detail, default=str)),
         )
         self.conn.commit()
+
+    ANALYZED_KEEP_DAYS = 90
+
+    def prune_signals(self, now_ms: int) -> int:
+        """Sinyalsiz tarama satirlarini (coin x tur, gunde binlerce) 90 gun sonra siler. Sinyaller ve diger tum
+        olaylar (acilan, elenen, sifirlama, panel komutlari) kalicidir. Donus: silinen satir."""
+        cur = self.conn.execute("DELETE FROM signals WHERE ts<? AND action='analyzed' AND side IS NULL",
+                                (now_ms - self.ANALYZED_KEEP_DAYS * 86_400_000,))
+        self.conn.commit()
+        return cur.rowcount
