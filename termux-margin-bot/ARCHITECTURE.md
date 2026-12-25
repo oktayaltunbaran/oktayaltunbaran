@@ -49,8 +49,7 @@ eski içe aktarmalar geçiş sürecinde çalışmaya devam edecek, tüm testler 
 
 - Telefonda `http://127.0.0.1:8000` — **yalnızca telefonun kendisinden** erişilir
   (Wi-Fi'daki başka cihazlar erişemez). Ek olarak tek kullanımlık giriş anahtarı.
-- Koyu terminal teması; sekmeler: Piyasa · Grafik · Analiz · Sinyaller · Portföy ·
-  Geçmiş · Risk · Sistem.
+- Koyu terminal teması; sekmeler: Ana Sayfa · İşlemler · Piyasa · Araştırma · Ayarlar.
 - Her veri **zaman damgalı** ve kaynağı yazılı; gerçek veri / hesaplanan indikatör /
   model tahmini ayrı renklerle gösterilir. Veri alınamazsa boş bırakılır, asla uydurulmaz.
 - Panel botla aynı süreçte çalışır (ekstra RAM/pil yok), veriyi bot zaten topluyor.

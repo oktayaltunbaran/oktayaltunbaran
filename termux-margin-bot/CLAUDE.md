@@ -267,7 +267,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
-  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 5.
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 6.
   **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
   B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
   dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
@@ -309,8 +309,14 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   mumlarında stop/hedef çalışmış mı bakar; çalıştıysa sonuç odur (`_why`). CI: `.github/workflows/testler.yml` (repo kökünde).
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). M1 kararı: kullanıcı 25.12.2026 "Dominans
-  filtresini kapattım" → `DOM_FILTER=kapali` (telefon çıktısı görülmedi; `/dominans` ile doğrulanır), hızlı giriş artık grup
-  bitince açar. Karar bekleyen: M3 açık risk tavanı.
+  filtresi kapandı" → `DOM_FILTER=kapali` (telefon çıktısı sohbette görülmedi), hızlı giriş artık grup bitince açar. Karar bekleyen: M3 açık risk tavanı.
+  **Faz 5 bitti** (kullanıcı 25.12.2026: "Faz 5'e başla"; `tests/test_faz5.py`, kabuk `shell-v26`, telefonda henüz görülmedi):
+  menü Ana Sayfa · İşlemler · Piyasa · Araştırma · Ayarlar (adresler `#portfolio/#markets/#scanner` aynı). Piyasa tek liste
+  (`MK_SRC`, 30'ar satır `cut`/`moreBtn`), katlı kartlar `details.card.sec`: verisi yalnız açıkken istenir (`isOpen`). Yenileme
+  hatasında `failed(ids, e)` + `loaded(ids)`: eldeki veri silinmez. Coin sayfası: `blankCoin` (eski coinin mumu yeni adın altında
+  durmaz), göstergeler `INDS` (telefonda saklanır), açık işlem çizgileri `candles.open`. Gölge testler `views.shadow_tests`: yalnız
+  gün/işlem sayısı, getiri ASLA. Ayarlar `views.active_settings` (salt okunur; yeni ayar çakışması `conflicts`'a). Acil durdurma HTML'de
+  sabit. Kısayollar `LINKS` (#why, #health; işlem yaptırmaz). `sw.js` VERSION değişince `app.js` `APP_SHELL` de değişir (testli).
 
 ## 2c. Mobil panel Ar-Ge
 

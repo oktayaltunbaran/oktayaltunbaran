@@ -140,15 +140,23 @@ class TolShadow:
         return n
 
 
-def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
-    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+def progress(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> Dict:
+    """Hazirlik sayaci: kapanan esneme islemi ve baslangictan beri gun. Getiri OKUNMAZ (on kayit)."""
     try:
-        start = conn.execute("SELECT value FROM kv WHERE key=?", (START_KEY,)).fetchone()
+        row = conn.execute("SELECT value FROM kv WHERE key=?", (START_KEY,)).fetchone()
         n = conn.execute("SELECT COUNT(*) FROM tol_shadow WHERE variant='esneme'").fetchone()[0]
     except sqlite3.Error:
-        return False
+        row, n = None, 0
+    start = int(row[0]) if row else None
     now = int(time.time() * 1000) if now_ms is None else now_ms
-    return bool(start) and n >= READY_N and (now - int(start[0])) // 86_400_000 >= READY_DAYS
+    return {"n": n, "need_n": READY_N, "start": start, "days": max(0, (now - start) // 86_400_000) if start else 0,
+            "need_days": READY_DAYS}
+
+
+def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
+    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+    p = progress(conn, now_ms)
+    return bool(p["start"]) and p["n"] >= READY_N and p["days"] >= READY_DAYS
 
 
 def summary(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> str:

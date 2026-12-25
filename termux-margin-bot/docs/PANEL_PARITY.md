@@ -77,3 +77,12 @@ Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,002292
 | F6 | ✅ | `equity_ts`. Panel 2 dk'dan eski canlı bakiyede "BAYAT (zaman)" gösterir. |
 | F7 | ✅ | `views.scheme_text` iki yerde aynı metin. |
 | F8 | ✅ | Pozisyonda "hedefte +21% ROI, brüt" (işlemin kendi hedef fiyatından). Ayarlarda "açık pozisyonlar açıldıkları andaki hedefle kapanır". **Güncelleme 22.12.2026 (kullanıcı kararı):** ayar değişince açık pozisyonların hedefi de güncellenir (`Engine.retarget_open_tps`), metin buna göre değişti. |
+
+## Faz 5 eki (25.12.2026)
+
+| Gösterilen | Telegram / Termux | Panel | Kaynak |
+|---|---|---|---|
+| Sağlık kartı (Ayarlar) ve sağlık penceresi | `/saglik` | `/api/home`, ikisi de `healthNodes` | `views.health` |
+| Botun ayarları + çakışma uyarısı | — | `/api/settings` (salt okunur) | `views.active_settings` |
+| Gölge testler (gün, işlem sayısı) | `golge-esneme`, haftalık rapor | `/api/shadows` | `views.shadow_tests` → `progress()` |
+| Coin grafiğinde giriş/stop çizgisi | `/pozisyon` | `/api/candles` `open` | `trades.entry_price/sl/tp` |

@@ -158,15 +158,22 @@ READY_N = 100                 # E040 on kaydi: en az 100 kapanan ek bacak
 READY_DAYS = 90               # ve ilk ek bacaktan en az 3 ay
 
 
-def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
-    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+def progress(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> Dict:
+    """Hazirlik sayaci: kapanan ek bacak ve ilk ek bacaktan beri gun. Getiri OKUNMAZ (on kayit)."""
     try:
         n = conn.execute("SELECT COUNT(*) FROM addon_shadow WHERE status='kapali'").fetchone()[0]
         first = conn.execute("SELECT MIN(add_ts) FROM addon_shadow WHERE status IN ('acik','kapali') AND add_ts>0").fetchone()[0]
     except sqlite3.Error:
-        return False
+        n, first = 0, None
     now = int(time.time() * 1000) if now_ms is None else now_ms
-    return bool(first) and n >= READY_N and (now - first) // 86_400_000 >= READY_DAYS
+    return {"n": n, "need_n": READY_N, "start": first, "days": max(0, (now - first) // 86_400_000) if first else 0,
+            "need_days": READY_DAYS}
+
+
+def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
+    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+    p = progress(conn, now_ms)
+    return bool(p["start"]) and p["n"] >= READY_N and p["days"] >= READY_DAYS
 
 
 def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] = None) -> str:

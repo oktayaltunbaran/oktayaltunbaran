@@ -231,6 +231,93 @@ def scheme_text(cfg) -> str:
             f"hedef +%{g(cfg.tp_roi_pct)} ROI (~{g(cfg.fixed_margin_usdt * cfg.tp_roi_pct / 100)}$ net) · stop {sl}")
 
 
+def universe_line(cfg) -> str:
+    """Taranan coin listesi, tek cumle."""
+    from .fmt import big
+    if not cfg.auto_symbols:
+        return f"sabit liste ({len(cfg.symbols)} coin)"
+    if not cfg.volume_symbols:
+        return f"en hacimli {cfg.universe_size} coin"
+    head = "tüm vadeli coinler" if cfg.volume_count >= 1000 else f"en hacimli {cfg.volume_count} vadeli coin"
+    return f"{head}, günlük hacmi en az {big(cfg.volume_min_usd)}"
+
+
+def active_settings(cfg) -> Dict[str, Any]:
+    """Botun su an kullandigi ayarlar, Turkce ve SALT OKUNUR (panel Ayarlar). rows: [ad, deger, aciklama].
+    conflicts: birbirini bosa cikaran ayarlar; notes: bilinmesi gereken sinirlar. Hicbir ayari degistirmez."""
+    from .fmt import g, num
+    c, live = cfg, cfg.is_live
+    tf = {"1h": "1 saatlik", "2h": "2 saatlik", "4h": "4 saatlik", "1d": "günlük"}.get(c.timeframe, c.timeframe)
+    risk = c.sl_loss_usdt if c.fixed else c.risk_per_trade_usdt
+    if c.fixed:
+        size, out = f"{g(c.fixed_margin_usdt)} $ marjin, {c.leverage}x", scheme_text(c)
+    else:
+        size = f"en çok {g(c.margin_usdt)} $ marjin, {c.leverage}x"
+        out = "trend dönünce ya da stopta" if c.trailing else f"hedef {g(c.tp_r_mult)}R ya da stopta"
+    rows = [
+        ["Karar", f"{tf} mum kapanınca", "Mum kapanmadan işlem açılmaz."],
+        ["Strateji", "Supertrend + EMA200 yönü" if c.strategy == "supertrend" else "geri çekilme (eski)",
+         ("Trend dönerse ve fiyat uzun vadeli ortalamanın doğru tarafındaysa sinyal çıkar." if c.strategy == "supertrend"
+          else "Trend yönünde geri çekilme bitince sinyal çıkar.")],
+        ["Taranan coinler", universe_line(c), "Fiyat, " + ", ".join({"okx": "OKX"}.get(x, x.capitalize()) for x in c.data_exchanges) + " verisinden okunur."],
+        ["İşlem büyüklüğü", size, "Stop uzaksa bot daha küçük işlem açar." if not c.fixed else "Her işlem aynı büyüklükte açılır."],
+        ["İşlem başı risk", f"≈ {g(risk)} $", "Stop çalışırsa beklenen zarar; ani hareketlerde biraz fazla olabilir."],
+        ["Çıkış", out, "Stop her zaman konur."],
+        ["En geniş stop", f"%{g(c.max_sl_pct)}", "Stopu bundan uzakta kalan sinyal açılmaz."],
+        ["Aynı anda işlem", f"en çok {c.max_open_positions}", "Yer doluysa yeni sinyal atlanır."],
+        ["Günlük zarar sınırı", f"{g(c.max_daily_loss_usdt)} $", "Dolunca o gün yeni işlem açılmaz; 03:00'te sıfırlanır."],
+        ["Üst üste kayıp sınırı", str(c.max_consecutive_losses), "Dolunca siz sürdürene kadar yeni işlem açılmaz."],
+        ["En düşük bakiye", f"{g(c.min_equity_usdt)} $", "Bakiye bunun altındaysa yeni işlem açılmaz."],
+        ["Öncelik", "hacmi büyük olan" if c.entry_priority == "hacim" else "trendi güçlü olan",
+         "Aynı anda birden çok sinyal varsa sıra böyle belirlenir."],
+        ["Hızlı giriş", f"açık, tetiğe en yakın {c.fast_entry_n} coin" if c.fast_entry and not live else "kapalı",
+         "Önce girişe yakın coinler taranır, sinyali hemen açılır. Yalnız simülasyonda."],
+        ["BTC dominans filtresi", "kapalı, yalnız ölçer" if live or c.dom_filter == "kapali" else "açık",
+         "Açıkken piyasanın genel yönüne ters sinyaller elenir. Yalnız simülasyonda."],
+        ["Açık işlem kontrolü", f"{c.monitor_interval_sec} saniyede bir", "Stop ve hedef bu sıklıkla kontrol edilir."],
+    ]
+    conflicts: List[str] = []
+    if live:
+        off = [n for n, on in (("Hızlı giriş", c.fast_entry), ("BTC dominans filtresi", c.dom_filter != "kapali")) if on]
+        if off:
+            conflicts.append(" ve ".join(off) + " açık ayarlanmış ama canlı modda çalışmaz.")
+    elif c.fast_entry and c.dom_filter != "kapali":
+        conflicts.append("Hızlı giriş ile BTC dominans filtresi birlikte açık: filtre bütün taramanın bitmesini beklediği için "
+                         "hızlı giriş işe yaramıyor. Birini kapatmak sizin kararınız.")
+    notes: List[str] = []
+    worst = c.max_open_positions * risk
+    if worst > c.max_daily_loss_usdt:
+        notes.append(f"{c.max_open_positions} işlemin hepsi aynı gün stop olursa zarar ≈ {num(worst, 0)} $ olur. Günlük "
+                     f"{g(c.max_daily_loss_usdt)} $ sınırı yalnız kapanan zararı sayar; açık işlemleri kapatmaz.")
+    return {"rows": rows, "conflicts": conflicts, "notes": notes}
+
+
+# E032 takvimi on kayittan (orion/lab/e032.WINDOW); telefon orion'u yuklemeden gosterir, esitlik testli.
+E032_WINDOW = (1_798_070_400_000, 1_814_400_000_000)
+
+
+def shadow_tests(conn, cfg, now_ms: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Suren golge deneyler: ad, soru, gun ve islem ilerlemesi. On kayit geregi getiri/sonuc ASLA burada yer almaz."""
+    from . import addon_shadow, tol_shadow
+    now = _now_ms() if now_ms is None else now_ms
+    out: List[Dict[str, Any]] = []
+    for key, name, question, unit, mod in (
+            ("E044", "Esneme payı", "Mum tetiğin hemen yakınında kapanınca da girilse sonuç değişir mi?", "işlem", tol_shadow),
+            ("E040", "Kârda ek alım", "İşlem iyi gidince ikinci bir parça eklemek işe yarar mı?", "ek alım", addon_shadow)):
+        blank = {"n": 0, "need_n": mod.READY_N, "start": None, "days": 0, "need_days": mod.READY_DAYS}
+        p = mod.progress(conn, now) if conn is not None else blank
+        run = mod.enabled_for(cfg)
+        done = conn is not None and mod.ready(conn, now)
+        out.append({"id": key, "name": name, "question": question, "unit": unit, **p,
+                    "state": "hazir" if done else "durdu" if not run else "suruyor" if p["start"] else "bekliyor"})
+    lo, hi = E032_WINDOW
+    day = 86_400_000
+    out.append({"id": "E032", "name": "Seçici giriş", "question": "Yalnız belirli koşuldaki sinyallere girmek daha mı iyi?",
+                "unit": "işlem", "n": None, "need_n": None, "start": lo, "days": min(max(0, (now - lo) // day), (hi - lo) // day),
+                "need_days": (hi - lo) // day, "state": "bekliyor" if now < lo else "suruyor" if now < hi else "arsiv"})
+    return out
+
+
 DAY_MS = 86_400_000
 WEEKLY_NOTE = "Gecmis haftalar kar garantisi degildir; ~1.700 islem olmadan kesin sonuc yok."
 

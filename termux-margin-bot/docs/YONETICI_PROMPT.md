@@ -69,7 +69,7 @@ Uygulama her an şu beş soruyu, bu sırayla cevaplar:
 
 ### Anlaşılırlık (Faz 1–3)
 > **DURUM: Faz 1 bitti (25.12.2026)**: U6, U7, U8, U9, U12 ve U11'in yazı boyu + uzun açıklama kısmı düzeltildi
-> (`tests/test_faz1.py`; Chromium'da 360×740 ve 393×851, telefonda henüz görülmedi). **Faz 2 bitti (25.12.2026)**: 6.1 Ana Sayfa, `/neden`, yapılacak kartı, sağlık penceresi (`tests/test_faz2.py`). **Faz 3 bitti (25.12.2026)**: 6.2 İşlemler (U2, U3; `tests/test_faz3.py`). Faz 4 aşağıda. Sıradaki: Faz 5. Vurgu moru yazıda
+> (`tests/test_faz1.py`; Chromium'da 360×740 ve 393×851, telefonda henüz görülmedi). **Faz 2 bitti (25.12.2026)**: 6.1 Ana Sayfa, `/neden`, yapılacak kartı, sağlık penceresi (`tests/test_faz2.py`). **Faz 3 bitti (25.12.2026)**: 6.2 İşlemler (U2, U3; `tests/test_faz3.py`). Faz 4 aşağıda. **Faz 5 bitti (25.12.2026)**: 6.3–6.6 Piyasa, Araştırma, Ayarlar, mobil uygulama (`tests/test_faz5.py`; Chromium'da, telefonda henüz görülmedi). Sıradaki: Faz 6. Vurgu moru yazıda
 > 4,5:1 karşıtlık için `--accent-text`, dolu düğmede `--accent-fill`. "Sonra": Telegram komut metinlerinin çoğu hâlâ
 > Türkçe harfsiz; ucuz coinlerde grafik ekseni 0,01 adımla; demo satırında "liq" kısaltması.
 | # | Bulgu |

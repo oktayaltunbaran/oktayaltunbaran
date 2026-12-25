@@ -735,7 +735,7 @@ def cmd_whales(args, cfg=None, opener=None) -> int:
     print(f"{out['scanned']} hesap tarandi; {len(out['wallets'])} cuzdan secildi -> {out['path']}")
     for w in out["wallets"]:
         print(f"  {w['address'][:10]}…  hesap {w['account_value'] / 1e6:.1f}M$  30 gun K/Z {w['month_pnl'] / 1e6:+.1f}M$")
-    print("Panel: Piyasalar -> Balina takibi (pozisyonlar dakikada bir okunur).")
+    print("Panel: Piyasa -> Balina takibi (pozisyonlar dakikada bir okunur).")
     return 0
 
 

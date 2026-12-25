@@ -47,6 +47,7 @@
   <button id="health-btn" class="hbtn" aria-label="Bot sağlığı"><span id="mode" class="badge">…</span><span id="dot" class="dot" title="bağlantı"></span></button>
   <span id="clock" class="muted small"></span>
 </header>
+<div id="update" class="updbar hidden"><span>Yeni sürüm hazır.</span><button id="update-go" class="btn small">Yenile</button></div>
 <div id="offline" class="offbar hidden"></div>
 <button id="lockbar" class="lockbar hidden"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>Kasa kilitli: canlı işlemler durdu. Açmak için dokunun.</span></button>
 
@@ -88,84 +89,70 @@
 
   <!-- ======================================================== PIYASALAR -->
   <section id="tab-markets" class="tab">
-    <div class="card sticky">
-      <input id="mk-search" class="search" type="search" placeholder="Coin ara (BTC, PEPE…)" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <div class="controls mt8">
-        <div id="mk-filter" class="seg"></div>
-        <select id="mk-sort"><option value="vol">Hacim</option><option value="chg">Değişim</option><option value="chg_abs">Oynaklık</option><option value="name">Ad</option></select>
+    <div class="card sticky mk-bar">
+      <input id="mk-search" class="search" type="search" placeholder="Coin ara (BTC, PEPE…)" aria-label="Coin ara" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="mk-row mt8">
+        <div id="mk-filter" class="seg scroll"></div>
+        <select id="mk-sort" aria-label="Sırala"><option value="vol">Hacim</option><option value="chg">Değişim</option><option value="chg_abs">Oynaklık</option><option value="name">Ad</option></select>
       </div>
     </div>
-    <div class="card" id="mk-fav-card">
-      <div class="card-h"><h2>Favoriler</h2></div>
-      <div id="mk-fav" class="list"></div>
+    <div class="card" id="mk-list-card">
+      <div class="card-h"><h2 id="mk-title">Tüm vadeli coinler</h2><span id="mk-meta" class="meta"></span></div>
+      <p class="hint help">Binance, OKX ve Bybit'teki vadeli coinler. Yıldıza dokunun: favori olur. Satıra dokunun: grafik açılır.</p>
+      <p class="hint help">Meme listesindeki güvenlik etiketi kontrat ve büyük cüzdan riskini ölçer, fiyat riskini ölçmez.</p>
+      <div id="mk-list" class="list"><span class="skel"></span></div>
+      <div id="mk-more"></div>
     </div>
-    <div class="card" id="mk-perps-card">
-      <div class="card-h"><h2>Tüm vadeli çiftler · Binance + OKX + Bybit</h2><span id="perps-meta" class="meta"></span></div>
-      <div id="perps" class="list"></div>
-      <div id="perps-more" class="hint"></div>
-    </div>
-    <div class="card" id="mk-prices-card">
-      <div class="card-h"><h2>Botun coinleri · vadeli</h2><span id="prices-meta" class="meta"></span></div>
-      <div id="prices" class="list"></div>
-    </div>
-    <div class="card" id="mk-top-card">
-      <div class="card-h"><h2>Hacme göre Top 30</h2><span id="top-meta" class="meta"></span></div>
-      <div id="top" class="list"></div>
-    </div>
-    <div class="card" id="mk-meme-card">
-      <div class="card-h"><h2>Meme coinler</h2><span id="meme-meta" class="meta"></span></div>
-      <p class="hint help">Güvenlik etiketi kontrat ve holder riskini ölçer, fiyat riskini ölçmez.</p>
-      <div id="memes" class="list"></div>
-    </div>
-    <div class="card" id="mk-ov-card">
-      <div class="card-h"><h2>Genel görünüm</h2><span id="ov-meta" class="meta"></span></div>
-      <div id="ov-global" class="grid"></div>
-    </div>
-    <div class="card" id="mk-trend-card">
-      <div class="card-h"><h2>Trend coinler</h2></div>
+    <details class="card sec" id="mk-ov-card">
+      <summary><h2>Genel görünüm</h2></summary>
+      <div id="ov-meta" class="meta mb8"></div>
+      <div id="ov-global" class="grid"><span class="skel"></span></div>
+      <h3>Trend coinler</h3>
       <div id="ov-trending" class="chips"></div>
-    </div>
-    <div class="card" id="mk-mov-card">
+    </details>
+    <details class="card sec" id="mk-mov-card">
+      <summary><h2>Yükselen ve düşen</h2></summary>
       <div class="two">
-        <div><h3>En çok yükselen</h3><div id="ov-gainers" class="list"></div></div>
+        <div><h3>En çok yükselen</h3><div id="ov-gainers" class="list"><span class="skel"></span></div></div>
         <div><h3>En çok düşen</h3><div id="ov-losers" class="list"></div></div>
       </div>
-    </div>
-    <div class="card" id="mk-deriv-card">
-      <div class="card-h"><h2>Vadeli piyasa</h2></div>
-      <h3>Funding uç değerleri <span class="muted small">(8s eşdeğeri)</span></h3><div id="ov-funding" class="two"></div>
-      <h3>Açık pozisyon (OI)</h3><div id="ov-oi" class="list"></div>
+    </details>
+    <details class="card sec" id="mk-deriv-card">
+      <summary><h2>Funding ve açık pozisyon</h2></summary>
+      <p class="hint help">Funding: vadeli işlemde uzun ve kısa tarafın birbirine düzenli ödediği ücret. Artı ise uzun taraf öder. Açık pozisyon: kapanmamış sözleşmelerin toplamı.</p>
+      <h3>Funding uç değerleri <span class="muted small">(8 saat eşdeğeri)</span></h3><div id="ov-funding" class="two"><span class="skel"></span></div>
+      <h3>Açık pozisyon</h3><div id="ov-oi" class="list"></div>
       <h3>Likidasyonlar</h3><div id="ov-liq"></div>
-    </div>
-    <div class="card" id="mk-hl-card">
-      <div class="card-h"><h2>Hyperliquid · açık pozisyon &amp; funding</h2><span id="hl-meta" class="meta"></span></div>
+    </details>
+    <details class="card sec" id="mk-hl-card">
+      <summary><h2>Hyperliquid</h2></summary>
+      <div id="hl-meta" class="meta mb8"></div>
       <p class="hint help">Hyperliquid'in herkese açık verisi. Funding 8 saat eşdeğeri (Hyperliquid saatlik öder). Yalnız bilgi: botun kararlarına girmez.</p>
-      <div id="hl-market"></div>
-      <h3>Borsalar arası funding farkı <span class="muted small">(8s eşdeğeri · tahmini sonraki)</span></h3>
+      <div id="hl-market"><span class="skel"></span></div>
+      <h3>Borsalar arası funding farkı <span class="muted small">(8 saat eşdeğeri · tahmini sonraki)</span></h3>
       <div id="hl-pred" class="list"></div>
-    </div>
-    <div class="card" id="mk-whale-card">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg>Balina takibi · Hyperliquid</h2><span id="whale-meta" class="meta"></span></div>
+    </details>
+    <details class="card sec" id="mk-whale-card">
+      <summary><h2><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg>Balina takibi</h2></summary>
+      <div id="whale-meta" class="meta mb8"></div>
       <p class="hint help">Son 30 günde en çok kazanan aktif hesapların AÇIK pozisyonları (blokzincir herkese açık). Geçmiş başarı
         gelecek kazancı göstermez; ORION testlerinde trader verisi sinyal olarak tutmadı. Bilgi amaçlıdır.</p>
-      <div id="hl-whales"></div>
-    </div>
+      <div id="hl-whales"><span class="skel"></span></div>
+    </details>
   </section>
 
   <!-- ======================================================== COIN (grafik + analiz) -->
   <section id="tab-coin" class="tab">
-    <div class="card">
-      <div class="controls">
-        <select id="sym"></select>
+    <div class="card coin-card">
+      <div class="mk-row">
+        <select id="sym" aria-label="Coin"></select>
         <button id="fav-toggle" class="btn small">☆ Favori</button>
       </div>
-      <div id="tfs" class="seg mt8"></div>
-      <div class="legend">
-        <span class="lg ema20">EMA20</span><span class="lg ema50">EMA50</span><span class="lg ema200">EMA200</span>
-        <span class="lg st">Supertrend</span><span class="lg vwap">VWAP</span>
-      </div>
-      <div id="chart" class="chart"></div>
+      <button id="coin-pos" class="btn wide mt8 hidden"></button>
+      <div id="tfs" class="seg scroll mt8"></div>
+      <div id="chart" class="chart mt8"></div>
       <div id="chart-meta" class="meta"></div>
+      <div id="inds" class="seg scroll mt8" aria-label="Göstergeler"></div>
     </div>
     <div class="card demo-only hidden" id="demo-ticket-card">
       <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-practice"/></svg>Demo işlem</h2><span id="dt-bal" class="meta"></span></div>
@@ -188,7 +175,7 @@
 
   <!-- ======================================================== TARAYICI -->
   <section id="tab-scanner" class="tab">
-    <div class="card">
+    <div class="card hidden" id="pend-card">
       <div class="card-h"><h2>Onay bekleyen sinyaller</h2><span id="pend-meta" class="meta"></span></div>
       <div id="pending" class="list"></div>
     </div>
@@ -197,38 +184,53 @@
       <p class="hint help">Botun son taramasına göre bir sonraki Supertrend girişine en yakın coinler. Kesikli çizgi giriş tetiği:
         2 saatlik mum bu seviyenin ötesinde kapanırsa bot sinyal üretir (risk kontrolleri ayrıca uygulanır). Tetik mum içinde
         biraz kayabilir; kesin değer mum kapanışında. Grafik bu ekran açıkken gelen canlı fiyatlardır. Dokun: tam grafik.</p>
-      <div id="watch" class="list"></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2>Akıllı tarayıcı</h2><span id="scan-meta" class="meta"></span></div>
-      <div id="scan-info" class="hint"></div>
-      <div id="scan-types" class="chips"></div>
-      <div class="controls mt8">
-        <div id="scan-dir" class="seg"></div>
-        <select id="scan-score"><option value="0">Skor ≥ 0</option><option value="2">Skor ≥ 2</option><option value="4">Skor ≥ 4</option><option value="6">Skor ≥ 6</option></select>
-        <select id="scan-vol"><option value="0">Hacim: tümü</option><option value="50000000">≥ 50 milyon $</option><option value="200000000">≥ 200 milyon $</option><option value="1000000000">≥ 1 milyar $</option></select>
-      </div>
-      <div id="scan-list" class="list"></div>
-      <p class="hint help">Tarayıcı bulguları dikkat çekmek içindir, işlem sinyali değildir. "Olası" etiketliler örüntü tahminidir. Hemen yeni tarama: Telegram'da <b>/tara yenile</b>.</p>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Bulgu karnesi</h2><span id="sc-meta" class="meta"></span></div>
-      <div id="scorecard" class="list"></div>
-      <p class="hint help">Her bulgu kaydedilir; 4 ve 24 saat sonra fiyatın gerçekten o yöne gidip gitmediği ölçülür. "Doğru yön" %50 civarı yazı-turadır. "Net" = gidiş-dönüş işlem maliyeti düşülmüş ortalama. BTC aynı yönde benzer gittiyse başarı tarayıcının değil piyasanındır. 30 örnekten azı istatistik değildir.</p>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-scale"/></svg>Şema deneyi</h2><span id="ex-meta" class="meta"></span></div>
-      <div id="experiment" class="list"></div>
-      <p class="hint help">Aynı sinyaller iki şemayla izlenir: sizin şemanız gerçek simülasyon işlemi açar; Supertrend'in kendi çıkışı (iz süren stop + yön dönüşü) bakiyeye dokunmayan gölge işlemlerle izlenir. İşlem başı risk ikisinde de aynıdır. Yalnızca simülasyonda çalışır. 30 işlemden azı istatistik değildir.</p>
+      <div id="watch" class="list"><span class="skel"></span></div>
     </div>
     <div class="card">
       <div class="card-h"><h2>Botun son analizleri</h2><span id="sig-meta" class="meta"></span></div>
-      <div id="signals" class="list"></div>
+      <p class="hint help">Botun son mum kapanışında baktığı coinler; sinyal verenler ve tetiğe en yakın olanlar üstte. "L" yukarı, "S" aşağı yönlü bir sonraki işlemin tetiğidir.</p>
+      <div id="signals" class="list"><span class="skel"></span></div>
+      <div id="sig-more"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>Sinyal günlüğü</h2></div>
-      <div id="siglog" class="list"></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Akıllı tarayıcı</h2><span id="scan-meta" class="meta"></span></div>
+      <p class="hint help">Tarayıcı bulguları dikkat çekmek içindir, işlem sinyali değildir. "Olası" etiketliler örüntü tahminidir. Hemen yeni tarama: Telegram'da /tara yenile</p>
+      <div id="scan-info" class="hint"></div>
+      <div id="scan-body">
+        <details class="fold" id="scan-filters"><summary><span id="scan-flt">Süzgeçler</span></summary>
+          <div id="scan-types" class="chips"></div>
+          <div class="controls mt8">
+            <div id="scan-dir" class="seg"></div>
+            <select id="scan-score" aria-label="En düşük skor"><option value="0">Skor ≥ 0</option><option value="2">Skor ≥ 2</option><option value="4">Skor ≥ 4</option><option value="6">Skor ≥ 6</option></select>
+            <select id="scan-vol" aria-label="En düşük hacim"><option value="0">Hacim: tümü</option><option value="50000000">≥ 50 milyon $</option><option value="200000000">≥ 200 milyon $</option><option value="1000000000">≥ 1 milyar $</option></select>
+          </div>
+        </details>
+        <div id="scan-list" class="list"><span class="skel"></span></div>
+        <div id="scan-more"></div>
+      </div>
     </div>
+    <details class="card sec" id="sc-card">
+      <summary><h2><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Bulgu karnesi</h2></summary>
+      <div id="sc-meta" class="meta mb8"></div>
+      <p class="hint help">Her bulgu kaydedilir; 4 ve 24 saat sonra fiyatın gerçekten o yöne gidip gitmediği ölçülür. "Doğru yön" %50 civarı yazı-turadır. "Net" = gidiş-dönüş işlem maliyeti düşülmüş ortalama. BTC aynı yönde benzer gittiyse başarı tarayıcının değil piyasanındır. 30 örnekten azı istatistik değildir.</p>
+      <div id="scorecard" class="list"><span class="skel"></span></div>
+    </details>
+    <div class="card">
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg>Gölge testler</h2><span id="sh-meta" class="meta"></span></div>
+      <p class="hint help">Bot bu fikirleri gerçek işlemlere dokunmadan, yalnız kâğıt üzerinde izler. Yeterli gün ve işlem dolmadan sonuç gösterilmez: erken bakmak şansa kanmaya yol açar. Dolunca sonuç bir kez açılır ve kararı siz verirsiniz.</p>
+      <div id="shadows" class="list"><span class="skel"></span></div>
+    </div>
+    <details class="card sec hidden" id="ex-card">
+      <summary><h2><svg class="ic" aria-hidden="true"><use href="#i-scale"/></svg>Şema deneyi</h2></summary>
+      <div id="ex-meta" class="meta mb8"></div>
+      <p class="hint help">Aynı sinyaller iki şemayla izlenir: sizin şemanız gerçek simülasyon işlemi açar; Supertrend'in kendi çıkışı (iz süren stop + yön dönüşü) bakiyeye dokunmayan gölge işlemlerle izlenir. İşlem başı risk ikisinde de aynıdır. Yalnızca simülasyonda çalışır. 30 işlemden azı istatistik değildir.</p>
+      <div id="experiment" class="list"></div>
+    </details>
+    <details class="card sec" id="log-card">
+      <summary><h2>Sinyal günlüğü</h2></summary>
+      <div id="siglog" class="list"><span class="skel"></span></div>
+      <div id="log-more"></div>
+    </details>
   </section>
 
   <!-- ======================================================== PORTFOY -->
@@ -309,35 +311,52 @@
 
   <!-- ======================================================== AYARLAR -->
   <section id="tab-settings" class="tab">
-    <div class="card">
+    <div class="card" id="ctl-card">
       <div class="card-h"><h2>Kontrol merkezi</h2><span id="ctl-meta" class="meta"></span></div>
-      <div id="control"></div>
+      <button id="estop" class="btn danger estop"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>ACİL DURDURMA</button>
+      <label class="chk check" for="estop-close"><input type="checkbox" id="estop-close" autocomplete="off">Tüm açık pozisyonları da kapat</label>
+      <div id="control" class="mt8"><span class="skel"></span></div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>API anahtar kasası</h2></div>
-      <div id="vault"></div>
+    <div class="card" id="health-card">
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>Sağlık</h2><span id="health-meta" class="meta"></span></div>
+      <div id="health"><span class="skel"></span></div>
+    </div>
+    <div class="card" id="backup-card">
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Yedek</h2></div>
+      <div id="backup"><span class="skel"></span></div>
     </div>
     <div class="card">
       <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Uygulama</h2></div>
       <div id="install"></div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>Sistem</h2><span id="sys-meta" class="meta"></span></div>
-      <div id="system"></div>
+    <div class="card" id="vault-card">
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>API anahtar kasası</h2></div>
+      <div id="vault"><span class="skel"></span></div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>Son hatalar</h2></div>
+    <details class="card sec" id="set-card">
+      <summary><h2><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Botun ayarları</h2><span id="set-badge" class="pill mid hidden"></span></summary>
+      <div id="set-meta" class="meta mb8"></div>
+      <p class="hint help">Botun şu an kullandığı değerler. Buradan değiştirilemez; değişiklik Termux'ta yapılır, çünkü yanlış bir dokunuş riskinizi büyütebilir.</p>
+      <div id="set-list" class="list"><span class="skel"></span></div>
+    </details>
+    <details class="card sec" id="adv-card">
+      <summary><h2>Gelişmiş</h2></summary>
+      <div id="sys-meta" class="meta mb8"></div>
+      <h3>Sistem</h3>
+      <div id="system"><span class="skel"></span></div>
+      <h3>Son hatalar</h3>
       <div id="errors" class="list"></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>Telegram ile aynı mı?</h2><span id="diag-meta" class="meta"></span></div>
-      <div id="diag" class="list"></div>
-      <div class="controls mt8"><button id="diag-run" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Yeniden kontrol et</button></div>
+      <h3>Telegram ile aynı mı?</h3>
       <p class="hint help">Telegram'ın kullandığı hesap yoluyla panelin sayıları yan yana karşılaştırılır. Yalnızca okur; işlem açmaz, kapatmaz.</p>
-      <h3 class="mt8">Panel hataları</h3>
-      <div id="client-errors" class="list"></div>
+      <div id="diag-meta" class="meta"></div>
+      <div id="diag" class="list"><span class="skel"></span></div>
+      <div class="controls mt8"><button id="diag-run" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Yeniden kontrol et</button></div>
+      <h3>Hız</h3>
+      <div id="speed" class="list"></div>
+      <h3>Panel hataları</h3>
       <p class="hint help">Panelde bir hata olursa yalnız hata metni, dosya adı ve satır kaydedilir; anahtar ve kişisel veri ayıklanır.</p>
-    </div>
+      <div id="client-errors" class="list"></div>
+    </details>
     <div class="card about">
       <img class="orion-hero" src="/img/orion-hero.jpg" alt="Project ORION · Personal AI Trading Terminal" width="720" height="443">
       <div class="card-h"><h2>Hakkında</h2></div>
@@ -350,7 +369,6 @@
     </div>
   </section>
 </main>
-
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
   <div class="sheet">
     <h3 id="modal-title"></h3>
@@ -363,9 +381,9 @@
 
 <nav class="tabs">
   <button data-tab="home" class="active"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Ana Sayfa</span></button>
-  <button data-tab="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasalar</span></button>
-  <button data-tab="scanner"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Tarayıcı</span><b id="pend-badge" class="nbadge hidden"></b></button>
   <button data-tab="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>İşlemler</span></button>
+  <button data-tab="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasa</span></button>
+  <button data-tab="scanner"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span>Araştırma</span><b id="pend-badge" class="nbadge hidden"></b></button>
   <button data-tab="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ayarlar</span></button>
 </nav>
 

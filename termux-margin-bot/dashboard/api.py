@@ -892,7 +892,9 @@ class DashboardAPI:
                               "pnl": t.pnl_usdt, "reason": t.exit_reason, "id": t.id})
         closed_n = len(closed_candles(raw, int(self.md.swap[venue].parse_timeframe(tf) * 1000)))
         return wrap({"symbol": symbol, "tf": tf, "candles": out_c, "ind": out_i, "marks": marks,
-                     "live_bar_open": closed_n < len(raw), "volumes": vol[cut:], "venue": venue},
+                     "live_bar_open": closed_n < len(raw), "volumes": vol[cut:], "venue": venue,
+                     "open": [{"id": t.id, "side": t.side, "entry": t.entry_price, "sl": t.sl, "tp": t.tp or None}
+                              for t in trades if t.status == "open" and t.mode == self._mode()]},
                     "real", f"{venue} vadeli")
 
     def analysis(self, symbol: str) -> Dict[str, Any]:
@@ -1032,7 +1034,7 @@ class DashboardAPI:
         conn = self._db()
         if conn is not None:
             try:
-                ready = [n for n, m in (("F1b ek alım", addon_shadow), ("Esneme payı", tol_shadow)) if m.ready(conn)]
+                ready = [n for n, m in (("Kârda ek alım", addon_shadow), ("Esneme payı", tol_shadow)) if m.ready(conn)]
             finally:
                 conn.close()
         st = self._kv("dom:state")
@@ -1046,6 +1048,19 @@ class DashboardAPI:
                      "todo": views.todo(h, pending=len(getattr(self.engine, "pending", None) or {}),
                                         reconciled=getattr(self.engine, "reconciled", None), shadows_ready=ready)},
                     "computed", "bot")
+
+    def settings(self) -> Dict[str, Any]:
+        """Ayarlar > Botun ayarlari: views.active_settings (salt okunur; sir icermez)."""
+        return wrap(views.active_settings(self.cfg), "computed", "bot ayarları")
+
+    def shadows(self) -> Dict[str, Any]:
+        """Arastirma > Golge testler: yalniz ilerleme (views.shadow_tests); getiri yok."""
+        conn = self._db()
+        try:
+            return wrap(views.shadow_tests(conn, self.cfg), "simulated", "gölge kayıtlar")
+        finally:
+            if conn is not None:
+                conn.close()
 
     def why(self, period: str = "24h") -> Dict[str, Any]:
         """'Neden islem yok?' hunisi: Telegram /neden ile ayni views.why_no_trade. Yalniz okur."""

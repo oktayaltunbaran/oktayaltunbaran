@@ -28,7 +28,7 @@ class TestTouchTargets(unittest.TestCase):
 
     def test_checkbox_has_large_label(self):
         """Acil durdurma onay kutusu: etiketin tamami dokunulabilir."""
-        self.assertIn('el("label", { class: "chk check", for: "estop-close" }', JS)
+        self.assertIn('<label class="chk check" for="estop-close"><input', HTML)
 
 
 class TestOrder(unittest.TestCase):
@@ -89,4 +89,4 @@ class TestAppIcon(unittest.TestCase):
     def test_sw_serves_new_icon(self):
         """Simge degisince kabuk surumu artar; telefon eski simgeyi onbellekten gostermez."""
         sw = (STATIC / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('"shell-v25"', sw)
+        self.assertIn('"shell-v26"', sw)

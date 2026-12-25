@@ -312,16 +312,16 @@ Skor = dedektör ağırlığı × güç; yön = yükseliş/düşüş skorların�
 - **Telegram**: `/tara` en güçlü 10 bulgu, `/tara yenile` hemen yeni tarama. Skoru
   `SCAN_ALERT_MIN_SCORE` (5) üstü yeni bulgular sessiz uyarı olarak gelir (aynı mum
   için tekrar gönderilmez).
-- **Panel → 🔍 Tarayıcı**: bulgu türü, yön, skor ve hacim filtreleri; satıra dokununca
+- **Panel → Araştırma**: bulgu türü, yön, skor ve hacim filtreleri; satıra dokununca
   kanıtlar; "Grafikte aç".
-- **Bulgu karnesi** (`/karne`, Panel → Tarayıcı → 📒): her bulgu kaydedilir, **4 ve 24 saat
+- **Bulgu karnesi** (`/karne`, Panel → Araştırma → Bulgu karnesi): her bulgu kaydedilir, **4 ve 24 saat
   sonra** fiyatın o yöne gidip gitmediği ölçülür. Ek istek yok (taramanın toplu fiyat
   listesi kullanılır). Örneği şişirmemek için aynı coin + aynı yön 4 saatte bir sayılır;
   bot kapalı olduğu için zamanında ölçülemeyen kayıt "kaçırıldı" sayılır, istatistiğe
   girmez. Rapor: doğru yön %, işlem maliyetini (≈ %0.17) aşan %, net ortalama, aynı
   pencerede BTC'nin aynı yönlü hareketi (piyasa kıyası), skor kademeleri. 30 örnekten az
   grup "az örnek" ile işaretlenir.
-- **Şema deneyi** (`/karne` ikinci bölüm, Panel → Tarayıcı → ⚖️; yalnızca paper ve
+- **Şema deneyi** (`/karne` ikinci bölüm, Panel → Araştırma → Şema deneyi; yalnızca paper ve
   `RISK_MODE=fixed`): gerçek paper işlemler sizin şemanızla (+%20 / −%7 ROI) açılır; **aynı
   sinyallerde** Supertrend'in kendi çıkışı (iz süren stop + 2s yön dönüşü) bakiyeye dokunmayan
   **gölge** işlemlerle izlenir. Gölge: işlem başı risk = gerçek şemanın stopu (21$), nominal ≤
@@ -417,7 +417,7 @@ gerektirmez** (Python'un yerleşik web sunucusu; Termux'ta derleme yok).
    (anahtar çereze alınır, adres çubuğundan silinir; sonraki açılışlarda
    `http://127.0.0.1:8000` yeterli). Ana ekrana kısayol ekleyebilirsiniz.
 
-**Hyperliquid ve balina takibi (Piyasalar sekmesi, yalnız bilgi):** Hyperliquid'in herkese açık verisi
+**Hyperliquid ve balina takibi (Piyasa sekmesi, yalnız bilgi):** Hyperliquid'in herkese açık verisi
 (`api.hyperliquid.xyz`, anahtar yok): tüm coinlerin açık pozisyonu ve funding'i (8 saat eşdeğeri), Binance/Bybit/
 Hyperliquid tahmini funding farkı ve izlenen cüzdanların açık pozisyonları. Sekme açıkken dakikada bir okunur; botun
 kararlarına ve risk motoruna girmez. İzlenecek cüzdanları Termux'ta bir kez seçin (sıra listesi ~40 MB, Wi-Fi önerilir;
@@ -443,21 +443,24 @@ tekrar sorar). PIN yalnızca Termux'tan belirlenir; diskte tuzlu scrypt karması
 
 Panel, telefona **kurulabilir bir uygulama**dır: ana ekranda kendi simgesiyle,
 tarayıcı çubuğu olmadan tam ekran açılır. Chrome'da paneli açıp **⋮ → "Uygulamayı
-yükle"** (veya Ayarlar sekmesindeki **📲 Uygulamayı ana ekrana kur** düğmesi).
-Güncellemeler `update.sh` ile kendiliğinden gelir; APK derlemek gerekmez.
+yükle"** (veya Ayarlar → Uygulama).
+Güncellemeler `python main.py guncelle` ile gelir; APK derlemek gerekmez.
 
-- Uygulama kabuğu (HTML/CSS/JS/simge) telefonda önbelleğe alınır: bot kapalıyken de
-  açılır, üstte **"Bota bağlanılamıyor — veriler CANLI DEĞİL"** yazar ve ekran soluklaşır.
+- Simgeye uzun basınca kısayollar çıkar: Açık işlemler, Neden işlem yok?, Sağlık (hiçbiri işlem yapmaz).
+- Uygulama kabuğu telefonda önbellektedir: bot kapalıyken de açılır, **"Bota ulaşılamıyor"** yazar, son veri
+  saatini ve yapılacak adımı gösterir; ekrandaki eski sayılar soluklaşır.
+- Bot güncellenince üstte **"Yeni sürüm hazır · Yenile"** çıkar.
+- Bildirimler Telegram'dan gelir; panel bildirim göndermez.
 - Piyasa/hesap verisi (`/api/`) **asla önbellekten gösterilmez**.
 - Android geri tuşu coin ekranından önceki sekmeye döner.
 
 | Sekme | İçerik |
 |---|---|
-| 🏠 Ana Sayfa | **ORION görünümü** (kullanıcının kendi görselleri: üst görsel + uygulama içi arka plan); toplam bakiye + bugünkü K/Z ve gerçekleşen K/Z eğrisi, BTC/ETH, korku/açgözlülük göstergesi, hızlı geçiş düğmeleri (Balina takibi **Yakında**); toplam bakiye, kullanılabilir bakiye, günlük/7/30 gün K/Z; BTC ve ETH fiyatı; toplam piyasa değeri, BTC/ETH dominansı, 24s hacim, korku/açgözlülük; onay bekleyen sinyal kısayolu; trend coinler, en çok yükselen/düşenler. "🤖 Yapay zekâ piyasa özeti" kartı **Yakında** olarak işaretli (Claude API, sonraki aşama) |
-| 📊 Piyasalar | **Arama**, **★ favoriler** (telefonda saklanır), filtre (Tümü/★/Vadeli/Top 30/Meme), sıralama (hacim/değişim/oynaklık/ad); botun vadeli coinleri, hacme göre Top 30, meme coinler (ağ + güvenlik etiketi), funding uç değerleri, açık pozisyon (OI). Bir coine dokununca **coin ekranı**: mum grafiği (5dk–1g), EMA20/50/200, Supertrend, VWAP, hacim, botun giriş/çıkış işaretleri, analiz (kontroller, sinyal veya sonraki tetik, stop/hedef) |
-| 🔍 Tarayıcı | Onay bekleyen sinyaller (✅/❌, geri sayım; menüde sayı rozeti), akıllı tarayıcı bulguları (10 dedektör, filtreler, kanıtlar), botun son analizleri, sinyal günlüğü |
+| Ana Sayfa | Bakiye ve K/Z eğrisi, yapılacak tek iş kartı, stopa en yakın 3 işlem, **Neden yeni işlem yok?** (`/neden` ile aynı), sıradaki 3 aday, piyasa satırı |
+| Piyasa | Üstte sabit **arama**, yana kayan süzgeçler (Tümü, Favori, Botun coinleri, Tarayıcı, Top 30, Meme), sıralama; ilk 30 satır, sonra "Daha fazla". Yükselen/düşen, funding, açık pozisyon, Hyperliquid ve balina kartları katlı. Coine dokununca **coin ekranı**: ekranın yarısı grafik, açılıp kapanan göstergeler, açık işlemin giriş ve stop çizgisi, analiz |
+| Araştırma | Onay bekleyen sinyaller (yalnız varsa), giriş seviyeleri, botun son analizleri, akıllı tarayıcı, bulgu karnesi, **gölge testler** (yalnız gün ve işlem ilerlemesi; ara getiri gösterilmez), sinyal günlüğü |
 | 💼 İşlemler | **Açık:** net K/Z, R, stopa uzaklık çubuğu, sıralama, **Tümünü kapat**; satıra dokununca işlem ayrıntısı (grafik, stop çalışırsa sonuç, zaman çizelgesi, **İşlemi kapat**). **Geçmiş:** gün gün, süzgeçli. **Performans:** net, kâr faktörü, düşüş, ortalama R, sapma bekçisi, portföy, risk izleme. **Demo:** sanal hesap |
-| ⚙️ Ayarlar | **Kontrol merkezi** (Duraklat/Devam, oto işlem, 🚨 ACİL DURDURMA), **API anahtar kasası**, uygulama kurulumu, sistem durumu, son hatalar |
+| Ayarlar | **Kontrol merkezi** (acil durdurma veri gelmese de görünür), sağlık, yedek, uygulama, API anahtar kasası, **Botun ayarları** (salt okunur, Türkçe açıklamalı; çakışan ayar uyarı olur), Gelişmiş (sistem, hatalar, eşitlik, hız) |
 
 Likidasyon verisi borsalarca yalnızca WebSocket akışıyla yayınlandığı için panelde
 şimdilik açıkça "VERİ YOK" gösterilir (uydurulmaz). Her veri bloğunda türü ve zamanı yazar: **GERÇEK** (borsa/servis verisi),
@@ -807,7 +810,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-919 test (ağ gerektirmez):
+939 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
