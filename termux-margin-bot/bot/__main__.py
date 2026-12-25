@@ -94,6 +94,17 @@ def cmd_run() -> int:
     return 0
 
 
+def universe_text(cfg) -> str:
+    """Taranan coin evreni. SYMBOLS=ALL/VOLn/TOPn iken liste her turda borsalardan kurulur; cfg.symbols yalniz yedek."""
+    if not cfg.auto_symbols:
+        return "sabit liste: " + ", ".join(cfg.symbols)
+    src = ", ".join(cfg.data_exchanges)
+    if cfg.volume_symbols:
+        n = "tum coinler" if cfg.volume_count >= 1000 else f"hacme gore ilk {cfg.volume_count}"
+        return f"{n} ({src}; toplam 24s hacim >= {cfg.volume_min_usd / 1e6:g}M$), liste her turda yenilenir"
+    return f"CoinGecko hacmine gore ilk {cfg.universe_size} ({src}), liste her turda yenilenir"
+
+
 def cmd_check() -> int:
     cfg = load_settings()
     setup_logging(cfg.data_dir / "logs")
@@ -103,7 +114,7 @@ def cmd_check() -> int:
     from .telegram_api import Telegram
 
     ok = True
-    print(f"[ayar] OK  mode={cfg.mode} exchange={cfg.exec_exchange} symbols={cfg.symbols}")
+    print(f"[ayar] OK  mode={cfg.mode} islem borsasi={cfg.exec_exchange} evren: {universe_text(cfg)}")
     try:
         tg = Telegram(cfg.telegram_token, cfg.telegram_chat_id)
         me = tg._call("getMe", {})

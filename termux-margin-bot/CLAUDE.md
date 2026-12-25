@@ -242,7 +242,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   testi). Filtreyi açmak kullanıcının komutu. Telefonda 25.12.2026 07:09: `guncelle` (yeni akış) 3a584ee'yi çekti
   (duman 7 sn, tam 790 test 82 sn, GUNCELLEME TAMAM, pid 23555) — 9d91b61 henüz gelmemişti; ardından `ayar
   DOM_FILTER=matris` "bilinmeyen ayar" (doğru: o kodda yoktu; ama 9d91b61'de de `_known_keys` eksikti → düzeltildi,
-  `.env.example`'daki her anahtarı kontrol eden genel test eklendi). `.env` değişmedi; filtre telefonda kapalı.
+  `.env.example`'daki her anahtarı kontrol eden genel test eklendi). 25.12.2026 07:19: `guncelle` 1d2d37a (810 test
+  OK, 77 sn, pid 30717), `ayar DOM_FILTER=matris` kaydedildi + `sv restart` (pid 31311) → **filtre telefonda AÇIK**.
+  `check`: Telegram + binance/bybit/okx hepsi OK. Kullanıcı gece 12 saat işlem yokken hacim sıralamasını iptal etmek
+  istedi; arşivde ST modunda 12 saatlik pencerelerin %63'ü sinyalsiz (≥ 5M$), sıralama sinyal engellemez — kullanıcıya
+  `ayar ENTRY_PRIORITY=adx` komutu verildi, uygulanıp uygulanmadığı görülmedi. `check` ilk satırı ALL evreninde yedek
+  10 coinlik listeyi gösteriyordu → `universe_text` ile düzeltildi.
 
 ## 2c. Mobil panel Ar-Ge
 
