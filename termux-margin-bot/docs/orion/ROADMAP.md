@@ -1397,3 +1397,11 @@ Neden (betimleme, kayıt dışı, yalnız eğitim):
 
 Bot: `bot.indicators.supertrend(tol)` + `Strategy` + plan tetiği (`trigger = çizgi × (1 ∓ tol)`) hazır, varsayılan 0;
 `Settings.st_tol_pct` `.env`'den ayarlanamaz (FAILED). Bot davranışı değişmedi.
+
+## 53. E044 esneme gölgesi (25.12.2026, kullanıcı: "gölge testini kur")
+
+E043'ün en savunulabilir biçimi ileriye dönük ölçülür (doğrulama dönemi bu aile için görüldü). Ön kayıt veri
+oluşmadan (TESTING): pay 0,1 × ATR, donmuş coin koruması (3 × ATR ≥ %1), likit ≥ 20M$; hazırlık ≥ 180 gün ve ≥ 300
+esneme işlemi; tek bakış `python -m orion e044 --karar --bot-db <telefon DB kopyası>`. Ayrıntı `ESNEME_PROMPT.md`.
+Yaklaşıklıklar (iki sisteme eşit): hacim = mum hacmi × kapanış (OKX vadelide kontrat adedi olabilir); coin son mumda
+sınırın yarısından illikitse o tur atlanır; backtest son ~1000 mumda koşar (pencere başı etkisi küçük).

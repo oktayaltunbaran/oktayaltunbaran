@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import statistics
 import sys
 import time
@@ -146,6 +147,10 @@ def main(argv=None) -> int:
     es.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E043 on kaydini yaz (bir kez)")
     es.add_argument("--dogrulama", action="store_true", help="dogrulama donemini de ac (on kayittan sonra, bir kez)")
     es.add_argument("--kaydet", action="store_true", help="dogrulama sonucunu kayda yaz")
+    e44 = sub.add_parser("e044", help="E044: esneme payi 0,1 x ATR ileriye donuk golge (botun DB'sini salt okur)")
+    e44.add_argument("--bot-db", default=str(ROOT / "data" / "bot.sqlite3"), help="botun veritabani")
+    e44.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E044 on kaydini yaz (bir kez)")
+    e44.add_argument("--karar", action="store_true", help="hazirlik doluysa tek bakis + kayda yaz")
     dm = sub.add_parser("dominans", help="B1-B2: BTC + BTC.D matrisi E041-E042 (docs/orion/DOMINANS_PROMPT.md)")
     dm.add_argument("--egitim", action="store_true", help="B1: yalniz egitim betimlemesi (dogrulama gosterilmez)")
     dm.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E041-E042 on kaydini yaz (bir kez)")
@@ -188,6 +193,24 @@ def main(argv=None) -> int:
     yr.add_argument("baslik", help="soru|hipotez|kanit|veri|yontem|taban|sonuclar|risk|zayiflik|sonuc|sonraki|durum")
     yr.add_argument("metin")
     a = ap.parse_args(argv)
+    if a.cmd == "e044":  # yalnizca botun veritabanini okur; ORION arsivine dokunmaz
+        from .lab import e044
+        reg = Registry(REGISTRY)
+        if a.on_kayit:
+            print("on kayit: " + e044.preregister(reg))
+            return 0
+        p = Path(a.bot_db)
+        if not p.exists():
+            raise SystemExit(f"Botun veritabani yok: {p}")
+        conn_b = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5)
+        try:
+            d = e044.load(conn_b)
+        except sqlite3.Error:
+            raise SystemExit("tol_shadow tablosu yok: golge henuz baslamadi (bot guncel mi?)")
+        finally:
+            conn_b.close()
+        print(e044.record(reg, d) if a.karar else e044.text(d))
+        return 0
     if a.cmd == "golge":  # yalnizca botun veritabanini okur; ORION arsivine dokunmaz
         return golge_cmd(a)
     if a.cmd == "odak":  # yalnizca deney kaydini okur

@@ -118,10 +118,21 @@ class Engine:
                 self.addon_shadow = _addon.AddonShadow(cfg, self.storage, _addon.cache_source(self.md, self.venue, cfg))
         except Exception as e:  # noqa: BLE001 - golge kurulamazsa bot yine calisir
             log.warning("F1b golgesi kurulamadi: %s", e)
-        # Haftalik rapora istege bagli bolumler (S4 kancasi): F1b golge ozeti yalniz sayilar (E040 erken bakis yok)
+        # E044 esneme golgesi (0,1 x ATR payi; yalniz paper + risk modu, mum onbellegi, gercek islemlere dokunmaz)
+        self.tol_shadow = None
+        try:
+            from . import tol_shadow as _tol
+            if isinstance(self.broker, PaperBroker) and _tol.enabled_for(cfg):
+                from .addon_shadow import cache_source
+                self.tol_shadow = _tol.TolShadow(cfg, self.storage, cache_source(self.md, self.venue, cfg))
+        except Exception as e:  # noqa: BLE001 - golge kurulamazsa bot yine calisir
+            log.warning("E044 esneme golgesi kurulamadi: %s", e)
+        # Haftalik rapora istege bagli bolumler (S4 kancasi): golge ozetleri yalniz sayilar (erken bakis yok)
         self.weekly_extra = []
         if self.addon_shadow is not None:
             self.weekly_extra.append(Engine._weekly_addon)
+        if self.tol_shadow is not None:
+            self.weekly_extra.append(Engine._weekly_tol)
         self.pending: Dict[str, Dict[str, Any]] = {}
         # Kapatma menusu: {nonce: {"t": olusturma, "ids": menudeki islemler, "used": basilan tuslar}}.
         # Yalnizca en son /kapat menusu gecerli; her tus tek kullanimlik.
@@ -423,6 +434,7 @@ class Engine:
         self._addon_call("tick")  # F1b golge: yalniz olcer
         self._dominance_tick(syms)
         self._open_candidates(cand)
+        self._tol_tick(syms)  # E044 golge: gercek islemler acildiktan SONRA, yalniz olcer
 
     def _fast_first(self, syms: List[str]) -> tuple:
         """G2 hizli giris (docs/orion/TETIK_PROMPT.md): tetigi hazir coinler (son tarama) one alinir; mumlari da
@@ -535,6 +547,20 @@ class Engine:
     def _weekly_addon(self) -> str:
         from . import addon_shadow
         return addon_shadow.summary(self.storage.conn, self.cfg.risk_per_trade_usdt)
+
+    def _weekly_tol(self) -> str:
+        from . import tol_shadow
+        return tol_shadow.summary(self.storage.conn)
+
+    def _tol_tick(self, syms: List[str]) -> None:
+        """E044 golge hatasi gercek islemi ASLA durdurmaz; yalnizca loglanir."""
+        book = getattr(self, "tol_shadow", None)
+        if book is None:
+            return
+        try:
+            book.tick(syms)
+        except Exception as e:  # noqa: BLE001
+            log.warning("E044 esneme golgesi: %s", e)
 
     def _dominance_tick(self, syms: List[str]) -> None:
         """BTC + BTC.D durumu (vekil botun mum onbelleginden, ek borsa istegi yok; gercek BTC.D CoinGecko'dan turda

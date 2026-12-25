@@ -30,6 +30,15 @@ class TestIndicator(unittest.TestCase):
         self.assertEqual(ind.supertrend(h2, l2, c2, 10, 3.0, 0.005)[1][-1], -1)  # %0,5 esneme: doner
         self.assertEqual(ind.supertrend(h2, l2, c2, 10, 3.0, 0.002)[1][-1], 1)   # %0,2: yetmez
 
+    def test_atr_tol_flips_near_miss(self):
+        h, l, c = series()
+        line, d = ind.supertrend(h, l, c, 10, 3.0)
+        a = ind.atr(h, l, c, 10)[-1]
+        px = line[-1] + 0.05 * a                                 # cizginin 0,05 ATR ustunde kapanis
+        h2, l2, c2 = h + [c[-1]], l + [px * 0.999], c + [px]
+        self.assertEqual(ind.supertrend(h2, l2, c2, 10, 3.0)[1][-1], 1)
+        self.assertEqual(ind.supertrend(h2, l2, c2, 10, 3.0, 0.0, 0.1)[1][-1], -1)   # 0,1 ATR payi: doner
+
 
 class TestConfig(unittest.TestCase):
     def test_not_settable_from_env_and_zero_live(self):

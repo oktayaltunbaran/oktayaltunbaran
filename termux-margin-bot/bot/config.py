@@ -152,6 +152,7 @@ class Settings:
     # (TradingView ile birebir). YALNIZ arastirma (orion esneme); E043 FAILED oldugu icin .env'den AYARLANAMAZ
     # (ROADMAP §52). Canlida her zaman 0.
     st_tol_pct: float = 0.0
+    st_tol_atr: float = 0.0   # ayni pay ATR cinsinden; yalniz E044 golge defteri kullanir (.env'den ayarlanamaz)
     st_stop_atr: float = 1.0  # borsadaki felaket stopu = Supertrend cizgisi -/+ bu kadar ATR
     ema_fast: int = 21
     ema_mid: int = 50
@@ -231,6 +232,10 @@ class Settings:
     def st_tol(self) -> float:
         """Esneme payi orani; canlida her zaman 0 (paper dogrulanmadan canliya gecmez)."""
         return 0.0 if self.is_live else self.st_tol_pct / 100
+
+    @property
+    def st_tol_atr_eff(self) -> float:
+        return 0.0 if self.is_live else self.st_tol_atr
 
     @property
     def is_live(self) -> bool:

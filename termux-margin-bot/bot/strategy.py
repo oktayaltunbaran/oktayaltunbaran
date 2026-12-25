@@ -137,7 +137,7 @@ class Strategy:
             "ts": [int(x[0]) for x in candles], "o": o, "h": h, "l": l, "c": cl,
             "ef": ta.ema(cl, c.ema_fast), "em": ta.ema(cl, c.ema_mid), "es": ta.ema(cl, c.ema_slow),
             "rsi": ta.rsi(cl, c.rsi_len), "atr": ta.atr(h, l, cl, c.atr_len), "adx": ta.adx(h, l, cl, c.adx_len),
-            **dict(zip(("stl", "std"), ta.supertrend(h, l, cl, c.st_len, c.st_mult, c.st_tol))),
+            **dict(zip(("stl", "std"), ta.supertrend(h, l, cl, c.st_len, c.st_mult, c.st_tol, c.st_tol_atr_eff))),
         }
 
     def analyze(
@@ -256,7 +256,7 @@ class Strategy:
         cur = an.bias
         nxt = "short" if cur == "long" else "long"
         d = 1 if nxt == "long" else -1
-        trig = stl * (1 - d * c.st_tol)  # esneme payi: tetik cizginin bu kadar berisinde (kapanis)
+        trig = stl * (1 - d * c.st_tol) - d * c.st_tol_atr_eff * atr  # esneme payi: tetik cizginin berisinde
         est_line = stl - d * c.st_mult * atr
         sl = est_line - d * c.st_stop_atr * atr
         plan = TradePlan(

@@ -19,6 +19,7 @@
   python -m bot sapma [paper|live]          -> K0 sapma bekcisi: Supertrend paper sonucu gecmis banda gore (yalniz okur)
   python -m bot saglik                      -> tek bakista bot sagligi (= Telegram /saglik; yalniz okur, bot kapaliyken de)
   python -m bot golge-f1b                   -> F1b golge defteri (+2R'de ek bacak alsaydik; yalniz okur)
+  python -m bot golge-esneme                -> E044 esneme golgesi (0,1 x ATR payi; yalniz sayilar, yalniz okur)
   python -m bot dominans                   -> BTC + BTC.D durumu (= Telegram /dominans; yalniz okur)
   python -m bot guncelle [--zorla | --duman] -> git pull + duman testi + tam test + servisi yeniden baslat (kirmizida durur)
 """
@@ -642,6 +643,27 @@ def cmd_dominance(args, cfg=None, db_path=None) -> int:
     return 0
 
 
+def cmd_tol_shadow(args, cfg=None) -> int:
+    """E044 esneme golgesi ozeti (yalniz sayilar). Veritabanini SALT OKUNUR acar."""
+    import sqlite3
+
+    from . import tol_shadow
+
+    cfg = cfg or load_settings()
+    path = cfg.data_dir / "bot.sqlite3"
+    if not path.exists():
+        print(f"Veritabani yok: {path}")
+        return 3
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    try:
+        print(tol_shadow.summary(conn))
+    finally:
+        conn.close()
+    if not tol_shadow.enabled_for(cfg):
+        print("Not: golge yalniz paper + Supertrend + RISK_MODE=risk iken kayit yazar.")
+    return 0
+
+
 def cmd_addon_shadow(args, cfg=None) -> int:
     """S5 / USTA U3: F1b golge defteri ozeti. Veritabanini SALT OKUNUR acar."""
     import sqlite3
@@ -797,6 +819,8 @@ def main(argv=None) -> int:
             return cmd_health(rest)
         if sub in ("dominans", "dominance"):
             return cmd_dominance(rest)
+        if sub in ("golge-esneme", "tol-shadow"):
+            return cmd_tol_shadow(rest)
         if sub in ("golge-f1b", "addon-shadow"):
             return cmd_addon_shadow(rest)
         if sub in ("balina-sec", "whales"):

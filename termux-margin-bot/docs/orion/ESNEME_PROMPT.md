@@ -18,3 +18,14 @@ Kantitatif trader + yazılım mühendisi olarak: 2s kapanış Supertrend çizgis
   yalnız araştırma (E043 FAILED → `.env`'den ayarlanamaz, canlıda her zaman 0).
 
 ## Sonuç → ROADMAP §52
+
+## E044 — ileriye dönük gölge (kullanıcı 25.12.2026: "gölge testini kur")
+
+- Pay önceden sabit **0,1 × ATR** (oynaklığa göre; BTC'de ≈ %0,1). Donmuş coin koruması: 3 × ATR ≥ fiyatın %1'i.
+  Likidite: girişte 30 g ort. ≥ 20M$. İki sisteme aynı süzgeç.
+- `bot/tol_shadow.py`: her tur sonunda (işlemler açıldıktan sonra) botun mum önbelleğinden (ek istek yok), coin başına
+  yeni mumda bir kez, taban ve esneme aynı backtest motoruyla; başlangıçtan sonra girilip kapanan işlemler `tol_shadow`
+  tablosuna bir kez yazılır. Gerçek bakiye/emir/kilide dokunmaz; hata yalnız loglanır. Yalnız paper + ST + risk modu.
+- Ara özet (`python main.py golge-esneme`, haftalık rapor) yalnız sayı; getiri göstermez.
+- Karar: ≥ 180 gün VE ≥ 300 esneme işlemi → `python -m orion e044 --karar` (tek bakış, kayda bir kez). Ölçüt: aylık
+  fark GA alt sınır > 0, komisyon ×2 fark > 0, esneme ort. R > 0. Geçse bile bot ayarı otomatik değişmez.

@@ -388,9 +388,10 @@ class TestWeeklyHook(unittest.TestCase):
         from bot.engine import now_ms
         from tests.test_supertrend import StHarness
         h = StHarness()
-        self.assertEqual(len(h.eng.weekly_extra), 1)                 # paper + risk modu: F1b bolumu bagli
+        self.assertIn(Engine._weekly_addon, h.eng.weekly_extra)     # paper + risk modu: F1b bolumu bagli
         txt = h.eng.weekly_report_text(now_ms())
         self.assertIn("F1b golge", txt)
+        self.assertIn("E044 esneme golgesi", txt)                    # E044 bolumu de bagli (yalniz sayilar)
         self.assertNotIn("ortalama", txt.split("F1b golge")[1])     # E040: ara raporda getiri yok
         h2 = StHarness(risk_mode="fixed")
         self.assertEqual(h2.eng.weekly_extra, [])

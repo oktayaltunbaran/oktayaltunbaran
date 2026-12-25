@@ -256,6 +256,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   **FAILED**: doğrulama +125R → −1.356R. Farkın çoğu donmuş/çöken coinlerden; çekirdek 25 coinde %0,1/%0,3 hafif artı
   (GA ∋ 0), %1 eksi. Kod: `indicators.supertrend(tol)`, `Settings.st_tol_pct` (yalnız araştırma, `.env`'den
   ayarlanamaz, canlıda 0), plan tetiği payla kayar. Bot davranışı değişmedi.
+  Kullanıcı 25.12.2026: "Gölge testini kur" → **E044** (ROADMAP §53): pay 0,1 × ATR (`Settings.st_tol_atr`, yalnız
+  gölge), `bot/tol_shadow.py` her tur sonu mum önbelleğinden iki sistem (taban/esneme) backtest, tablo `tol_shadow`,
+  başlangıç `kv tol_shadow:start`. `python main.py golge-esneme` + haftalık rapor yalnız sayı. Karar ≥ 180 gün + ≥ 300
+  esneme işlemi: `python -m orion e044 --karar --bot-db …` (tek bakış). Gerçek işlemlere dokunmaz.
 
 ## 2c. Mobil panel Ar-Ge
 
