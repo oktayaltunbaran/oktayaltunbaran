@@ -1,0 +1,403 @@
+"""Islem yasam dongusu: acma, izleme, stop tasima, kapatma, onay ve borsayla uzlastirma (Engine'in parcasi)."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import List, Optional
+
+from . import fmt
+from .clock import now_ms
+from .execution import ExecutionError, LiveBroker, UnprotectedPosition
+from .risk import RiskReject, fixed_tp_frac, implied_tp_roi
+from .storage import Trade
+from .strategy import Analysis
+from .telegram_api import esc
+
+log = logging.getLogger("bot.engine")
+
+
+class TradesMixin:
+    def manage_trailing(self, t: Trade, an: Analysis) -> None:
+        """Supertrend islemi: her yeni 2s kapanista
+        1) Supertrend ters yone dondu -> piyasa emriyle cik
+        2) aksi halde borsadaki felaket stopunu (ST cizgisi -/+ k*ATR) yalnizca LEHTE tasi."""
+        if an.st_dir is None or an.st_line is None or an.bar_ts <= t.opened_bar_ts:
+            return
+        if t.meta.get("managed_bar") == an.bar_ts:
+            return
+        t.meta["managed_bar"] = an.bar_ts
+        if an.st_dir != t.direction:
+            try:
+                st = self.broker.close_position(t)
+                self.finalize(t, st.exit_price, "ST-DONUS")
+            except Exception as e:  # noqa: BLE001
+                self.notify_error("supertrend cikisi", e)
+                self.storage.update_trade(t)
+            return
+        new_sl = self.strategy.st_stop(an.st_line, an.atr, t.side)
+        if t.direction * (new_sl - t.sl) <= 0:
+            self.storage.update_trade(t)
+            return
+        try:
+            price = self.broker.last_price(t.symbol)
+            if (t.side == "long" and new_sl >= price) or (t.side == "short" and new_sl <= price):
+                self.storage.update_trade(t)
+                return  # fiyat zaten stopun otesinde; borsa stopu/kapanis halleder
+            t.sl_order_id = self.broker.move_stop(t, new_sl)
+            old = t.sl
+            t.sl = new_sl
+            t.meta.setdefault("stops", []).append([now_ms(), old, new_sl])   # yalniz kayit (islem ayrintisi)
+            self.storage.update_trade(t)
+            self.notify(f"🔁 {esc(t.symbol)} iz suren stop: <code>{fmt.px(old)}</code> → <code>{fmt.px(new_sl)}</code>",
+                        silent=True)
+        except Exception as e:  # noqa: BLE001
+            self.storage.update_trade(t)
+            self.notify_error("stop tasima", e)
+
+    def execute(self, an: Analysis) -> Optional[Trade]:
+        s = an.signal
+        if s is None:
+            raise ValueError("execute: sinyalsiz analiz")
+        open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
+        if any(t.symbol == s.symbol for t in open_now):
+            self.storage.log_signal(s.symbol, s.side, "skipped_open_position")
+            self.notify(f"⛔ {esc(s.symbol)} icin zaten acik pozisyon var; yeni islem acilmadi.")
+            return None
+        if len(open_now) >= self.cfg.max_open_positions:
+            self.storage.log_signal(s.symbol, s.side, "skipped_max_positions")
+            self.notify(f"⛔ Acik pozisyon limiti dolu ({self.cfg.max_open_positions}); islem acilmadi.")
+            return None
+        guard, _ = self.guards()
+        if not guard.allowed:
+            self.storage.log_signal(s.symbol, s.side, "skipped_guard", guard.reason)
+            self.notify(f"⛔ Islem acilmadi: {esc(guard.reason)}")
+            return None
+        unsafe: Optional[str] = None
+        try:
+            price = self.broker.last_price(s.symbol)
+            d = 1 if s.side == "long" else -1
+            drift_r = d * (price - s.entry_ref) / s.sl_dist
+            if drift_r > 0.5:
+                raise RiskReject(f"Fiyat sinyalden bu yana lehte {drift_r:.2f}R kacti; R:R bozuldu")
+            if drift_r < -0.5:
+                raise RiskReject(f"Fiyat sinyalden bu yana aleyhte {drift_r:.2f}R gitti; kurulum bozuldu")
+            plan = self.plan_for(s.symbol, s.side, s.sl_dist, entry=price)
+            if self.cfg.fixed:
+                sl_dist, tp_dist = abs(plan.entry - plan.sl), abs(plan.tp - plan.entry)
+            else:
+                sl_dist = s.sl_dist
+                tp_dist = 0.0 if self.cfg.trailing else s.sl_dist * self.cfg.tp_r_mult
+            res = self.broker.open_position(s.symbol, s.side, plan, sl_dist, tp_dist)
+        except RiskReject as e:
+            self.storage.log_signal(s.symbol, s.side, "risk_reject", str(e))
+            self.notify(f"⛔ Islem acilmadi: {esc(e)}")
+            return None
+        except UnprotectedPosition as e:  # pozisyon borsada: unutma, kaydet; izleme kapanana kadar dener
+            log.critical("UnprotectedPosition: %s", e)
+            res, unsafe = e.res, str(e)
+        except ExecutionError as e:
+            self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
+            self.notify(f"🚨 <b>Yurutme hatasi</b>: {esc(e)}")
+            log.error("ExecutionError: %s", e)
+            return None
+        except Exception as e:  # noqa: BLE001
+            self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
+            self.notify_error("islem acma", e)
+            return None
+
+        mi = self.broker.market_info(s.symbol)
+        entry = float(res["entry"])
+        t = Trade(
+            mode=self.broker.mode,
+            exchange=self.venue(s.symbol) if self.broker.mode == "paper" else self.cfg.exec_exchange,
+            symbol=s.symbol,
+            side=s.side,
+            qty=float(res["qty"]),
+            contract_size=mi.contract_size,
+            entry_price=entry,
+            initial_sl=float(res["sl"]),
+            sl=float(res["sl"]),
+            tp=float(res["tp"]),
+            risk_usdt=abs(entry - float(res["sl"])) * float(res["qty"]) * mi.contract_size,
+            notional_usdt=entry * float(res["qty"]) * mi.contract_size,
+            opened_at=now_ms(),
+            opened_bar_ts=s.bar_ts,
+            liq_price=res.get("liq"),
+            sl_order_id=res.get("sl_order_id"),
+            tp_order_id=res.get("tp_order_id"),
+            meta={"signal_close": s.entry_ref, "atr": s.atr, "adx": an.adx, "rsi": an.rsi,
+                  "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode,
+                  **({"must_close": True} if unsafe is not None else {}),
+                  **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
+        )
+        self.storage.insert_trade(t)
+        self.storage.log_signal(s.symbol, s.side, "opened", {"trade_id": t.id})
+        if unsafe is not None:
+            self.notify(f"🚨🚨 <b>{esc(s.symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nIslem kaydedildi; bot kapatmayi "
+                        "yeniden deneyecek. Borsa uygulamasindan elle kontrol edin!")
+            return t
+        self.notify(fmt.trade_open_text(t, self.broker.name))
+        return t
+
+    # ------------------------------------------------------------ hedef guncelleme
+    def retarget_open_tps(self) -> int:
+        """TP_ROI_PCT degistiyse acik pozisyonlarin hedefini de gunceller (kullanici karari 22.12.2026).
+
+        Yalniz sabit sema + bu moddaki + hedefi olan (tp > 0) islemler. Yeni hedef = ayni giris ve nominalle
+        simdi acilsa alacagi hedef (risk.fixed_tp_frac). Ayar ayniysa (0,5 puan tolerans) dokunulmaz.
+        Stop, miktar ve risk limitleri degismez. Donus: guncellenen islem sayisi."""
+        c = self.cfg
+        if not c.fixed:
+            return 0
+        lines, n, froms = [], 0, set()
+        for t in self.storage.open_trades():
+            if t.mode != self.broker.mode or not t.tp or t.tp <= 0 or not t.notional_usdt:
+                continue
+            had = t.meta.get("tp_roi_pct")
+            cur = float(had) if had is not None else round(implied_tp_roi(c, t), 1)
+            if abs(cur - c.tp_roi_pct) < 0.5:
+                if had is None:  # eski islem: hedef ayari cikarimla kaydedilir (bir dahaki karsilastirma icin)
+                    t.meta["tp_roi_pct"] = c.tp_roi_pct
+                    self.storage.update_trade(t)
+                continue
+            d = 1 if t.side == "long" else -1
+            try:
+                new_tp = self.broker.market_info(t.symbol).price_to_precision(
+                    t.entry_price * (1 + d * fixed_tp_frac(c, t.notional_usdt)))
+                old_tp = t.tp
+                note = self.broker.retarget_tp(t, new_tp)
+            except Exception as e:  # noqa: BLE001
+                lines.append(f"⚠️ {esc(t.symbol)}: hedef guncellenemedi, eski hedef ({fmt.px(t.tp)}) gecerli: {esc(e)}")
+                log.warning("hedef guncelleme %s: %s", t.symbol, e)
+                continue
+            t.meta["tp_roi_pct"] = c.tp_roi_pct
+            t.meta.setdefault("tp_history", []).append(
+                {"ts": now_ms(), "from_roi": cur, "to_roi": c.tp_roi_pct, "old": old_tp, "new": new_tp})
+            self.storage.update_trade(t)
+            n += 1
+            froms.add(fmt.g(cur))
+            lines.append(f"{fmt.side_label(t.side)} <b>{esc(t.symbol)}</b>: {fmt.px(old_tp)} → <b>{fmt.px(new_tp)}</b>"
+                         + (f" · {esc(note)}" if note else ""))
+        if lines:
+            head = (f"🎯 <b>Hedef guncellendi</b> (ayar: %{fmt.g(c.tp_roi_pct)} ROI; onceki hedefler "
+                    f"%{', %'.join(sorted(froms))} idi)"
+                    if n else "🎯 Hedef guncelleme")
+            self.notify("\n".join([head] + lines + ["Stoplar ve miktarlar degismedi."]))
+        return n
+
+    # ------------------------------------------------------------ monitor
+    def monitor(self) -> None:
+        for t in self.storage.open_trades():
+            self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
+            if t.mode != self.broker.mode:
+                continue
+            try:
+                st = self.broker.check(t)
+            except Exception as e:  # noqa: BLE001
+                self.notify_error(f"izleme {t.symbol}", e)
+                continue
+            for n in st.notes:
+                self.notify(esc(n))
+            if not st.open:
+                self.finalize(t, st.exit_price, st.exit_reason or "?")
+                continue
+            if t.tp <= 0:  # iz suren (supertrend) islem: stop/cikis mum kapanisinda yonetilir
+                self.storage.update_trade(t)
+                continue
+            if t.meta.get("risk_mode") == "fixed":  # sabit sema: yalnizca borsadaki SL/TP
+                self.storage.update_trade(t)
+                continue
+            # Breakeven: fiyat +BREAKEVEN_AT_R lehte gidince stop giris(+komisyon)'a
+            if self.cfg.breakeven_at_r > 0 and not t.breakeven_done and st.mark:
+                r = abs(t.entry_price - t.initial_sl)
+                prog = t.direction * (st.mark - t.entry_price) / r if r > 0 else 0
+                if prog >= self.cfg.breakeven_at_r:
+                    new_sl = t.entry_price * (1 + t.direction * 2 * self.cfg.fee_rate)
+                    valid = new_sl < st.mark if t.side == "long" else new_sl > st.mark
+                    if valid:
+                        try:
+                            t.sl_order_id = self.broker.move_stop(t, new_sl)
+                            t.meta.setdefault("stops", []).append([now_ms(), t.sl, new_sl])   # yalniz kayit
+                            t.sl = new_sl
+                            t.breakeven_done = 1
+                            self.notify(f"🛡 {esc(t.symbol)} stop basabase tasindi: <code>{fmt.px(new_sl)}</code>")
+                        except Exception as e:  # noqa: BLE001
+                            self.notify_error("stop tasima", e)
+            # Zaman stopu
+            held = (now_ms() - (t.opened_bar_ts + self.cfg.timeframe_ms)) // self.cfg.timeframe_ms
+            if self.cfg.max_hold_candles > 0 and held >= self.cfg.max_hold_candles:
+                try:
+                    st2 = self.broker.close_position(t)
+                    self.finalize(t, st2.exit_price, f"ZAMAN ({held} mum)")
+                    continue
+                except Exception as e:  # noqa: BLE001
+                    self.notify_error("zaman stopu", e)
+            self.storage.update_trade(t)
+
+    def finalize(self, t: Trade, exit_price: Optional[float], reason: str) -> None:
+        if exit_price is None:
+            exit_price = self.broker.last_price(t.symbol)
+        pnl, fees = self.broker.fee_for(t, exit_price)
+        t.status = "closed"
+        t.closed_at = now_ms()
+        t.exit_price = exit_price
+        t.pnl_usdt = pnl
+        t.fees_usdt = fees
+        t.exit_reason = reason
+        self.storage.update_trade(t)
+        self.broker.on_closed(t)
+        self.notify(fmt.trade_close_text(t))
+        guard, eq = self.guards()
+        if not guard.allowed:
+            self.notify(f"⏸ <b>Koruma devrede</b>: {esc(guard.reason)}")
+        try:   # K0 sapma bekcisi: yalniz olcer ve uyarir; hata islemi asla etkilemez
+            from . import drift
+            drift.check(self.storage, self.cfg, self.notify, esc)
+        except Exception as e:  # noqa: BLE001
+            log.warning("sapma bekcisi: %s", e)
+        self._addon_call("on_close", t)  # F1b golge: acik ek bacak gercek cikisla kapanir
+
+    # ------------------------------------------------------------ ortak islemler (Telegram + panel)
+    def approve_pending(self, pid: str) -> tuple:
+        p = self.pending.pop(pid, None)
+        if p is None:
+            return False, "Bu sinyal artik gecerli degil (onaylandi, gecildi veya suresi doldu)."
+        an: Analysis = p["an"]
+        if time.time() - p["created"] > self.cfg.confirm_timeout_min * 60:
+            self.storage.log_signal(an.symbol, an.signal.side, "expired")
+            return False, "Onay suresi dolmus."
+        if p.get("msg_id"):
+            self.tg.edit(p["msg_id"], f"⏳ {esc(an.symbol)} {an.signal.side} onaylandi, emir gonderiliyor…")
+        t = self.execute(an)
+        return (t is not None), ("Pozisyon acildi." if t is not None else "Pozisyon acilmadi (gerekce mesajda).")
+
+    def reject_pending(self, pid: str) -> tuple:
+        p = self.pending.pop(pid, None)
+        if p is None:
+            return False, "Bu sinyal artik gecerli degil."
+        an: Analysis = p["an"]
+        self.storage.log_signal(an.symbol, an.signal.side, "user_skip")
+        if p.get("msg_id"):
+            self.tg.edit(p["msg_id"], f"❌ <s>{esc(an.symbol)} {an.signal.side}</s> — gecildi")
+        return True, "Sinyal gecildi."
+
+    def expire_pending(self) -> None:
+        lim = self.cfg.confirm_timeout_min * 60
+        for pid in [k for k, v in self.pending.items() if time.time() - v["created"] > lim]:
+            p = self.pending.pop(pid)
+            an = p["an"]
+            self.storage.log_signal(an.symbol, an.signal.side, "expired")
+            if p.get("msg_id"):
+                self.tg.edit(p["msg_id"], f"⌛ {esc(an.symbol)} {an.signal.side} sinyalinin onay suresi doldu.")
+
+    def _closable(self) -> List[Trade]:
+        """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
+        return [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
+
+    def _close_one(self, t: Trade) -> tuple:
+        """(ok, hata_metni, net_kz). Hata her zaman donulur; genel bildirim kisitlamasina takilmaz."""
+        try:
+            st = self.broker.close_position(t)
+            self.finalize(t, st.exit_price, "MANUEL")
+            return True, "", t.pnl_usdt or 0.0
+        except Exception as e:  # noqa: BLE001
+            log.exception("kapatma %s", t.symbol)
+            errs = (self.live.get("errors") or [])[-19:] + [{"ts": now_ms(), "where": f"kapatma {t.symbol}",
+                                                              "msg": f"{type(e).__name__}: {str(e)[:200]}"}]
+            self.live = {**self.live, "errors": errs}
+            return False, f"{type(e).__name__}: {str(e)[:150]}", 0.0
+
+    def close_trade(self, trade_id: int) -> tuple:
+        t = next((x for x in self._closable() if x.id == trade_id), None)
+        if t is None:
+            return False, "Bu pozisyon acik degil (zaten kapanmis olabilir)."
+        ok, err, _ = self._close_one(t)
+        return (True, f"{t.symbol} kapatildi.") if ok else (False, f"{t.symbol} kapatilamadi: {err}")
+
+    def close_many(self, trades: List[Trade]) -> tuple:
+        """Telegram + panel + acil durdurma icin ortak toplu kapatma; sonuc ozeti her zaman doner."""
+        if not trades:
+            return False, "Acik pozisyon yok."
+        done, net, fails = 0, 0.0, []
+        for t in trades:
+            ok, err, pnl = self._close_one(t)
+            if ok:
+                done += 1
+                net += pnl
+            else:
+                fails.append(f"❌ {esc(t.symbol)}: {esc(err)}")
+        head = ("✅" if not fails else "⚠️") + f" <b>{done}/{len(trades)} pozisyon kapatildi</b> · net {fmt.usd(net)} USDT"
+        tail = ("\n" + "\n".join(fails) + "\nKapanmayanlar acik ve stoplari duruyor; /kapat ile tekrar deneyin.") \
+            if fails else ""
+        return not fails, head + tail
+
+    def emergency_stop(self, close_all: bool) -> tuple:
+        """ACIL DURDURMA: yeni islem yok, oto islem kapali, bekleyen onaylar iptal;
+        istenirse tum pozisyonlar piyasadan kapatilir. Borsadaki stoplar acik
+        pozisyonlari korumaya devam eder (kapatilmazsa)."""
+        self.storage.set("paused", True)
+        self.storage.set("auto_trade", False)
+        n_pending = len(self.pending)
+        for pid in list(self.pending):
+            self.reject_pending(pid)
+        open_before = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+        if close_all and open_before:
+            self._close_open()
+        left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
+        self.notify(
+            "🚨 <b>ACIL DURDURMA</b>\n⏸ Yeni islemler durduruldu · 🖐 oto islem kapatildi · "
+            f"{n_pending} bekleyen onay iptal edildi"
+            + (f"\n{open_before - left}/{open_before} pozisyon kapatildi" if close_all else
+               f"\nAcik pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
+            + ("\n⚠️ Kapatilamayan pozisyon var, borsayi kontrol edin!" if close_all and left else "")
+            + "\nSurdurmek icin: /devam"
+        )
+        return (not close_all or left == 0), "Acil durdurma uygulandi." + (f" {left} pozisyon kapatilamadi!" if left and close_all else "")
+
+    def publish_pending(self) -> None:
+        lim = self.cfg.confirm_timeout_min * 60
+        rows = []
+        for pid, p in self.pending.items():
+            s = p["an"].signal
+            rows.append({"pid": pid, "symbol": s.symbol, "side": s.side, "entry": s.entry_ref, "sl": s.sl,
+                         "tp": s.tp or None, "sl_pct": s.sl_pct, "created_ms": int(p["created"] * 1000),
+                         "expires_ms": int((p["created"] + lim) * 1000)})
+        if rows != self.live.get("pending"):
+            self.live = {**self.live, "pending": rows}
+
+    def _close_open(self) -> tuple:
+        return self.close_many(self._closable())
+
+    # ------------------------------------------------------------ lifecycle
+    def reconcile(self) -> bool:
+        """Acilista (ve basarisizsa her dakika) DB ile borsa durumunu esitle.
+        NautilusTrader ilkesi: emin olunamiyorsa yeni islem ACMA (fail closed);
+        borsadan veri alinamamasi 'pozisyon yok' anlamina gelmez."""
+        if not isinstance(self.broker, LiveBroker):
+            self.reconciled = True
+            return True
+        self._last_reconcile_try = time.time()
+        try:
+            positions = self.broker.all_positions()
+        except Exception as e:  # noqa: BLE001
+            self.reconciled = False
+            self.notify_error("uzlastirma", e)
+            return False
+        known = {(t.symbol, t.side) for t in self.storage.open_trades() if t.mode == "live"}
+        on_ex = {(p["symbol"], p["side"]) for p in positions}
+        unknown = sorted(on_ex - known)
+        blocked = sorted({sym for sym, _ in unknown})
+        previous = set(self.storage.get("blocked_symbols", []))
+        self.storage.set("blocked_symbols", blocked)
+        for sym, side in unknown:
+            if sym not in previous:  # yalnizca YENI durumlar bildirilir
+                self.notify(f"⚠️ Borsada botun bilmedigi bir {esc(side)} {esc(sym)} pozisyonu var. "
+                            "Bot ona dokunmaz; bu coinde yeni islem acilmaz (kilit, pozisyon kapaninca kalkar).")
+        for sym in sorted(previous - set(blocked)):
+            self.notify(f"✅ {esc(sym)} kilidi kalkti (bilinmeyen pozisyon kapanmis).", silent=True)
+        first = not self.reconciled
+        self.reconciled = True
+        if first:
+            self.monitor()  # DB'de acik ama borsada kapanmis olanlari isler, stop bekcisi calisir
+        return True

@@ -120,7 +120,7 @@ class TestOpenEmergency(unittest.TestCase):
         for name in EXCHANGES:
             with self.subTest(name=name):
                 h, b, an = self._engine(name, fail_sl=99, fail_close=1)
-                with mock.patch("bot.execution.log"), mock.patch("bot.engine.log"):
+                with mock.patch("bot.execution.log"), mock.patch("bot.engine_trades.log"):
                     t = h.eng.execute(an)
                 self.assertIsNotNone(t)
                 rows = [x for x in h.st.open_trades() if x.mode == "live"]
@@ -134,7 +134,7 @@ class TestOpenEmergency(unittest.TestCase):
 
     def test_failed_safety_check_still_places_a_stop(self):
         h, b, an = self._engine("bybit", margin_mode="cross", fail_close=1)
-        with mock.patch("bot.execution.log"), mock.patch("bot.engine.log"):
+        with mock.patch("bot.execution.log"), mock.patch("bot.engine_trades.log"):
             t = h.eng.execute(an)
         self.assertIn(t.sl_order_id, b.ex.open_orders)
         with mock.patch("bot.engine.log"):
@@ -143,7 +143,7 @@ class TestOpenEmergency(unittest.TestCase):
 
     def test_successful_emergency_close_is_not_recorded(self):
         h, b, an = self._engine("binance", fail_sl=99)
-        with mock.patch("bot.execution.log"), mock.patch("bot.engine.log"):
+        with mock.patch("bot.execution.log"), mock.patch("bot.engine_trades.log"):
             self.assertIsNone(h.eng.execute(an))
         self.assertEqual(b.ex.positions, {})
         self.assertEqual([x for x in h.st.open_trades() if x.mode == "live"], [])
@@ -264,7 +264,7 @@ class TestSignalsTable(unittest.TestCase):
         self.add(91, None, "analyzed")
         eng.heartbeat()
         self.assertEqual(self.st.conn.execute("SELECT COUNT(*) FROM signals WHERE side IS NULL").fetchone()[0], 0)
-        with mock.patch.object(self.st, "prune_signals", side_effect=RuntimeError("x")) as p, mock.patch("bot.engine.log"):
+        with mock.patch.object(self.st, "prune_signals", side_effect=RuntimeError("x")) as p, mock.patch("bot.engine_upkeep.log"):
             eng.heartbeat()
             self.assertEqual(p.call_count, 0)
             self.st.set("heartbeat_day", 0)

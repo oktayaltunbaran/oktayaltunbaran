@@ -138,7 +138,7 @@ class TestEngineWeekly(unittest.TestCase):
         h.st.insert_trade(tr(42.0, START + DAY))
         h.st.insert_trade(tr(-21.0, START + 2 * DAY))
         h.st.insert_trade(tr(99.0, START + DAY, mode="live"))           # baska mod sayilmaz
-        with mock.patch("bot.engine.now_ms", return_value=MON + 5 * 60_000):
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON + 5 * 60_000):
             h.eng.weekly_tick()
             h.eng.weekly_tick()
         s = self.sent(h)
@@ -147,21 +147,21 @@ class TestEngineWeekly(unittest.TestCase):
         self.assertIn("Kapanan islem 2", s[0]["text"])
         self.assertIn("+21,00", s[0]["text"])                           # DB ile ayni net
         self.assertEqual(h.st.get("weekly:last"), "2026-W52")
-        with mock.patch("bot.engine.now_ms", return_value=MON + DAY):  # Sali: yok
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON + DAY):  # Sali: yok
             h.eng.weekly_tick()
-        with mock.patch("bot.engine.now_ms", return_value=MON + 7 * DAY + 1000):
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON + 7 * DAY + 1000):
             h.eng.weekly_tick()
         self.assertEqual(len(self.sent(h)), 2)
 
     def test_not_monday_nothing(self):
         h = Harness()
-        with mock.patch("bot.engine.now_ms", return_value=MON - DAY):
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON - DAY):
             h.eng.weekly_tick()
         self.assertEqual(self.sent(h), [])
 
     def test_error_only_logged(self):
         h = Harness()
-        with mock.patch("bot.engine.now_ms", return_value=MON), \
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON), \
                 mock.patch("bot.views.weekly_report", side_effect=RuntimeError("x")), \
                 self.assertLogs("bot.engine", level="WARNING"):
             h.eng.weekly_tick()
@@ -170,7 +170,7 @@ class TestEngineWeekly(unittest.TestCase):
     def test_extra_hook_failure_does_not_break(self):
         h = Harness()
         h.eng.weekly_extra = [lambda eng: "EK BOLUM", lambda eng: 1 / 0]
-        with mock.patch("bot.engine.now_ms", return_value=MON):
+        with mock.patch("bot.engine_upkeep.now_ms", return_value=MON):
             h.eng.weekly_tick()
         self.assertIn("EK BOLUM", self.sent(h)[0]["text"])
 

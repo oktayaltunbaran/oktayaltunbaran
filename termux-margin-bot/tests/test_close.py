@@ -131,7 +131,7 @@ class TestCloseMenu(unittest.TestCase):
         h.eng._last_err_notice = time.time()                 # genel hata bildirimi kisitli olsa bile
         cmd(h, "/kapat")
         datas, _ = menu(h)
-        with mock.patch("bot.engine.log"):
+        with mock.patch("bot.engine_trades.log"):
             press(h, datas[3])
         txt = h.tg.texts()
         self.assertIn("2/3", txt)

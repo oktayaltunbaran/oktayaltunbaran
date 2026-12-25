@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 from bot import engine as engine_mod
+from bot import engine_trades, engine_upkeep
 from bot import vault
 from bot.__main__ import cmd_vault
 from bot.config import ExchangeKeys
@@ -172,13 +173,17 @@ def live_engine():
 
 
 class TestLockedEngine(unittest.TestCase):
+    MODS = (engine_mod, engine_trades, engine_upkeep)      # LiveBroker'i kullanan motor modulleri
+
     def setUp(self):
         self._orig = engine_mod.LiveBroker
-        engine_mod.LiveBroker = FakeLiveBroker
+        for m in self.MODS:
+            m.LiveBroker = FakeLiveBroker
         FakeLiveBroker.withdraw, FakeLiveBroker.fail = False, None
 
     def tearDown(self):
-        engine_mod.LiveBroker = self._orig
+        for m in self.MODS:
+            m.LiveBroker = self._orig
 
     def test_starts_locked_and_does_not_trade(self):
         h, eng = live_engine()
