@@ -1,4 +1,5 @@
 import itertools
+import time
 import unittest
 from unittest import mock
 
@@ -8,6 +9,15 @@ from bot.execution import ExecutionError, LiveBroker
 from bot.risk import size_position
 from bot.storage import Storage, Trade
 from tests.helpers import FakeMarket, settings
+
+
+# Pozisyon yokken reduceOnly emre borsalarin yaniti (ccxt'nin firlattigi bicimde)
+NOTHING_TO_REDUCE = {
+    "binance": ccxt.InvalidOrder('binanceusdm {"code":-2022,"msg":"ReduceOnly Order is rejected."}'),
+    "bybit": ccxt.InvalidOrder('bybit {"retCode":110017,"retMsg":"current position is zero, cannot fix reduce-only order qty"}'),
+    "okx": ccxt.ExchangeError('okx {"code":"1","data":[{"sCode":"51169","sMsg":"Order failed because you don\'t have any '
+                              'positions in this contract to reduce or close."}]}'),
+}
 
 
 class FakeExchange(FakeMarket):
@@ -23,7 +33,7 @@ class FakeExchange(FakeMarket):
         self.positions = {}
         self.open_orders = {}
         self.fills = []
-        self._ids = itertools.count(1)
+        self._ids, self._fill_ids = itertools.count(1), itertools.count(1)
 
     # hesap ayarlari
     def set_position_mode(self, hedged, symbol=None, params={}):
@@ -49,8 +59,13 @@ class FakeExchange(FakeMarket):
         self.calls.append(("fetch_open_orders", dict(params)))
         return [{"id": i} for i in self.open_orders]
 
-    def fetch_my_trades(self, sym, since=None):
-        return list(self.fills)
+    def fetch_my_trades(self, sym, since=None, limit=None, params={}):
+        """Gercek borsalar gibi yalniz istenen zaman araligi."""
+        return [dict(f) for f in self.fills if (since or 0) <= f["timestamp"] <= params.get("until", float("inf"))]
+
+    def _fill(self, side, amount):
+        self.fills.append({"id": f"f{next(self._fill_ids)}", "side": side, "amount": amount, "price": self.price,
+                           "timestamp": int(time.time() * 1000)})
 
     # emirler
     def create_order(self, sym, typ, side, amount, price=None, params={}):
@@ -69,13 +84,20 @@ class FakeExchange(FakeMarket):
         if params.get("reduceOnly"):
             if self.stuck:
                 return {"id": oid}
-            self.positions.pop(sym, None)
-            self.fills.append({"side": side, "amount": amount, "price": self.price, "timestamp": 10**15})
+            if sym not in self.positions:
+                raise NOTHING_TO_REDUCE[self.name]
+            pos = self.positions[sym]
+            part = min(amount, pos["contracts"])
+            self._fill(side, part)
+            pos["contracts"] -= part
+            if pos["contracts"] <= 1e-9:
+                self.positions.pop(sym)
             return {"id": oid}
         pside = "long" if side == "buy" else "short"
         liq = self.liq if self.liq is not None else (80.5 if pside == "long" else 119.5)
         self.positions[sym] = {"symbol": sym, "contracts": amount, "side": pside, "entryPrice": self.price,
                                "liquidationPrice": liq, "marginMode": self.margin_mode, "markPrice": self.price}
+        self._fill(side, amount)
         return {"id": oid, "average": self.price}
 
     def cancel_order(self, oid, sym=None, params={}):

@@ -34,8 +34,7 @@ class TradesMixin:
         t.meta["managed_bar"] = an.bar_ts
         if an.st_dir != t.direction:
             try:
-                st = self.broker.close_position(t)
-                self.finalize(t, st.exit_price, _why(st, "ST-DONUS"))
+                self._close_now(t, "ST-DONUS")
             except Exception as e:  # noqa: BLE001
                 self.notify_error("supertrend çıkışı", e)
                 self.storage.update_trade(t)
@@ -152,6 +151,7 @@ class TradesMixin:
             tp_order_id=res.get("tp_order_id"),
             meta={**info["meta"],
                   **({"must_close": True} if unsafe is not None else {}),
+                  **({"pos_ts": res["pos_ts"]} if "pos_ts" in res else {}),    # canli: borsa saatiyle giris (kapanis kaniti)
                   **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
         )
         self.storage.insert_trade(t)
@@ -303,8 +303,7 @@ class TradesMixin:
             held = (now_ms() - (t.opened_bar_ts + self.cfg.timeframe_ms)) // self.cfg.timeframe_ms
             if self.cfg.max_hold_candles > 0 and held >= self.cfg.max_hold_candles:
                 try:
-                    st2 = self.broker.close_position(t)
-                    self.finalize(t, st2.exit_price, _why(st2, f"ZAMAN ({held} mum)"))
+                    self._close_now(t, f"ZAMAN ({held} mum)")
                     continue
                 except Exception as e:  # noqa: BLE001
                     self.notify_error("zaman stopu", e)
@@ -370,11 +369,17 @@ class TradesMixin:
         """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
         return [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
 
+    def _close_now(self, t: Trade, reason: str) -> None:
+        """Piyasadan kapatir ve kaydeder. Kapandigi dogrulanamazsa istisna: islem acik kalir."""
+        st = self.broker.close_position(t)
+        for n in st.notes:
+            self.notify(esc(n))
+        self.finalize(t, st.exit_price, _why(st, reason))
+
     def _close_one(self, t: Trade) -> tuple:
         """(ok, hata_metni, net_kz). Hata her zaman donulur; genel bildirim kisitlamasina takilmaz."""
         try:
-            st = self.broker.close_position(t)
-            self.finalize(t, st.exit_price, _why(st, "MANUEL"))
+            self._close_now(t, "MANUEL")
             return True, "", t.pnl_usdt or 0.0
         except Exception as e:  # noqa: BLE001
             log.exception("kapatma %s", t.symbol)
@@ -458,8 +463,9 @@ class TradesMixin:
             return True
         self._last_reconcile_try = time.time()
         self.resolve_entries()  # once kendi yarim kalan girisleri: "bilinmeyen pozisyon" sanilmasin
+        previous = set(self.storage.get("blocked_symbols", []))
         try:
-            positions = self.broker.all_positions()
+            positions = self.broker.all_positions(previous)  # kilit tek bos okumayla kalkmaz
         except Exception as e:  # noqa: BLE001
             self.reconciled = False
             self.notify_error("uzlaştırma", e)
@@ -469,7 +475,6 @@ class TradesMixin:
         on_ex = {(p["symbol"], p["side"]) for p in positions}
         unknown = sorted(on_ex - known)
         blocked = sorted({sym for sym, _ in unknown})
-        previous = set(self.storage.get("blocked_symbols", []))
         self.storage.set("blocked_symbols", blocked)
         for sym, side in unknown:
             if sym not in previous:  # yalnizca YENI durumlar bildirilir

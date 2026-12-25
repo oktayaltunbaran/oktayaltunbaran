@@ -529,9 +529,12 @@ Botun simülasyonundan **ayrı**, sizin elle işlem açıp kapattığınız sana
    emir olarak durur. Telefon kapansa, internet kesilse, Termux öldürülse bile çalışır.
 4. Stop-loss 3 denemede konamazsa pozisyon **derhal kapatılır**; korumasız pozisyon kalmaz.
 5. Stop taşırken önce **yeni** stop konur, sonra eskisi iptal edilir (arada korumasız an yok).
-6. Pozisyon kapanınca kalan tetik emirleri (yetim SL/TP) temizlenir.
+6. **Kapanış kanıtla kabul edilir.** Borsa pozisyon listesini bir an yanlışlıkla boş gönderirse işlem kapanmış
+   sayılmaz. Stop ve hedef emirleri ancak pozisyon listede yoksa **ve** kapanış kaydı (dolumlar) görüldüyse silinir.
+   Kayıt yoksa işlem açık kalır, 2 dakika sonra uyarı gelir. `/kapat` liste boşken de kapatma emrini gönderir; kayıt
+   hiç bulunamazsa işlem tahmini fiyatla kapanır, stop borsada bırakılır ve mesajda bu yazılır.
 7. Borsada botun bilmediği pozisyon varsa uyarı verir ve o sembolde işlem açmaz
-   (kilit, pozisyon kapanınca kalkar).
+   (kilit, pozisyon kapanınca kalkar; tek boş okumayla kalkmaz).
 8. **Stop bekçisi**: her 60 sn borsadaki SL/TP emirleri kontrol edilir; silinmişse yeniden
    kurulur, kurulamazsa pozisyon kapatılır. Emir listesi okunamazsa hiçbir şey yapılmaz
    ("eksik veri = emir yok" varsayılmaz).
@@ -811,7 +814,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-968 test (ağ gerektirmez):
+1001 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -821,6 +824,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_strategy` | Long/short sinyali, funding/sapma/eksik borsa blokları, canlı mumun atılması |
 | `test_execution` | LiveBroker: emir sırası, SL başarısızsa acil kapatma, cross marjin reddi, likidasyon kontrolü, stop taşıma sırası, yetim emir temizliği |
 | `test_late_entry` | Canlı giriş belirsizliği: pozisyon geç görünürse, ağ koparsa veya bot emirden hemen sonra kapanırsa stop konur ve işlem kaydedilir; ikinci emir gönderilmez; kullanıcının kendi pozisyonuna dokunulmaz |
+| `test_empty_position` | Boş pozisyon listesi: borsa açık pozisyonu göstermezse stop silinmez, işlem açık kalır, uyarı gelir; kapanış yalnız dolum kaydıyla (gecikmeli, kısmi, bir haftadan eski, likidasyon; önceki işlemin kaydı sayılmaz); /kapat emri gerçekten gönderilir; rastgele arıza dizileri; gerçek ccxt sınıflarıyla istek biçimi, okuma ve hata kodları |
 | `test_close` | /kapat: pozisyon bazında tuşlar + tümünü kapat, tek kullanımlık onay, süre basıştan, analiz turu sırasında hemen işlenir, mod filtresi, kısmi hatada özet (kısıtlamaya takılmaz), panel aynı fonksiyon; canlıda kapatma sonrası borsada pozisyon sıfır mı kontrolü (`test_execution`) |
 | `test_panel_pin` | Panel PIN'i: zayıf PIN reddi, diskte yalnız karma (0600), yeniden başlatmada geçerli, 5 hatadan sonra artan bekleme (doğru PIN de reddedilir, yeniden başlatma sıfırlamaz), POST /login: Host/Origin/gövde kontrolü, 1 yıllık HttpOnly çerez, Telegram bildirimi; `panel-pin` komutu (eşleşmeyen/zayıf PIN reddi, silme) |
 | `test_parity` | Telegram = panel = veritabanı: Türkçe sayı biçimi Python (`bot/fmt.py`) ve panel JS (`dashboard/static/fmt.js`) 400+ değerde birebir aynı; `/pozisyon` metnindeki her sayı = panel API; evrenden düşen coinde fiyat; mod süzgeci; `/rapor` = panel istatistiği (1000 sınırı yok); risk sayacı = risk motoru; ayar metni; kayıpsız kâr faktörü; canlı bakiye zamanı |

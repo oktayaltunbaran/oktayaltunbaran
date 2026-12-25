@@ -330,6 +330,18 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   ~8 sn'de görünmezse, yanıt belirsizse (`LiveBroker._rejected` = yalnız açık ret) ya da bot o anda kapanırsa `resolve_entries`
   her izlemede ve açılışta bakar: çıkarsa stop + kayıt, `ENTRY_SETTLE_SEC` (120) sonra borsa "yok" derse silinir; okuma hatası
   "yok" sayılmaz. İkinci giriş emri ASLA gönderilmez; bekleyen emir yer ve coin tutar. Kullanıcının kendi pozisyonuna dokunulmaz.
+  **Boş pozisyon listesi** (kullanıcı 25.12.2026: "ikinci açığı da düzelt"; `tests/test_empty_position.py`, sahte borsa; testnette
+  denenmedi): boş liste "kapandı" DEĞİLDİR. Kapanış = üç okumada da yok + `LiveBroker._closing` (girişten sonraki kapatma dolumları
+  pozisyonun tamamını karşılıyor); SL/TP yalnız o zaman silinir. Kapanışa yeni bir yol eklersen aynı kanıta dayandır. Kanıt yoksa
+  işlem açık kalır (`meta.missing_ts`), 120 sn sonra ve en sık 10 dk'da bir uyarı. `/kapat` liste boşken de reduceOnly emri gönderir;
+  kayıt hiç yoksa 120 sn sonra tahmini fiyatla kapatır (`meta.exit_estimated`) ama stopu borsada BIRAKIR. `meta.pos_ts` = girişin
+  borsa saatiyle anı (önceki işlemin dolumu kanıt sayılmasın). Dolmuş ama görünmeyen giriş, kapanış kaydı görülmeden unutulmaz (en çok
+  1 gün). Altın kayıt yalnız canlı senaryolarda değişti (sahte borsanın dolum saati sabitti; `pos_ts` alanı eklendi). Bilinmiyor:
+  OKX dolum geçmişi ne kadar gecikir.
+  **Bilinen, henüz düzeltilmedi** (25.12.2026'da kullanıcıya soruldu; ikisi de eski davranış): (3) `manage_trailing` `managed_bar`'ı
+  denemeden önce yazar; Supertrend çıkışı ya da stop taşıma ağ hatasına denk gelirse sonraki 2s muma kadar yeniden denenmez (stop
+  yerinde durur; simülasyonda da fiyat okunamazsa olur). (4) Canlıda botun stopu telefon kapalıyken çalışır ve kullanıcı aynı coinde
+  kendi işlemini açarsa: ters yönde `cleanup_orders` kullanıcının stopunu da siler, aynı yönde bot o pozisyonu kendi işlemi sanıp stop koyar.
 
 ## 2c. Mobil panel Ar-Ge
 

@@ -60,24 +60,29 @@ class LateExchange(FakeExchange):
         return [o] if o else []
 
 
+def live_engine(ex):
+    """Canli motor + sahte borsa, sinyali hazir (h, broker, analiz)."""
+    h = StHarness(symbols=("X/USDT",))
+    _, b = broker(ex.name)
+    b.ex = ex
+    b.storage = h.st                                        # gercekte ayni veritabani
+    h.eng.broker = b
+    h.eng.reconciled = True
+    an, _, _ = h.eng.analyze_symbol("X/USDT")
+    s = an.signal
+    ex.price = s.entry_ref
+    ex.liq = s.entry_ref * (0.8 if s.side == "long" else 1.2)
+    ex.fetch_balance = lambda: {"free": {"USDT": 3000.0}, "total": {"USDT": 3000.0}}
+    return h, b, an
+
+
 @mock.patch("bot.execution.log", mock.MagicMock())
 @mock.patch("bot.engine_trades.log", mock.MagicMock())
 @mock.patch("bot.engine.log", mock.MagicMock())
 @mock.patch("bot.execution.time.sleep", lambda *_: None)
 class TestLateEntry(unittest.TestCase):
     def engine(self, name="binance", **kw):
-        h = StHarness(symbols=("X/USDT",))
-        _, b = broker(name)
-        b.ex = LateExchange(name, **kw)
-        b.storage = h.st                                    # gercekte ayni veritabani
-        h.eng.broker = b
-        h.eng.reconciled = True
-        an, _, _ = h.eng.analyze_symbol("X/USDT")
-        s = an.signal
-        b.ex.price = s.entry_ref
-        b.ex.liq = s.entry_ref * (0.8 if s.side == "long" else 1.2)
-        b.ex.fetch_balance = lambda: {"free": {"USDT": 3000.0}, "total": {"USDT": 3000.0}}
-        return h, b, an
+        return live_engine(LateExchange(name, **kw))
 
     def rows(self, h):
         return [t for t in h.st.open_trades() if t.mode == "live"]
@@ -186,13 +191,44 @@ class TestLateEntry(unittest.TestCase):
         h.eng.monitor()                                     # emir okunamiyor ama pozisyon var: stop konur
         self.assertProtected(h, b)
 
-    def test_filled_but_gone_is_reported(self):
+    def test_filled_entry_is_dropped_only_with_a_closing_record(self):
+        """Emir gerceklesti, pozisyon gorunmuyor: kapanis kaydi yoksa unutulmaz (stopsuz bir pozisyon olabilir)."""
+        for name in EXCHANGES:
+            with self.subTest(name=name):
+                h, b, an = self.engine(name, hidden=True)
+                h.eng.execute(an)
+                self.age(b, 3600)
+                h.eng.monitor()
+                self.assertEqual(len(b.entries()), 1)
+                self.assertIn("hâlâ belirsiz", h.tg.texts())
+                b.ex.create_order(PSYM, "market", "sell" if an.signal.side == "long" else "buy", 1e9, None, {"reduceOnly": True})
+                h.eng.monitor()                             # kullanici uygulamadan kapatti: kayit goruldu
+                self.assertEqual((b.entries(), self.rows(h)), ({}, []))
+                self.assertIn("kapanış kaydı borsada var", h.tg.texts())
+
+    def test_partly_recorded_entry_is_not_dropped(self):
+        """Emir tam doldu ama dolum listesi eksik: listedeki kadari kapandi diye pozisyon unutulmaz."""
         h, b, an = self.engine(hidden=True)
         h.eng.execute(an)
-        self.age(b, 130)
+        entry = b.ex.fills[-1]
+        closing = dict(entry, side="sell" if an.signal.side == "long" else "buy", id="x", timestamp=entry["timestamp"] + 60_000)
+        entry["amount"] = closing["amount"] = entry["amount"] * 0.6
+        b.ex.fills.append(closing)
+        self.age(b, 3600)
+        h.eng.monitor()
+        self.assertEqual(len(b.entries()), 1)
+        self.assertNotIn("kaydedilmedi", h.tg.texts())
+
+    def test_filled_entry_without_any_record_is_given_up_after_a_day(self):
+        h, b, an = self.engine(hidden=True)
+        h.eng.execute(an)
+        self.age(b, 86_000)
+        h.eng.monitor()
+        self.assertEqual(len(b.entries()), 1)
+        self.age(b, 500)
         h.eng.monitor()
         self.assertEqual(b.entries(), {})
-        self.assertIn("kapanmış olabilir", h.tg.texts())
+        self.assertIn("elle kontrol edin", h.tg.texts())
 
     # ---- kullanicinin kendi pozisyonuna dokunulmaz
     def test_users_own_position_is_not_adopted(self):
@@ -284,7 +320,7 @@ class TestLateEntry(unittest.TestCase):
                             raise body
                         return body
                     with mock.patch.object(ex, "request", fake):
-                        self.assertEqual(b._entry_state(PSYM, "mb1", None), want)
+                        self.assertEqual(b._entry_state(PSYM, "mb1", None)[0], want)
                     self.assertTrue(all(q.get(key[name]) == "mb1" for q in asked), asked)
                     self.assertTrue(all(v is not None for q in asked for v in q.values()), asked)
 
