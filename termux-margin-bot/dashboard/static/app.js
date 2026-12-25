@@ -42,18 +42,22 @@ function el(tag, attrs, ...kids) {
   }
   return e;
 }
+/* Simgeler index.html'deki kendi cizdigimiz sembollerden; emoji yalniz Telegram'da. */
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg", e = document.createElementNS(NS, "svg"), u = document.createElementNS(NS, "use");
+  e.setAttribute("class", "ic"); e.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#i-" + name);
+  e.append(u);
+  return e;
+}
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();  // renklerin tek kaynagi style.css
+const noEmoji = (t) => String(t).replace(/[\u{1F000}-\u{1FAFF}\u2300-\u23FF\u2600-\u2604\u2607-\u27BF\u2B00-\u2BFF\uFE0F]/gu, "").trim();  // Telegram metni panelde
 const clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); return node; };
 
 // Bicim: dashboard/static/fmt.js (TRF) = bot/fmt.py (Telegram) — Turkce, birebir ayni kural (P4)
 const fmtPx = (v) => TRF.px(v);
 const fmtPct = (v, d = 2) => TRF.pct(v, d);
 const fmtUsd = (v) => (v === null || v === undefined || isNaN(v)) ? "—" : TRF.usd(v) + " $";
-function fmtVol(v) {
-  if (!v) return "—";
-  if (v >= 1e9) return TRF.num(v / 1e9, 1) + " Mr $";
-  if (v >= 1e6) return TRF.num(v / 1e6, 0) + " Mn $";
-  return TRF.num(v / 1e3, 0) + " B $";
-}
+const fmtVol = (v) => (v ? TRF.big(v) : "—");
 const fmtTime = (ms) => TRF.ts(ms);
 const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 const base = (s) => String(s).split("/")[0];
@@ -62,7 +66,7 @@ const base = (s) => String(s).split("/")[0];
 function meta(node, resp, extra) {
   clear(node).append(
     el("span", { class: "kind " + resp.kind }, KIND[resp.kind] || resp.kind),
-    (resp.source ? resp.source + " · " : ""), el("span", { class: "age", "data-ts": String(resp.ts || "") }, TRF.age(resp.ts)),
+    (resp.source && !["paper", "live"].includes(resp.source) ? resp.source + " · " : ""), el("span", { class: "age", "data-ts": String(resp.ts || "") }, TRF.age(resp.ts)),
     (extra ? " · " + extra : ""));
 }
 function refreshAges() {
@@ -70,7 +74,7 @@ function refreshAges() {
     const ts = Number(n.getAttribute("data-ts"));
     n.textContent = TRF.age(ts || null);
     n.classList.toggle("stale", !!ts && Date.now() - ts > 120000);
-    n.title = ts ? fmtTime(ts) : "";
+    n.title = ts ? fmtTime(ts) + " (" + TRF.utc(ts) + ")" : "";
   });
 }
 setInterval(() => { if (!document.hidden) refreshAges(); }, 5000);
@@ -107,9 +111,9 @@ function setOnline(ok, why) {
   $("dot").className = "dot " + (ok ? "ok" : "err");
   if (!ok) {
     clear(bar).append(why === "locked"
-      ? "🔑 Oturum yok: Telegram'da /panel yazıp gelen bağlantıyı bir kez açın."
-      : "⚠️ Bota bağlanılamıyor — Termux'ta bot çalışıyor mu? (sv status marginbot). Ekrandaki veriler CANLI DEĞİL"
-        + (state.lastOk ? " · son veri " + new Date(state.lastOk).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "") + ".");
+      ? "Oturum yok: Telegram'da /panel yazıp gelen bağlantıyı bir kez açın."
+      : "Bota bağlanılamıyor — Termux'ta bot çalışıyor mu? (sv status marginbot). Ekrandaki veriler CANLI DEĞİL"
+        + (state.lastOk ? " · son veri " + TRF.clock(state.lastOk) : "") + ".");
   }
 }
 
@@ -131,6 +135,7 @@ async function loadStatus() {
       const sel = clear($("sym"));
       d.symbols.forEach((x) => sel.appendChild(el("option", { value: x }, base(x))));
       if (!state.sym) state.sym = d.symbols[0];
+      if (![...sel.options].some((o) => o.value === state.sym)) sel.append(el("option", { value: state.sym }, base(state.sym)));
       sel.value = state.sym;
     }
     $("lockbar").classList.toggle("hidden", d.vault !== "locked");
@@ -154,7 +159,7 @@ function blockHead(node, b) {
   return true;
 }
 const FG = { extreme_fear: "Aşırı korku", fear: "Korku", neutral: "Nötr", greed: "Açgözlülük", extreme_greed: "Aşırı açgözlülük" };
-function fmtBig(v) { if (v === null || v === undefined) return "—"; if (v >= 1e12) return TRF.num(v / 1e12, 2) + " Tn $"; if (v >= 1e9) return TRF.num(v / 1e9, 1) + " Mr $"; return fmtVol(v); }
+const fmtBig = (v) => TRF.big(v);
 function moverRows(node, rows) {
   clear(node);
   if (!rows.length) node.append(empty("—"));
@@ -190,7 +195,7 @@ async function loadOverview() {
   if (blockHead($("ov-gainers"), d.movers)) {
     moverRows($("ov-gainers"), d.movers.data.gainers);
     moverRows($("ov-losers"), d.movers.data.losers);
-    $("ov-gainers").append(el("div", { class: "hint" }, d.movers.data.scanned + " çift tarandı, " + d.movers.data.liquid + " likit (>5M$)", fresh(d.movers)));
+    $("ov-gainers").append(el("div", { class: "hint" }, d.movers.data.scanned + " çift tarandı, " + d.movers.data.liquid + " likit (> 5 milyon $)", fresh(d.movers)));
   } else clear($("ov-losers"));
   const f = $("ov-funding");
   if (blockHead(f, d.funding)) {
@@ -212,7 +217,9 @@ const SVGNS = "http://www.w3.org/2000/svg";
 function svgEl(tag, attrs) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
 function sparkline(svg, pts) {  // gercekleseb K/Z egrisi (history.curve); veri yoksa bos birakilir
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  if (!pts || pts.length < 2) { svg.append(svgEl("text", { x: 60, y: 32, "text-anchor": "middle", class: "spark-empty" })); svg.lastChild.textContent = "henüz kapanan işlem yok"; return; }
+  const none = !pts || pts.length < 2;
+  document.querySelector(".pf-cap").textContent = none ? "henüz kapanan işlem yok" : "gerçekleşen K/Z";
+  if (none) return;
   const v = [0, ...pts.map((p) => p.v)], lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
   const xy = v.map((y, k) => [(k / (v.length - 1)) * 116 + 2, 52 - ((y - lo) / span) * 46]);
   const line = xy.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
@@ -264,7 +271,7 @@ async function loadHome() {
   const hp = $("home-pending");
   hp.classList.toggle("hidden", !pend);
   if (pend) clear(hp).append(el("div", { class: "row click", onclick: () => switchTab("scanner") },
-    el("div", { class: "grow" }, el("div", { class: "sym" }, "🎯 " + pend + " sinyal onay bekliyor"), el("div", { class: "sub" }, "Onaylamak veya geçmek için dokunun")),
+    el("div", { class: "grow" }, el("div", { class: "sym" }, pend + " sinyal onay bekliyor"), el("div", { class: "sub" }, "Onaylamak veya geçmek için dokunun")),
     el("div", { class: "num" }, "›")));
 }
 const fmtMoney = (v) => TRF.money(v) + " $";
@@ -287,9 +294,9 @@ function watchInfo(w, px) {
   const long = w.side === "long";
   const crossed = long ? px >= w.trigger : px <= w.trigger;
   if (w.closes_at && Date.now() > w.closes_at) return { crossed, text: "Mum kapandı · yeni tarama bekleniyor", c: "warn" };
-  if (crossed) return { crossed, text: "Tetik " + fmtPx(w.trigger) + " geçildi · karar mum kapanışında (" + fmtTime(w.closes_at) + ")", c: long ? "up" : "down" };
+  if (crossed) return { crossed, text: "Tetik " + fmtPx(w.trigger) + " geçildi · karar mum kapanışında (" + TRF.clock(w.closes_at) + ")", c: long ? "up" : "down" };
   const d = Math.abs((w.trigger - px) / px * 100);
-  return { crossed, text: "Tetik " + fmtPx(w.trigger) + " · " + (long ? "▲ " : "▼ ") + TRF.num(d, 2) + " % uzakta · stop ≈ " + TRF.num(w.sl_pct, 1) + " %", c: "" };
+  return { crossed, text: "Tetik " + fmtPx(w.trigger) + " · " + (long ? "▲ " : "▼ ") + TRF.num(d, 2) + "% uzakta · stop ≈ " + TRF.num(w.sl_pct, 1) + "%", c: "" };
 }
 function renderWatch() {
   const box = clear($("watch"));
@@ -313,17 +320,14 @@ function updateWatch(b) {
   const px = pts.length ? pts[pts.length - 1][1] : w.close;
   const info = watchInfo(w, px);
   const sub = document.querySelector('[data-watch-sub="' + b + '"]');
-  if (sub) { sub.textContent = info.text; sub.className = "sub " + info.c; }
+  if (sub) { sub.textContent = info.text + (pts.length < 2 ? " · canlı fiyat bekleniyor" : ""); sub.className = "sub wrap " + info.c; }
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   const vals = pts.map((p) => p[1]).concat([w.trigger, px]);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.12 || hi * 0.001 || 1; lo -= pad; hi += pad;
   const y = (v) => (56 - ((v - lo) / (hi - lo)) * 52).toFixed(1);
   svg.append(svgEl("line", { x1: 0, x2: 300, y1: y(w.trigger), y2: y(w.trigger), class: "wtrig " + w.side }));
-  if (pts.length < 2) {
-    const t = svgEl("text", { x: 150, y: 34, "text-anchor": "middle", class: "spark-empty" }); t.textContent = "canlı fiyat bekleniyor…"; svg.append(t);
-    return;
-  }
+  if (pts.length < 2) return;
   const xy = pts.map((p, k) => [(k / (pts.length - 1)) * 296 + 2, y(p[1])]);
   svg.append(svgEl("path", { d: xy.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1]).join(" "), class: "wline " + (info.crossed ? "hit" : "") }));
   const last = xy[xy.length - 1];
@@ -362,7 +366,7 @@ function star(b) {
   const on = favs().has(b);
   return el("button", { class: "star" + (on ? " on" : ""), "aria-label": "favori", onclick: (ev) => { ev.stopPropagation(); toggleFav(b); } }, on ? "★" : "☆");
 }
-const MK_FILTERS = [["all", "Tümü"], ["fav", "★"], ["perp", "Vadeli"], ["scan", "🔍 Tarayıcı"], ["top", "Top 30"], ["meme", "Meme"]];
+const MK_FILTERS = [["all", "Tümü"], ["fav", "★"], ["perp", "Vadeli"], ["scan", "Tarayıcı"], ["top", "Top 30"], ["meme", "Meme"]];
 const PERPS_SHOWN = 60;
 function buildMkFilter() {
   const box = clear($("mk-filter"));
@@ -402,18 +406,10 @@ async function loadMarket() {
 }
 /* ------------------------------------------------------------ Hyperliquid (yalniz bilgi, /api/hyperliquid) */
 const fpct8 = (v) => (v === null || v === undefined ? "—" : TRF.num(v * 100, 4) + "%");
-const fusd = (v) => (v === null || v === undefined ? "—" : (v < 0 ? "−" : "") + fmtBig(Math.abs(v)));
 /* Balina karti (Ar-Ge 24.12.2026): once tek cumlelik ozet + genel yon, sonra ilk 5 coin, ayrinti katlanir.
    Tutarlar tek bicimde (bin / milyon / milyar yazili; "B $" milyar sanilmasin). */
 const WHALE_TOP = 5;
-function usdShort(v) {
-  if (v === null || v === undefined) return "—";
-  const a = Math.abs(v), sg = v < 0 ? "−" : "";
-  if (a >= 1e9) return sg + TRF.num(a / 1e9, 1) + " milyar $";
-  if (a >= 1e6) return sg + TRF.num(a / 1e6, a >= 1e7 ? 0 : 1) + " milyon $";
-  if (a >= 1e3) return sg + TRF.num(a / 1e3, 0) + " bin $";
-  return sg + TRF.num(a, 0) + " $";
-}
+const usdShort = (v) => TRF.big(v);  // bin / milyon / milyar yazili
 function sideBar(longPct, big) {  // yesil = long payi, kirmizi = short payi; yuzdeler yazili
   const share = (v) => (v > 0 && v < 1 ? "%1'den az" : v < 100 && v > 99 ? "%99+" : "%" + Math.round(v));  // 1 hesap varken "%0" yazmasin
   return el("div", { class: "sidebar" + (big ? " big" : "") },
@@ -489,7 +485,7 @@ async function loadHL() {
       el("div", { class: "grow" }, el("div", { class: "sym small" }, c.coin), el("div", { class: "sub" }, "funding " + fpct8(c.funding_8h) + " · 24s " + fmtPct(c.change_pct, 1))),
       el("div", { class: "num small" }, fmtBig(c.oi_usd)))));
     const col = (rows) => { const n = el("div", { class: "list" }); if (!rows.length) n.append(empty("—")); rows.forEach((c) => n.append(el("div", { class: "row" }, el("div", { class: "grow sym small" }, c.coin), el("div", { class: "num small " + cls(c.funding_8h) }, fpct8(c.funding_8h))))); return n; };
-    m.append(g, el("h3", {}, "En büyük açık pozisyon"), oi, el("h3", {}, "Funding uç değerleri ", el("span", { class: "muted small" }, "(hacim > 5M$)")),
+    m.append(g, el("h3", {}, "En büyük açık pozisyon"), oi, el("h3", {}, "Funding uç değerleri ", el("span", { class: "muted small" }, "(hacim > 5 milyon $)")),
       el("div", { class: "two" }, col(x.highest_funding), col(x.lowest_funding)), el("div", { class: "hint" }, "", fresh(d.market)));
   }
   const p = $("hl-pred");
@@ -535,7 +531,7 @@ function renderMarkets() {
   const M = U.memes.map((c) => ({ ...c, _b: c.symbol }));
   const SC = state.mk.scan || new Set();
   const priceRow = (r) => el("div", { class: "row click", onclick: () => openChart(r.symbol) }, star(r._b),
-    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b, SC.has(r._b) ? el("span", { class: "small warn" }, "  🔍 tarayıcı") : ""), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume) + (r.listed ? " · " + r.listed.map((x) => x === r.venue ? x.toUpperCase() : x).join(", ") : ""))),
+    el("div", { class: "grow" }, el("div", { class: "sym" }, r._b, SC.has(r._b) ? el("span", { class: "small warn" }, "  tarayıcı") : ""), el("div", { class: "sub" }, "hacim " + fmtVol(r.quote_volume) + (r.listed ? " · " + r.listed.map((x) => x === r.venue ? x.toUpperCase() : x).join(", ") : ""))),
     el("div", { class: "num" }, el("div", null, fmtPx(r.last)), el("div", { class: "small " + cls(r.change_pct) }, fmtPct(r.change_pct))));
   const topRow = (c) => el("div", { class: "row click", onclick: () => openChart(c._b + "/USDT") }, star(c._b),
     el("div", { class: "grow" }, el("div", { class: "sym" }, c._b, el("span", { class: "muted small" }, c.rank ? "  #" + c.rank : "")), el("div", { class: "sub" }, c.name)),
@@ -585,43 +581,50 @@ function buildTfButtons() {
   const box = clear($("tfs"));
   TFS.forEach((tf) => box.append(el("button", { class: tf === state.tf ? "on" : "", onclick: () => { state.tf = tf; buildTfButtons(); loadChart(); } }, tf)));
 }
-function openChart(sym) {
+function selectCoin(sym, prev) {
   state.sym = sym;
-  setTimeout(startStream, 0);  // izleme listesine bu coin eklenir
+  if (prev) state.prevTab = prev;
   const sel = $("sym");
   if (![...sel.options].some((o) => o.value === sym)) sel.append(el("option", { value: sym }, base(sym)));  // tarayicidan gelen sembol
   sel.value = sym;
-  if (state.tab !== "coin") {
-    state.prevTab = state.tab;
-    history.pushState({ coin: sym }, "", "#coin");  // Android geri tusu onceki sekmeye doner
-  }
-  switchTab("coin");
+}
+function openChart(sym) {
+  selectCoin(sym, state.tab === "coin" ? null : state.tab);
+  setTimeout(startStream, 0);  // izleme listesine bu coin eklenir
+  if (state.tab !== "coin") history.pushState({ nav: 1, coin: sym, prev: state.prevTab }, "", "#coin");
+  showTab("coin");
 }
 function updateFavBtn() {
   const b = state.sym ? base(state.sym) : null;
   $("fav-toggle").textContent = b && favs().has(b) ? "★ Favoride" : "☆ Favori";
 }
 
+/* Grafik temasi: renkler style.css'ten, saat Turkiye (veri UTC kalir, yalniz etiket cevrilir). */
+function chartTheme() {
+  const grid = cssVar("--grid");
+  return {
+    autoSize: true,
+    layout: { background: { type: "solid", color: cssVar("--solid") }, textColor: cssVar("--muted"), fontSize: 12 },
+    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+    rightPriceScale: { borderColor: grid },
+    localization: { priceFormatter: (v) => TRF.px(v), timeFormatter: (t) => TRF.ts(t * 1000) },
+    timeScale: { borderColor: grid, timeVisible: true,
+      tickMarkFormatter: (t, type) => (type >= 3 ? TRF.clock(t * 1000) : TRF.ts(t * 1000).slice(0, 5)) },  // 3-4 = saat, 0-2 = gun
+  };
+}
 function ensureChart() {
   if (state.chart) return state.chart;
   const LW = window.LightweightCharts;
-  const chart = LW.createChart($("chart"), {
-    autoSize: true,
-    layout: { background: { type: "solid", color: "#121722" }, textColor: "#8b949e", fontSize: 11 },
-    grid: { vertLines: { color: "#1b2230" }, horzLines: { color: "#1b2230" } },
-    rightPriceScale: { borderColor: "#232b3b" },
-    timeScale: { borderColor: "#232b3b", timeVisible: true },
-    crosshair: { mode: 0 },
-  });
+  const chart = LW.createChart($("chart"), { ...chartTheme(), crosshair: { mode: 0 } });
   const s = {
-    candle: chart.addSeries(LW.CandlestickSeries, { upColor: "#26a69a", downColor: "#ef5350", borderVisible: false, wickUpColor: "#26a69a", wickDownColor: "#ef5350" }),
+    candle: chart.addSeries(LW.CandlestickSeries, { upColor: cssVar("--up"), downColor: cssVar("--down"), borderVisible: false, wickUpColor: cssVar("--up"), wickDownColor: cssVar("--down") }),
     vol: chart.addSeries(LW.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false }),
-    ema20: chart.addSeries(LW.LineSeries, { color: "#f0b429", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }),
-    ema50: chart.addSeries(LW.LineSeries, { color: "#4c8dff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }),
-    ema200: chart.addSeries(LW.LineSeries, { color: "#d2a8ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
-    vwap: chart.addSeries(LW.LineSeries, { color: "#8b949e", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }),
-    stUp: chart.addSeries(LW.LineSeries, { color: "#26a69a", lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
-    stDn: chart.addSeries(LW.LineSeries, { color: "#ef5350", lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
+    ema20: chart.addSeries(LW.LineSeries, { color: cssVar("--ema20"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }),
+    ema50: chart.addSeries(LW.LineSeries, { color: cssVar("--ema50"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }),
+    ema200: chart.addSeries(LW.LineSeries, { color: cssVar("--ema200"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
+    vwap: chart.addSeries(LW.LineSeries, { color: cssVar("--vwap"), lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }),
+    stUp: chart.addSeries(LW.LineSeries, { color: cssVar("--up"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
+    stDn: chart.addSeries(LW.LineSeries, { color: cssVar("--down"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false }),
   };
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
   state.chart = { chart, s, markers: null, priceLines: [] };
@@ -650,7 +653,8 @@ async function loadChart() {
     C.s.candle.setData(cs.map((c) => ({ time: c.t / 1000, open: c.o, high: c.h, low: c.l, close: c.c })));
     const lc = cs[cs.length - 1];  // H1: son mum canli fiyatla guncellenir (yalniz bu sembol)
     state.lastCandle = lc ? { sym: d.symbol, time: lc.t / 1000, open: lc.o, high: lc.h, low: lc.l, close: lc.c } : null;
-    C.s.vol.setData(cs.map((c) => ({ time: c.t / 1000, value: c.v, color: c.c >= c.o ? "rgba(38,166,154,.35)" : "rgba(239,83,80,.35)" })));
+    const upVol = cssVar("--up-vol"), downVol = cssVar("--down-vol");
+    C.s.vol.setData(cs.map((c) => ({ time: c.t / 1000, value: c.v, color: c.c >= c.o ? upVol : downVol })));
     C.s.ema20.setData(lineData(cs, d.ind.ema20));
     C.s.ema50.setData(lineData(cs, d.ind.ema50));
     C.s.ema200.setData(lineData(cs, d.ind.ema200));
@@ -666,7 +670,7 @@ async function loadChart() {
       const shortEntry = m.type === "entry" && m.side === "short";
       return {
         time: t, position: longEntry ? "belowBar" : "aboveBar",
-        color: m.type === "entry" ? (m.side === "long" ? "#26a69a" : "#ef5350") : "#f0b429",
+        color: m.type === "entry" ? (m.side === "long" ? cssVar("--up") : cssVar("--down")) : cssVar("--warn"),
         shape: longEntry ? "arrowUp" : shortEntry ? "arrowDown" : "circle",
         text: m.type === "entry" ? (m.side === "long" ? "L" : "S") : (m.pnl !== null && m.pnl !== undefined ? TRF.num(m.pnl, 2) : "X"),
       };
@@ -693,14 +697,14 @@ async function loadAnalysis() {
       el("div", { class: "k" }, "EMA200"), el("div", { class: "v" }, fmtPx(a.ema200)),
       el("div", { class: "k" }, "RSI / ADX"), el("div", { class: "v" }, TRF.num(a.rsi, 1) + " / " + TRF.num(a.adx, 1)),
       el("div", { class: "k" }, "ATR"), el("div", { class: "v" }, TRF.num(a.atr_pct, 2) + "%")));
-    box.append(el("ul", { class: "checks" }, a.checks.map(([n, ok]) => el("li", null, (ok ? "✅ " : "▫️ ") + n)),
-      a.blocks.map((b) => el("li", { class: "down" }, "⛔ " + b))));
+    box.append(el("ul", { class: "checks" }, a.checks.map(([n, ok]) => el("li", { class: ok ? "" : "muted" }, icon(ok ? "check" : "circle"), n)),
+      a.blocks.map((b) => el("li", { class: "down" }, icon("x"), b))));
     if (a.signal) {
       const s = a.signal;
       box.append(el("div", null, el("span", { class: "kind computed" }, "SİNYAL"),
         el("b", { class: s.side === "long" ? "up" : "down" }, s.side === "long" ? "LONG" : "SHORT"),
         " · giriş " + fmtPx(s.entry) + " · stop " + fmtPx(s.sl) + (s.tp ? " · hedef " + fmtPx(s.tp) : "")));
-      if (C) addLines(C, [[s.sl, "#ef5350", "Stop"], s.tp ? [s.tp, "#26a69a", "Hedef"] : null]);
+      if (C) addLines(C, [[s.sl, cssVar("--down"), "Stop"], s.tp ? [s.tp, cssVar("--up"), "Hedef"] : null]);
     } else if (a.plan) {
       const p = a.plan;
       const op = p.side === "long" ? "üstünde" : "altında";
@@ -709,7 +713,7 @@ async function loadAnalysis() {
         p.trigger !== null ? " · 2s mum " + fmtPx(p.trigger) + " " + op + " kapanırsa (" + fmtPct(p.distance_pct) + ")" : " · bölge " + fmtPx(p.zone_low) + "–" + fmtPx(p.zone_high),
         " · tahmini stop ≈ " + fmtPx(p.sl)));
       if (p.waiting_for.length) box.append(el("div", { class: "hint" }, "Ek şart: " + p.waiting_for.join("; ")));
-      if (C) addLines(C, [[p.trigger ?? p.entry, "#f0b429", "Tetik"], [p.sl, "#ef5350", "Tahmini stop"]]);
+      if (C) addLines(C, [[p.trigger ?? p.entry, cssVar("--warn"), "Tetik"], [p.sl, cssVar("--down"), "Tahmini stop"]]);
     }
     if (a.note) box.append(el("div", { class: "hint" }, a.note));
   } catch (e) { box.append(empty("Analiz alınamadı: " + e.message)); }
@@ -745,13 +749,13 @@ async function loadScanner() {
     scanData = r;
     const d = r.data;
     const info = clear($("scan-info"));
-    if (!d.enabled) { info.append("Tarayıcı kapalı (SCANNER_ENABLED=false)."); clear($("scan-list")); return; }
+    if (!d.enabled) { info.append("Tarayıcı kapalı."); clear($("scan-list")); return; }
     meta($("scan-meta"), r);
     const fb = { ok: d.ok && !!d.ts, stale: d.stale, age_s: d.age_s === null ? null : Math.round(d.age_s) };
     info.append(fresh(fb), " ",
       d.ts ? (d.scanned + " çift tarandı (" + d.liquid_pairs + "/" + d.total_pairs + " çift ≥ " + fmtVol(d.config.min_volume) + ") · " +
         d.timeframe + " mumlar · " + d.duration_s + " sn · her " + d.config.interval_min + " dk") : "İlk tarama sürüyor…",
-      d.running ? " · ⏳ tarama sürüyor" : "", d.error ? " · ⚠️ " + d.error : "");
+      d.running ? " · tarama sürüyor" : "", d.error ? " · " + d.error : "");
     renderScan();
   } catch (e) { clear($("scan-list")).append(empty("Hata: " + e.message)); }
 }
@@ -781,7 +785,7 @@ function renderScan() {
         Object.entries(h.evidence).map(([k, v]) => k.replace(/_/g, " ") + " " + evVal(v)).join(" · "))));
       ev.append(el("div", { class: "muted" }, "Mum: " + fmtTime(r.bar_ts) + (r.funding_8h !== null && r.funding_8h !== undefined ? " · funding " + TRF.num(r.funding_8h * 100, 4) + "%" : "") +
         (r.oi_change_24h !== null && r.oi_change_24h !== undefined ? " · OI 24s " + fmtPct(r.oi_change_24h, 1) : "")));
-      ev.append(el("button", { onclick: (e) => { e.stopPropagation(); openChart(r.symbol); } }, "📈 Grafikte aç"));
+      ev.append(el("button", { onclick: (e) => { e.stopPropagation(); openChart(r.symbol); } }, "Grafikte aç"));
       box.append(ev);
     }
   });
@@ -793,17 +797,18 @@ buildScanControls();
 /* ------------------------------------------------------------ islemler (onay + acil durdurma) */
 function toast(text, err) {
   const t = $("toast");
-  t.textContent = text;
+  t.textContent = noEmoji(text);
   t.className = "toast" + (err ? " err" : "");
   clearTimeout(state.timers.toast);
   state.timers.toast = setTimeout(() => t.classList.add("hidden"), err ? 9000 : 6000);
 }
-function confirmSheet({ title, body, okText, danger, requireText, requireAmount }) {
+function confirmSheet({ title, body, okText, danger, requireText, requireAmount, info }) {
   return new Promise((resolve) => {
     $("modal-title").textContent = title;
     const b = clear($("modal-body"));
     body.forEach((n) => b.append(n instanceof Node ? n : el("p", null, n)));
-    if (state.mode === "live") b.append(el("div", { class: "warnbox" }, "CANLI MOD: bu işlem gerçek parayla borsada emir gönderir."));
+    $("modal-cancel").classList.toggle("hidden", !!info);
+    if (state.mode === "live" && !info) b.append(el("div", { class: "warnbox" }, "CANLI MOD: bu işlem gerçek parayla borsada emir gönderir."));
     const inp = $("modal-input");
     inp.value = "";
     inp.classList.toggle("hidden", !requireText && !requireAmount);
@@ -836,6 +841,18 @@ function confirmSheet({ title, body, okText, danger, requireText, requireAmount 
     $("modal").classList.remove("hidden");
   });
 }
+/* "?" dugmesi: karttaki uzun aciklama (p.help) alt pencerede okunur, metin tek yerde (index.html) kalir. */
+function infoSheet(title, nodes) { return confirmSheet({ title, body: nodes, okText: "Tamam", info: true }); }
+function buildHelp() {
+  document.querySelectorAll(".card").forEach((card) => {
+    const ps = [...card.querySelectorAll("p.help")], h = card.querySelector("h2");
+    if (!ps.length || !h) return;
+    const title = h.textContent;
+    h.after(el("button", { class: "help-btn", "aria-label": title + ": açıklama",
+      onclick: () => infoSheet(title, ps.map((p) => el("p", null, p.textContent.replace(/\s+/g, " ").trim()))) }, el("b", null, "?")));
+  });
+}
+buildHelp();
 function nonce() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join(""); }
 async function act(action, args, btn) {
   if (!state.csrf) await loadStatus();
@@ -849,8 +866,8 @@ async function act(action, args, btn) {
     const j = await r.json();
     if (!r.ok) { toast("Reddedildi: " + (j.error || r.status), true); return null; }
     const d = j.data;
-    const extra = (d.messages || []).filter((m) => !m.startsWith("🖥")).slice(-3).join("\n");
-    const head = (d.ok === false ? "⚠️ " : d.ok === null ? "⏳ " : "✅ ") + d.message;
+    const extra = (d.messages || []).filter((m) => !m.includes("Panel islemi:")).slice(-3).join("\n");
+    const head = (d.ok === null ? "Bekliyor: " : "") + d.message;
     toast(d.ok && extra ? extra : head + (extra ? "\n" + extra : ""), d.ok === false);
     return d;
   } catch (e) { toast("Bağlantı hatası: " + e.message, true); return null; }
@@ -876,26 +893,26 @@ async function loadPending() {
     state.pending = r;
     const d = r.data;
     meta($("pend-meta"), r, d.auto_trade ? "oto işlem AÇIK" : "elle onay");
-    if (d.paused) box.append(el("div", { class: "warnbox" }, "Bot duraklatılmış: onaylasanız da yeni işlem açılmaz (Risk → Kontrol merkezi)."));
+    if (d.paused) box.append(el("div", { class: "warnbox" }, "Bot duraklatılmış: onaylasanız da yeni işlem açılmaz (Ayarlar → Kontrol merkezi)."));
     if (!d.pending.length) { box.append(empty(d.auto_trade ? "Oto işlem açık: sinyaller onaysız uygulanır." : "Onay bekleyen sinyal yok. Sinyal geldiğinde burada ve Telegram'da görünür.")); return; }
     d.pending.forEach((p) => {
       const left = p.expires_ms - Date.now();
       const side = p.side === "long" ? ["up", "LONG"] : ["down", "SHORT"];
-      const okB = el("button", { class: "btn ok" }, "✅ Pozisyonu aç");
-      const noB = el("button", { class: "btn no" }, "❌ Geç");
+      const okB = el("button", { class: "btn ok" }, icon("check"), "Pozisyonu aç");
+      const noB = el("button", { class: "btn no" }, icon("x"), "Geç");
       okB.addEventListener("click", async () => {
         const yes = await confirmSheet({ title: side[1] + " " + base(p.symbol) + " açılsın mı?", okText: "Pozisyonu aç",
           body: ["Giriş ≈ " + fmtPx(p.entry) + " (piyasa emri; fiyat sinyalden 0.5R'den fazla kaydıysa bot reddeder)",
-                 "Stop " + fmtPx(p.sl) + (p.tp ? " · Hedef " + fmtPx(p.tp) : " · Çıkış: Supertrend dönüşü"),
+                 "Stop " + fmtPx(p.sl) + (p.tp ? " · Hedef " + fmtPx(p.tp) : " · Trend dönünce çıkar"),
                  "Kalan süre: " + fmtLeft(p.expires_ms - Date.now())] });
         if (yes) act("approve", { pid: p.pid }, okB);
       });
       noB.addEventListener("click", async () => { if (await confirmSheet({ title: base(p.symbol) + " sinyali geçilsin mi?", body: [], okText: "Geç" })) act("reject", { pid: p.pid }, noB); });
       box.append(el("div", { class: "pend" },
         el("div", { class: "head" }, el("div", { class: "sym" }, el("span", { class: side[0] }, side[1] + " "), base(p.symbol)),
-          el("span", { class: "meta" }, "⏳ " + fmtLeft(left))),
+          el("span", { class: "meta" }, fmtLeft(left))),
         el("div", { class: "lv" }, el("div", null, el("span", null, "Giriş"), fmtPx(p.entry)), el("div", null, el("span", null, "Stop"), fmtPx(p.sl)),
-          el("div", null, el("span", null, "Hedef"), p.tp ? fmtPx(p.tp) : "ST dönüşü")),
+          el("div", null, el("span", null, "Hedef"), p.tp ? fmtPx(p.tp) : "trend dönünce")),
         el("div", { class: "actions" }, okB, noB)));
     });
   } catch (e) { box.append(empty("Hata: " + e.message)); }
@@ -908,16 +925,16 @@ async function loadControl() {
     const d = r.data;
     meta($("ctl-meta"), r);
     box.append(el("div", { class: "kv" },
-      el("div", { class: "k" }, "Yeni işlemler"), el("div", { class: "v " + (d.paused ? "warn" : "up") }, d.paused ? "⏸ Duraklatıldı" : "▶ Aktif"),
-      el("div", { class: "k" }, "Oto işlem"), el("div", { class: "v" }, d.auto_trade ? "🤖 AÇIK (onaysız)" : "🖐 Kapalı (elle onay)"),
+      el("div", { class: "k" }, "Yeni işlemler"), el("div", { class: "v " + (d.paused ? "warn" : "up") }, d.paused ? "Duraklatıldı" : "▶ Aktif"),
+      el("div", { class: "k" }, "Oto işlem"), el("div", { class: "v" }, d.auto_trade ? "AÇIK (onaysız)" : "Kapalı (elle onay)"),
       el("div", { class: "k" }, "Mod"), el("div", { class: "v" }, d.mode === "live" ? "CANLI" : "Simülasyon")));
-    const pauseB = el("button", { class: "btn" }, d.paused ? "▶ Sürdür" : "⏸ Duraklat");
+    const pauseB = el("button", { class: "btn" }, icon(d.paused ? "play" : "pause"), d.paused ? "Sürdür" : "Duraklat");
     pauseB.addEventListener("click", async () => {
       if (await confirmSheet({ title: d.paused ? "Bot sürdürülsün mü?" : "Yeni işlemler duraklatılsın mı?",
         body: [d.paused ? "Yeni sinyallerde işlem açılabilir. Üst üste kayıp sayacı sıfırlanır." : "Açık pozisyonlar borsadaki stoplarla korunmaya devam eder."] }))
         act(d.paused ? "resume" : "pause", {}, pauseB);
     });
-    const autoB = el("button", { class: "btn" }, d.auto_trade ? "🖐 Oto işlemi kapat" : "🤖 Oto işlemi aç");
+    const autoB = el("button", { class: "btn" }, icon(d.auto_trade ? "hand" : "auto"), d.auto_trade ? "Oto işlemi kapat" : "Oto işlemi aç");
     autoB.addEventListener("click", async () => {
       if (await confirmSheet({ title: d.auto_trade ? "Oto işlem kapatılsın mı?" : "Oto işlem açılsın mı?",
         body: [d.auto_trade ? "Her sinyal elle onay bekleyecek." : "Sinyaller ONAYSIZ uygulanır."], danger: !d.auto_trade }))
@@ -925,7 +942,7 @@ async function loadControl() {
     });
     box.append(el("div", { class: "actions" }, pauseB, autoB));
     const chk = el("input", { type: "checkbox", id: "estop-close" });
-    const estop = el("button", { class: "btn danger estop" }, "🚨 ACİL DURDURMA");
+    const estop = el("button", { class: "btn danger estop" }, icon("stop"), "ACİL DURDURMA");
     estop.addEventListener("click", async () => {
       const closeAll = chk.checked;
       const yes = await confirmSheet({ title: "ACİL DURDURMA", danger: true, okText: "DURDUR",
@@ -939,9 +956,6 @@ async function loadControl() {
 }
 
 /* ------------------------------------------------------------ sinyaller */
-const ACTION = { paper_reset: "simülasyon bakiyesi yeniden başlatıldı", opened: "pozisyon açıldı", awaiting_confirm: "onay bekliyor", user_skip: "geçildi", expired: "süresi doldu",
-  risk_reject: "risk kuralı reddi", skipped_open_position: "açık pozisyon nedeniyle atlandı",
-  skipped_max_positions: "pozisyon limiti nedeniyle atlandı", skipped_just_closed: "aynı mumda yeniden giriş yok" };
 async function loadSignals() {
   loadPending();
   try {
@@ -962,13 +976,13 @@ async function loadSignals() {
     const lg = clear($("siglog"));
     if (!r.data.log.length) lg.append(empty("Kayıt yok."));
     r.data.log.forEach((x) => lg.append(el("div", { class: "row" },
-      el("div", { class: "grow" }, el("div", { class: "sym" }, base(x.symbol) + (x.side ? " " + x.side.toUpperCase() : "")), el("div", { class: "sub" }, ACTION[x.action] || x.action)),
+      el("div", { class: "grow" }, el("div", { class: "sym" }, (x.symbol === "-" ? "Bot" : base(x.symbol)) + (x.side ? " " + x.side.toUpperCase() : "")), el("div", { class: "sub" }, x.text)),
       el("div", { class: "num small muted" }, fmtTime(x.ts)))));
   } catch (e) { clear($("signals")).append(empty("Hata: " + e.message)); }
 }
 
 /* ------------------------------------------------------------ bulgu karnesi */
-const SC_NAMES = { "Tumu (🟢+🔴)": "Tümü (🟢+🔴)", "🟢 yukselis yonlu": "🟢 yükseliş yönlü", "🔴 dusus yonlu": "🔴 düşüş yönlü" };
+const SC_NAMES = { "Tumu (+)": "Tümü", "yukselis yonlu": "▲ Yükseliş yönlü", "dusus yonlu": "▼ Düşüş yönlü" };  // anahtar: noEmoji(sunucu adi)
 async function loadScorecard() {
   try {
     const r = await api("scorecard");
@@ -984,11 +998,11 @@ async function loadScorecard() {
         any = true;
         const btc = g.btc_avg_pct === null || g.btc_avg_pct === undefined ? "" : " · BTC aynı yön " + fmtPct(g.btc_avg_pct, 2);
         box.append(el("div", { class: "row" },
-          el("div", { class: "grow" }, el("div", { class: "sym small" }, SC_NAMES[name] || name, g.enough ? "" : el("span", { class: "small muted" }, "  ⚠️ az örnek")),
+          el("div", { class: "grow" }, el("div", { class: "sym small" }, SC_NAMES[noEmoji(name)] || noEmoji(name), g.enough ? "" : el("span", { class: "small muted" }, "  az örnek")),
             el("div", { class: "sub wrap" }, "n=" + g.n + " · doğru yön %" + TRF.num(g.hit_pct, 0) + " · maliyeti aşan %" + TRF.num(g.beat_cost_pct, 0) + btc)),
           el("div", { class: "num small " + cls(g.net_avg_pct) }, "net " + fmtPct(g.net_avg_pct, 2))));
       });
-      if (hz.mixed.n) box.append(el("div", { class: "sub" }, "⚪ karışık: n=" + hz.mixed.n + " · ort. mutlak hareket %" + TRF.num(hz.mixed.avg_abs_pct, 2)));
+      if (hz.mixed.n) box.append(el("div", { class: "sub" }, "karışık: n=" + hz.mixed.n + " · ort. mutlak hareket %" + TRF.num(hz.mixed.avg_abs_pct, 2)));
       if (!any) box.append(empty("Henüz ölçülmüş bulgu yok."));
     });
   } catch (e) { clear($("scorecard")).append(empty("Hata: " + e.message)); }
@@ -1004,7 +1018,7 @@ async function loadExperiment() {
     meta($("ex-meta"), r);
     const d = r.data;
     if (d.live) { box.append(empty("Canlı modda kapalı.")); return; }
-    if (!d.active) { box.append(empty("Deney başlamadı: simülasyonda ve sabit şemada (RISK_MODE=fixed) bot açılınca başlar.")); return; }
+    if (!d.active) { box.append(empty("Deney başlamadı: simülasyonda ve sabit hedef/stop şemasında bot açılınca başlar.")); return; }
     box.append(el("div", { class: "sub" }, "Başlangıç " + fmtTime(d.since)));
     d.rows.forEach((x) => {
       const name = EX_NAMES[x.name] || x.name;
@@ -1013,7 +1027,7 @@ async function loadExperiment() {
           " · en büyük düşüş " + TRF.num(x.max_dd, 2) + " $ · en uzun kayıp serisi " + x.max_loss_streak + " · açık " + x.open
         : "Kapanan işlem yok · açık " + x.open;
       box.append(el("div", { class: "row" },
-        el("div", { class: "grow" }, el("div", { class: "sym small" }, name, x.n && !x.enough ? el("span", { class: "small muted" }, "  ⚠️ az örnek") : ""),
+        el("div", { class: "grow" }, el("div", { class: "sym small" }, name, x.n && !x.enough ? el("span", { class: "small muted" }, "  az örnek") : ""),
           el("div", { class: "sub wrap" }, sub)),
         el("div", { class: "num small " + cls(x.net) }, x.n ? fmtUsd(x.net) : "—")));
     });
@@ -1060,7 +1074,7 @@ async function loadPortfolio() {
         el("div", { class: "grow" },
           el("div", { class: "sym" }, base(t.symbol) + " ", el("span", { class: "pill " + t.side }, t.side.toUpperCase())),
           el("div", { class: "sub wrap" }, "giriş " + fmtPx(t.entry) + " · stop " + fmtPx(t.sl) +
-            (t.tp ? " · hedef " + fmtPx(t.tp) + (t.tp_roi !== null && t.tp_roi !== undefined ? " (hedefte " + TRF.num(t.tp_roi, 0, true) + "% ROI, brüt)" : "") : " · çıkış: Supertrend dönüşü") +
+            (t.tp ? " · hedef " + fmtPx(t.tp) + (t.tp_roi !== null && t.tp_roi !== undefined ? " (hedefte " + TRF.num(t.tp_roi, 0, true) + "% ROI, brüt)" : "") : " · trend dönünce çıkar") +
             " · liq " + fmtPx(t.liq))),
         el("div", { class: "num" }, el("div", { "data-pos-mark": String(t.id) }, fmtPx(t.mark)),
           el("div", { class: "small " + cls(t.upnl), "data-pos-upnl": String(t.id) }, posPnl(t)),
@@ -1099,8 +1113,7 @@ async function loadPortfolio() {
 function drawCurve(curve) {
   const LW = window.LightweightCharts;
   if (!state.curve) {
-    const ch = LW.createChart($("curve"), { autoSize: true, layout: { background: { type: "solid", color: "#121722" }, textColor: "#8b949e", fontSize: 10 },
-      grid: { vertLines: { visible: false }, horzLines: { color: "#1b2230" } }, timeScale: { timeVisible: true, borderColor: "#232b3b" }, rightPriceScale: { borderColor: "#232b3b" } });
+    const ch = LW.createChart($("curve"), chartTheme());
     state.curve = ch.addSeries(LW.BaselineSeries, { baseValue: { type: "price", price: 0 }, lineWidth: 2 });
   }
   const byTime = new Map(); // ayni saniyede kapanan islemlerde SON birikimli deger gecerli
@@ -1133,7 +1146,7 @@ async function loadRisk() {
     });
     box.append(el("div", { class: "kv" },
       el("div", { class: "k" }, "İşlem başı zarar"), el("div", { class: "v" }, d.per_trade + " $ · " + d.leverage + "x izole"),
-      el("div", { class: "k" }, "Durum"), el("div", { class: "v " + (d.paused ? "warn" : "up") }, d.paused ? "⏸ Duraklatıldı" : "▶ Aktif"),
+      el("div", { class: "k" }, "Durum"), el("div", { class: "v " + (d.paused ? "warn" : "up") }, d.paused ? "Duraklatıldı" : "▶ Aktif"),
       el("div", { class: "k" }, "Kilitli coinler"), el("div", { class: "v" }, d.blocked_symbols.length ? d.blocked_symbols.join(", ") : "yok")));
   } catch (e) { box.append(empty("Hata: " + e.message)); }
 }
@@ -1144,13 +1157,13 @@ function renderSystem(s) {
   meta($("sys-meta"), s);
   const box = clear($("system"));
   const kv = [
-    ["Mod", d.mode === "live" ? "CANLI" : "Paper (simülasyon)"], ["Borsa", d.exchange + (d.testnet ? " (demo)" : "")],
+    ["Mod", d.mode === "live" ? "CANLI" : "Simülasyon"], ["Borsa", d.exchange + (d.testnet ? " (demo)" : "")],
     ["Strateji", d.strategy + " · " + d.timeframe], ["Risk şeması", d.scheme + (d.fixed ? " · ayar değişince açık pozisyonların hedefi de güncellenir" : "")],
     ["Oto işlem", d.auto_trade ? "AÇIK" : "kapalı (onaylı)"], ["Duraklatma", d.paused ? "EVET" : "hayır"],
-    ["Borsa uzlaştırma", d.reconciled === null ? "—" : d.reconciled ? "✅ tamam" : "⏳ bekliyor"],
+    ["Borsa uzlaştırma", d.reconciled === null ? "—" : d.reconciled ? "tamam" : "bekliyor"],
     ["Son analiz", fmtTime(d.last_cycle_ms) + (d.cycle_seconds ? " (" + TRF.num(d.cycle_seconds, 0) + " sn)" : "")],
     ["Sonraki analiz", fmtTime(d.next_cycle_ms)], ["İzlenen coin", d.symbols.length + " (" + (d.universe_source || "sabit liste") + ")"],
-    ["Coin verisi", d.universe_error ? "⚠️ " + d.universe_error : "✅"], ["Panel açık", Math.round(d.dashboard_uptime_s / 60) + " dk"],
+    ["Coin verisi", d.universe_error || "tamam"], ["Saat", "Türkiye (UTC+3)"], ["Panel açık", Math.round(d.dashboard_uptime_s / 60) + " dk"],
   ];
   box.append(el("div", { class: "kv" }, kv.map(([k, v]) => [el("div", { class: "k" }, k), el("div", { class: "v" }, v)])));
   renderVault(d);
@@ -1173,11 +1186,11 @@ function renderVault(d) {
       p("Canlıya geçmeden önce Termux'ta: ", el("code", {}, "python main.py kasa olustur")),
       p(el("span", { class: "muted" }, "Anahtarlar AES-256-GCM ile şifrelenir; parola hiçbir yere kaydedilmez.")));
   } else if (d.vault === "present") {
-    box.append(p("✅ Kasa var (şifreli). Simülasyon modunda kullanılmıyor."),
+    box.append(p("Kasa var (şifreli). Simülasyon modunda kullanılmıyor."),
       p(el("span", { class: "muted" }, "Canlı modda bot kilitli açılır; parolayı buradan girersiniz.")));
   } else if (d.vault === "locked") {
     const inp = el("input", { type: "password", id: "vault-pass", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Kasa parolası", maxlength: "256" });
-    const btn = el("button", { class: "btn primary" }, "🔓 Kilidi aç");
+    const btn = el("button", { class: "btn primary" }, icon("unlock"), "Kilidi aç");
     const go = async () => {
       const v = inp.value;
       inp.value = "";  // parola sayfada tutulmaz
@@ -1187,11 +1200,11 @@ function renderVault(d) {
     };
     btn.addEventListener("click", go);
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-    box.append(el("div", { class: "warnbox" }, "🔒 Kasa KİLİTLİ: yeni işlem, stop bekçisi ve uzlaştırma çalışmıyor. Açık pozisyonların stopları borsada duruyor."),
+    box.append(el("div", { class: "warnbox" }, "Kasa KİLİTLİ: yeni işlem, stop bekçisi ve uzlaştırma çalışmıyor. Açık pozisyonların stopları borsada duruyor."),
       inp, el("div", { class: "actions" }, btn),
       p(el("span", { class: "muted" }, "Parola yalnızca bu telefondaki bota gider, kaydedilmez. Telegram'a asla yazmayın. 3 hatalı denemeden sonra bekleme süresi uygulanır.")));
   } else {
-    const btn = el("button", { class: "btn" }, "🔒 Kasayı kilitle");
+    const btn = el("button", { class: "btn" }, icon("lock"), "Kasayı kilitle");
     btn.addEventListener("click", async () => {
       if (await confirmSheet({ title: "Kasa kilitlensin mi?", danger: true, okText: "Kilitle",
         body: ["• Anahtarlar bellekten silinir", "• Yeni işlem, stop bekçisi ve uzlaştırma durur", "• Açık pozisyonların stopları borsada kalır", "• Tekrar açmak için parola gerekir"] })) {
@@ -1199,24 +1212,24 @@ function renderVault(d) {
         if (r && r.ok) { state.vaultKey = null; loadStatus(); }
       }
     });
-    box.append(p("🔓 Kasa açık — anahtarlar yalnızca bellekte, diskte şifreli."), el("div", { class: "actions" }, btn));
+    box.append(p("Kasa açık — anahtarlar yalnızca bellekte, diskte şifreli."), el("div", { class: "actions" }, btn));
   }
 }
 
 /* ------------------------------------------------------------ uygulama (PWA) */
 let installPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; renderInstall(); });
-window.addEventListener("appinstalled", () => { installPrompt = null; toast("✅ Uygulama ana ekrana kuruldu"); renderInstall(); });
+window.addEventListener("appinstalled", () => { installPrompt = null; toast("Uygulama ana ekrana kuruldu"); renderInstall(); });
 function renderInstall() {
   const box = clear($("install"));
   const standalone = window.matchMedia("(display-mode: standalone)").matches;
-  if (standalone) box.append(el("p", {}, "✅ Uygulama olarak çalışıyor."));
+  if (standalone) box.append(el("p", {}, "Uygulama olarak çalışıyor."));
   else if (installPrompt) {
-    const b = el("button", { class: "btn primary" }, "📲 Uygulamayı ana ekrana kur");
+    const b = el("button", { class: "btn primary" }, icon("phone"), "Uygulamayı ana ekrana kur");
     b.addEventListener("click", async () => { installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; renderInstall(); });
     box.append(b);
   } else box.append(el("p", { class: "small" }, "Chrome menüsü ⋮ → “Uygulamayı yükle” veya “Ana ekrana ekle”. Kurulunca kendi simgesiyle, tarayıcı çubuğu olmadan açılır."));
-  box.append(el("p", { class: "hint" }, "Uygulama Termux'taki bota bağlanır. Bot kapalıysa uygulama açılır ama “bağlantı yok” der ve eski veriyi canlı gibi göstermez. Güncellemeler update.sh ile otomatik gelir."));
+  box.append(el("p", { class: "hint" }, "Uygulama Termux'taki bota bağlanır. Bot kapalıysa uygulama açılır ama “bağlantı yok” der ve eski veriyi canlı gibi göstermez. Yeni sürüm, bot güncellenince otomatik gelir."));
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => null);
 
@@ -1248,14 +1261,14 @@ async function loadDemo() {
       .forEach(([l, v, c]) => g.append(el("div", { class: "stat" }, el("div", { class: "l" }, l), el("div", { class: "v small " + c }, v))));
     sum.append(g);
     const box = clear($("demo-pos"));
-    if (!d.positions.length) box.append(empty("Açık demo pozisyon yok. 📈 Yeni işlem ile bir coin seçip açın."));
+    if (!d.positions.length) box.append(empty("Açık demo pozisyon yok. Yeni işlem ile bir coin seçip açın."));
     d.positions.forEach((p) => {
       const warn = p.liq_dist_pct !== null && p.liq_dist_pct < 2;
       box.append(el("div", { class: "row" },
         el("div", { class: "grow click", onclick: () => openChart(p.symbol) },
           el("div", { class: "sym" }, base(p.symbol) + " ", el("span", { class: "pill " + p.side }, p.side.toUpperCase() + " " + p.leverage + "x")),
           el("div", { class: "sub wrap" }, "giriş " + fmtPx(p.entry) + " · şimdi " + (p.price ? fmtPx(p.price) : "—") + " · marjin " + usd(p.margin, 0) + " · nominal " + usd(p.notional, 0)),
-          el("div", { class: "sub wrap" + (warn ? " down" : "") }, (warn ? "⚠️ " : "") + "liq ~" + fmtPx(p.liq) + (p.liq_dist_pct === null ? "" : " (%" + TRF.num(p.liq_dist_pct, 1) + " uzakta)") +
+          el("div", { class: "sub wrap" + (warn ? " down" : "") }, "liq ~" + fmtPx(p.liq) + (p.liq_dist_pct === null ? "" : " (%" + TRF.num(p.liq_dist_pct, 1) + " uzakta)") +
             (p.sl ? " · stop " + fmtPx(p.sl) : "") + (p.tp ? " · hedef " + fmtPx(p.tp) : ""))),
         el("div", { class: "right" },
           el("div", { class: "num " + cls(p.pnl) }, fmtUsd(p.pnl)),
@@ -1347,22 +1360,22 @@ async function loadDiag() {
       box.append(el("div", { class: "row" },
         el("div", { class: "grow" }, el("div", { class: "sym small" }, x.label),
           el("div", { class: "sub" }, "Telegram " + x.telegram + " · Panel " + panelText)),
-        el("div", { class: "num " + (same ? "up" : "down") }, same ? "✅ aynı" : "❌ farklı")));
+        el("div", { class: "num " + (same ? "up" : "down") }, same ? "aynı" : "farklı")));
     });
     box.prepend(el("div", { class: d.parity.length ? (allSame ? "okbox" : "warnbox") : "empty" },
-      !d.parity.length ? "Veritabanı henüz yok." : allSame ? "✅ Panel ve Telegram aynı sayıları gösteriyor (" + d.mode + ")."
-        : "❌ Fark var. Ekran görüntüsünü gönderin; işlem yapmayın, önce kontrol edelim."));
+      !d.parity.length ? "Veritabanı henüz yok." : allSame ? "Panel ve Telegram aynı sayıları gösteriyor."
+        : "Fark var. Ekran görüntüsünü gönderin; işlem yapmayın, önce kontrol edelim."));
     if (d.note) box.append(el("div", { class: "hint" }, d.note));
     // H0 hiz olcumu: telefondaki gercek sureler
-    box.append(el("h3", { class: "mt8" }, "⚡ Hız"));
+    box.append(el("h3", { class: "mt8" }, "Hız"));
     const fv = Object.entries(d.feed || {});
     const wsOn = fv.some(([, x]) => x.ws && x.ws.state === "canli");
-    box.append(el("div", { class: "sub wrap" }, "Canlı akış: " + (liveOk() ? "✅ bağlı (" + (wsOn ? "WebSocket, 1 sn" : "yoklama, 2 sn") + ")"
-      : d.feed_active ? "⏳ bağlanıyor" : "kapalı (yoklama 20 sn)")));
+    box.append(el("div", { class: "sub wrap" }, "Canlı akış: " + (liveOk() ? "bağlı (" + (wsOn ? "WebSocket, 1 sn" : "yoklama, 2 sn") + ")"
+      : d.feed_active ? "bağlanıyor" : "kapalı (yoklama 20 sn)")));
     fv.forEach(([v, x]) => box.append(el("div", { class: "row" },
       el("div", { class: "grow" }, el("div", { class: "sym small" }, v + " fiyat akışı"),
         el("div", { class: "sub" }, x.n + " coin · borsa gidiş-dönüş " + (x.rtt_ms === null ? "—" : x.rtt_ms + " ms") + (x.errors ? " · hata " + x.errors : "")),
-        x.ws ? el("div", { class: "sub" }, "WebSocket: " + ({ canli: "✅ canlı", bagli: "⏳ bağlandı", hata: "⚠️ hata, REST yedeği", kapali: "kapalı" }[x.ws.state] || x.ws.state)
+        x.ws ? el("div", { class: "sub" }, "WebSocket: " + ({ canli: "canlı", bagli: "bağlandı", hata: "hata, REST yedeği", kapali: "kapalı" }[x.ws.state] || x.ws.state)
           + " · " + x.ws.msgs + " mesaj" + (x.ws.errors ? " · " + x.ws.errors + " kopma" : "")) : null),
       el("div", { class: "num small" }, TRF.age(x.ts ? x.ts * 1000 : null)))));
     (d.perf || []).filter((x) => x.name !== "diag").forEach((x) => box.append(el("div", { class: "row" },
@@ -1418,7 +1431,7 @@ function setLiveText(node, txt, value) {
 function applyTick(d) {
   live.tick = d; live.last = Date.now();
   $("dot").classList.add("live");
-  $("dot").title = "canlı · " + new Date(d.ts).toISOString().slice(11, 19) + " UTC";
+  $("dot").title = "canlı · " + TRF.clock(d.ts);
   d.positions.forEach((p) => {
     if (p.mark === null || p.mark === undefined) return;  // fiyat yoksa eski deger kalir (uydurulmaz)
     document.querySelectorAll('[data-pos-mark="' + p.id + '"]').forEach((n) => setLiveText(n, fmtPx(p.mark), 0));
@@ -1443,15 +1456,13 @@ function applyTick(d) {
 
 const LOADERS = { home: loadHome, markets: loadMarket, coin: loadCoin, scanner: loadScannerTab, portfolio: loadPortfolioTab, settings: loadSettings };
 const TITLES = { home: "ORION", markets: "Piyasalar", scanner: "Tarayıcı", portfolio: "Portföy", settings: "Ayarlar" };
-function switchTab(tab) {
-  if (!LOADERS[tab]) tab = "home";
+function showTab(tab) {  // yalniz cizer; gecmisi switchTab / openChart / popstate yonetir
   state.tab = tab;
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + tab));
   const navTab = tab === "coin" ? state.prevTab : tab;
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === navTab));
   $("back").classList.toggle("hidden", tab !== "coin");
   $("title").textContent = tab === "coin" ? base(state.sym || "") : TITLES[tab];
-  if (tab !== "coin" && location.hash !== "#" + tab) history.replaceState({ tab }, "", "#" + tab);
   window.scrollTo(0, 0);
   LOADERS[tab]();
   clearInterval(state.timers.tab);
@@ -1459,22 +1470,35 @@ function switchTab(tab) {
   state.timers.tab = setInterval(() => { if (!document.hidden && !(liveOk() && (state.polls = (state.polls || 0) + 1) % 3)) LOADERS[state.tab](); },
     tab === "coin" ? 30000 : 20000);
 }
+/* Geri tusu sirasi: acik pencere -> coin sayfasi -> sekme -> Ana Sayfa -> cikis. Gecmiste Ana Sayfa hep en alttadir;
+   uzerinde en cok bir sekme, onun uzerinde coin sayfasi durur. */
+function switchTab(tab) {
+  if (!LOADERS[tab] || tab === "coin") tab = "home";
+  if (state.tab === "coin") { state.navTo = tab; history.back(); return; }   // once coin kaydindan cik, sonra gec
+  if (tab === state.tab) { showTab(tab); return; }
+  if (tab === "home") { history.back(); return; }
+  history[state.tab === "home" ? "pushState" : "replaceState"]({ nav: 1, tab }, "", "#" + tab);
+  showTab(tab);
+}
 window.addEventListener("popstate", () => {
   if (state.modalPop) { state.modalPop(); return; }
-  if (state.tab === "coin") switchTab(state.prevTab || "markets");
-  else { const t = location.hash.slice(1); if (LOADERS[t] && t !== "coin") switchTab(t); }
+  const h = history.state || {}, to = state.navTo;
+  state.navTo = null;
+  if (to) { state.tab = h.tab || "home"; switchTab(to); return; }
+  if (h.coin) selectCoin(h.coin, h.prev);
+  showTab(h.coin ? "coin" : h.tab || "home");
 });
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
-  if (state.tab === "coin") { state.prevTab = b.dataset.tab; history.back(); } else switchTab(b.dataset.tab);
+  switchTab(b.dataset.tab);
 }));
 $("back").addEventListener("click", () => history.back());
 $("lockbar").addEventListener("click", () => switchTab("settings"));
-$("sym").addEventListener("change", (e) => { state.sym = e.target.value; $("title").textContent = base(state.sym); updateFavBtn(); loadChart(); });
+$("sym").addEventListener("change", (e) => { state.sym = e.target.value; history.replaceState({ nav: 1, coin: state.sym, prev: state.prevTab }, "", "#coin"); $("title").textContent = base(state.sym); updateFavBtn(); loadChart(); });
 $("fav-toggle").addEventListener("click", () => { if (state.sym) toggleFav(base(state.sym)); });
 $("mk-search").addEventListener("input", () => renderMarkets());
 $("mk-sort").addEventListener("change", () => renderMarkets());
 $("diag-run").addEventListener("click", () => loadDiag());
-setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
+setInterval(() => { $("clock").textContent = TRF.clock(Date.now()); }, 1000);
 setInterval(() => { if (!document.hidden) { loadStatus(); loadPendingBadge(); } }, 15000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopStream(); return; }   // arka planda akis kapali: panel borsaya istek atmaz
@@ -1482,6 +1506,14 @@ document.addEventListener("visibilitychange", () => {
 });
 loadPendingBadge();
 buildTfButtons();
-const startTab = location.hash.slice(1);
+{  // acilis: yenilemede (gecmis kaydi varsa) ayni yerde kal; ilk acilista Ana Sayfa en alta konur
+  const h = (history.state && history.state.nav && history.state) || {}, hash = location.hash.slice(1);
+  if (h.coin) { selectCoin(h.coin, h.prev); state.tab = "coin"; }
+  else if (LOADERS[h.tab]) state.tab = h.tab;
+  else {
+    history.replaceState({ nav: 1, tab: "home" }, "", "#home");
+    if (LOADERS[hash] && !["home", "coin"].includes(hash)) { history.pushState({ nav: 1, tab: hash }, "", "#" + hash); state.tab = hash; }
+  }
+}
 startStream();  // akis ekranlardan once: ilk yukleme de canli fiyatla (sunucu akisi hemen baslatir)
-loadStatus().then(() => switchTab(LOADERS[startTab] && startTab !== "coin" ? startTab : "home"));
+loadStatus().then(() => showTab(state.tab));

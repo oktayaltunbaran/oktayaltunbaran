@@ -186,7 +186,7 @@ class TestApiFromFeed(unittest.TestCase):
         self.e.api._md = None
         self.e.api._md_factory = lambda: (_ for _ in ()).throw(AssertionError("ccxt yoluna girildi"))
         r = self.e.api.prices()
-        self.assertIn("canli akis", r["source"])
+        self.assertIn("canlı akış", r["source"])
         self.assertTrue(all(x["last"] for x in r["data"]))
 
 
@@ -283,7 +283,7 @@ class TestLeaseOnFirstLoad(unittest.TestCase):
         e.api._md = None
         e.api._md_factory = lambda: (_ for _ in ()).throw(AssertionError("ccxt yoluna girildi"))
         r = e.api.prices()
-        self.assertIn("canli akis", r["source"])
+        self.assertIn("canlı akış", r["source"])
         self.assertTrue(e.api.feed.active)                      # kira suresince calisir
         p = e.api.positions()["data"]
         self.assertTrue(all(x["mark"] for x in p))
@@ -336,7 +336,7 @@ class TestOverviewFast(unittest.TestCase):
         d = self.e.api.overview()["data"]
         self.assertLess(time.time() - t0, 1.45)                 # paralel: 2 x 1 sn sirayla degil
         self.assertTrue(all(d[k]["ok"] for k in ("global", "trending", "movers", "funding", "open_interest")))
-        self.assertIn("canli akis", d["movers"]["source"])        # hareketliler akistan (borsaya istek yok)
+        self.assertIn("canlı akış", d["movers"]["source"])        # hareketliler akistan (borsaya istek yok)
         self.assertEqual(self.e.venue.calls.count("24h"), 1)    # yalniz akisin kendi ilk okumasi
         for k in ("global", "trending", "funding", "oi"):
             self.e.api._blocks[k]["fetched"] -= 10_000          # vadesi gecti
@@ -383,7 +383,7 @@ class TestPerpsFromFeed(unittest.TestCase):
         t0 = time.time()
         r = e.api.perps()
         self.assertLess(time.time() - t0, 2.0)
-        self.assertIn("canli akis", r["source"])
+        self.assertIn("canlı akış", r["source"])
         rows = {x["symbol"]: x for x in r["data"]}
         self.assertEqual(rows["BTC/USDT"]["venue"], "binance")          # islem borsasi oncelikli
         self.assertEqual(rows["BTC/USDT"]["last"], 100.0)

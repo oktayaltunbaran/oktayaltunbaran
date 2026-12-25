@@ -29,10 +29,19 @@ const TRF = (() => {
   const usd = (v) => num(v, 2, true);
   const money = (v) => num(v, 2);
   const g = (v) => (bad(v) ? "—" : strip(num(v, 4)));
-  function ts(ms) {  // "22.12 04:32 UTC" (bot/fmt.ts_str ile ayni)
-    if (!ms) return "—";
-    const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
-    return p(d.getUTCDate()) + "." + p(d.getUTCMonth() + 1) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + " UTC";
+  const p2 = (n) => String(n).padStart(2, "0");
+  const dm = (d) => p2(d.getUTCDate()) + "." + p2(d.getUTCMonth() + 1) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes());
+  const TR_MS = 3 * 3600 * 1000;  // Turkiye UTC+3 (yaz saati yok); telefonun saat dilimine bagli degil
+  const ts = (ms) => (ms ? dm(new Date(ms + TR_MS)) : "—");           // "22.12 07:32" (bot/fmt.ts_str ile ayni)
+  const utc = (ms) => (ms ? dm(new Date(ms)) + " UTC" : "—");         // ayrinti (bot/fmt.utc_str)
+  const clock = (ms) => (ms ? dm(new Date(ms + TR_MS)).slice(6) : "—");  // "07:32"
+  function big(v) {  // buyuk tutar, birim yazili (bot/fmt.big ile ayni)
+    if (bad(v)) return "—";
+    const a = Math.abs(v), sg = v < 0 ? "-" : "";
+    for (const [lim, name] of [[1e12, "trilyon"], [1e9, "milyar"], [1e6, "milyon"]])
+      if (a >= lim) { const x = a / lim; return sg + num(x, lim === 1e12 ? 2 : x >= 100 || (lim === 1e6 && x >= 10) ? 0 : 1) + " " + name + " $"; }
+    if (a >= 1e3) return sg + num(a / 1e3, 0) + " bin $";
+    return (num(a, 0) === "0" ? "" : sg) + num(a, 0) + " $";
   }
   function age(ms, now) {  // veri yasi: "az önce" · "12 sn önce" · "3 dk önce" · "2 sa önce" · 1 gunden eskiyse tarih
     if (!ms) return "—";
@@ -43,6 +52,6 @@ const TRF = (() => {
     if (s < 86400) return Math.floor(s / 3600) + " sa önce";
     return ts(ms);
   }
-  return { num, px, pct, usd, money, g, ts, age };
+  return { num, px, pct, usd, money, g, big, ts, utc, clock, age };
 })();
 if (typeof module !== "undefined") module.exports = TRF;

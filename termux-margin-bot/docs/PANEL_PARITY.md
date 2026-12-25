@@ -31,7 +31,7 @@ Tarih: 22.12.2026 · Görev: `docs/PANEL_ARGE_PROMPT.md` v2, P3. Bu belgeyle kod
 | 18 | Bulgu karnesi | `scanner.scorecard.report` | aynı fonksiyon | `scan_*` | Aynı |
 | 19 | Şema deneyi / R5 | `shadow.report(conn)` | `shadow.report(conn, "paper")` | `shadow_trades`, `trades` | Aynı (varsayılan mod paper) |
 | 20 | Kapatma | `close_trade` / `close_many` (P1) | aynı fonksiyonlar | `trades` | Aynı (P1'de birleşti) |
-| 21 | Zaman | "22.12 04:32 UTC" | "22/12 04:32 UTC" (tarayıcıya göre) | `*_at` (ms) | **Farklı biçim (F1)** |
+| 21 | Zaman | "22.12 07:32" (Türkiye) | aynı; UTC, yaş yazısının ipucu metninde (telefonda görünmeyebilir) | `*_at` (ms, UTC) | Aynı (Faz 1, 25.12.2026) |
 
 ## 2. Fark listesi (önem sırasıyla)
 
@@ -62,7 +62,7 @@ Tarih: 22.12.2026 · Görev: `docs/PANEL_ARGE_PROMPT.md` v2, P3. Bu belgeyle kod
 
 ## 5. P4 sonucu (22.12.2026)
 
-Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,00229285` · `+8,04` · `22.12 04:32 UTC`).
+Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,00229285` · `+8,04` · `22.12 07:32`, Faz 1'den beri Türkiye saati; büyük tutar `fmt.big` = `TRF.big`: "9,0 milyar $").
 
 | Kod | Durum | Nasıl |
 |---|---|---|

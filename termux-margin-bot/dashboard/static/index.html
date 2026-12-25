@@ -12,15 +12,44 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true">  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L21 21"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12M16 13.5h.01"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+  <symbol id="i-candles" viewBox="0 0 24 24"><path d="M7 4v3M7 15v5M5 7h4v8H5zM17 3v4M17 13v5M15 7h4v6h-4z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 9c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2M2 15c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 8h6M9 12h6"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M4 7h16M4 7l-2 6h5zM20 7l-3 6h5z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l2.5-7 5 14 2.5-7h5"/></symbol>
+  <symbol id="i-practice" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM7 10.5V16c3 2.5 7 2.5 10 0v-5.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8a7 7 0 0 1-7 7c-3 0-4.500-1.500-6-4.500L3 13.500a1.500 1.500 0 0 1 2.600-1.500L8 15"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l9-11h-6.500z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.500 3h7L21 8.500v7L15.500 21h-7L3 15.500v-7zM12 8v5M12 16h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><path d="M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v5.500c0 5-3.500 8-8 9.500-4.500-1.500-8-4.500-8-9.500V6zM8.500 12l2.500 2.500 4.500-5"/></symbol>
+</svg>
 <header class="top">
-  <button id="back" class="back hidden" aria-label="Geri">‹</button>
+  <button id="back" class="back hidden" aria-label="Geri"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
   <div id="title" class="brand">ORION</div>
   <span id="mode" class="badge">…</span>
-  <span id="dot" class="dot" title="baglanti"></span>
+  <span id="dot" class="dot" title="bağlantı"></span>
   <span id="clock" class="muted small"></span>
 </header>
 <div id="offline" class="offbar hidden"></div>
-<button id="lockbar" class="lockbar hidden">🔒 Kasa kilitli — canlı işlemler durdu. Açmak için dokunun.</button>
+<button id="lockbar" class="lockbar hidden"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>Kasa kilitli: canlı işlemler durdu. Açmak için dokunun.</span></button>
 
 <main>
   <!-- ======================================================== ANA SAYFA -->
@@ -38,8 +67,8 @@
     <div id="home-pnl" class="grid"></div>
     <div id="home-pending" class="card hidden"></div>
     <div class="card glass">
-      <div class="card-h"><h2>🎯 Takip: giriş seviyeleri</h2><span id="watch-meta" class="meta"></span></div>
-      <p class="hint">Botun son taramasına göre bir sonraki Supertrend girişine en yakın coinler. Kesikli çizgi giriş tetiği:
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Takip: giriş seviyeleri</h2><span id="watch-meta" class="meta"></span></div>
+      <p class="hint help">Botun son taramasına göre bir sonraki Supertrend girişine en yakın coinler. Kesikli çizgi giriş tetiği:
         2 saatlik mum bu seviyenin ötesinde kapanırsa bot sinyal üretir (risk kontrolleri ayrıca uygulanır). Tetik mum içinde
         biraz kayabilir; kesin değer mum kapanışında. Grafik bu ekran açıkken gelen canlı fiyatlardır. Dokun: tam grafik.</p>
       <div id="watch" class="list"></div>
@@ -50,18 +79,18 @@
       <div id="home-fg" class="card glass mini"></div>
     </div>
     <div class="card glass ai-card">
-      <div class="card-h"><h2>✦ Yapay zekâ piyasa özeti</h2><span class="pill soon">Yakında</span></div>
+      <div class="card-h"><h2>Yapay zekâ piyasa özeti</h2><span class="pill soon">Yakında</span></div>
       <p class="hint">Özet bir sonraki aşamada yalnızca bu uygulamanın gerçek verisinden üretilecek; işlem açamayacak ve giriş bölgesi önermeyecek.</p>
     </div>
     <div class="qnav">
-      <button data-go="markets"><i>📊</i><span>Piyasalar</span></button>
-      <button data-go="portfolio" data-anchor="positions"><i>🕯️</i><span>İşlemler</span></button>
-      <button data-go="scanner"><i>🔍</i><span>AI Tarayıcı</span></button>
-      <button data-go="markets" data-anchor="hl-whales"><i>🐋</i><span>Balina takibi</span></button>
-      <button data-go="portfolio"><i>👛</i><span>Portföy</span></button>
-      <button data-go="scanner" data-anchor="experiment"><i>🧪</i><span>Araştırma Lab</span></button>
+      <button data-go="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasalar</span></button>
+      <button data-go="portfolio" data-anchor="positions"><svg class="ic" aria-hidden="true"><use href="#i-candles"/></svg><span>İşlemler</span></button>
+      <button data-go="scanner"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Tarayıcı</span></button>
+      <button data-go="markets" data-anchor="hl-whales"><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg><span>Balina takibi</span></button>
+      <button data-go="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>Portföy</span></button>
+      <button data-go="scanner" data-anchor="experiment"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span>Araştırma Lab</span></button>
     </div>
-    <div class="trust">🛡️ Güvenli &amp; kontrol sizin elinizde <span class="muted">· yalnız bu telefonda (127.0.0.1)</span></div>
+    <div class="trust"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg> Güvenli &amp; kontrol sizin elinizde <span class="muted">· yalnız bu telefonda (127.0.0.1)</span></div>
     <div class="card">
       <div class="card-h"><h2>Piyasa</h2><span id="ov-meta" class="meta"></span></div>
       <div id="ov-global" class="grid"></div>
@@ -88,7 +117,7 @@
       </div>
     </div>
     <div class="card" id="mk-fav-card">
-      <div class="card-h"><h2>★ Favoriler</h2></div>
+      <div class="card-h"><h2>Favoriler</h2></div>
       <div id="mk-fav" class="list"></div>
     </div>
     <div class="card" id="mk-perps-card">
@@ -106,7 +135,7 @@
     </div>
     <div class="card" id="mk-meme-card">
       <div class="card-h"><h2>Meme coinler</h2><span id="meme-meta" class="meta"></span></div>
-      <p class="hint">Güvenlik etiketi kontrat ve holder riskini ölçer, fiyat riskini ölçmez.</p>
+      <p class="hint help">Güvenlik etiketi kontrat ve holder riskini ölçer, fiyat riskini ölçmez.</p>
       <div id="memes" class="list"></div>
     </div>
     <div class="card" id="mk-deriv-card">
@@ -117,14 +146,14 @@
     </div>
     <div class="card" id="mk-hl-card">
       <div class="card-h"><h2>Hyperliquid · açık pozisyon &amp; funding</h2><span id="hl-meta" class="meta"></span></div>
-      <p class="hint">Hyperliquid'in herkese açık verisi. Funding 8 saat eşdeğeri (Hyperliquid saatlik öder). Yalnız bilgi: botun kararlarına girmez.</p>
+      <p class="hint help">Hyperliquid'in herkese açık verisi. Funding 8 saat eşdeğeri (Hyperliquid saatlik öder). Yalnız bilgi: botun kararlarına girmez.</p>
       <div id="hl-market"></div>
       <h3>Borsalar arası funding farkı <span class="muted small">(8s eşdeğeri · tahmini sonraki)</span></h3>
       <div id="hl-pred" class="list"></div>
     </div>
     <div class="card" id="mk-whale-card">
-      <div class="card-h"><h2>🐋 Balina takibi · Hyperliquid</h2><span id="whale-meta" class="meta"></span></div>
-      <p class="hint">Son 30 günde en çok kazanan aktif hesapların AÇIK pozisyonları (blokzincir herkese açık). Geçmiş başarı
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg>Balina takibi · Hyperliquid</h2><span id="whale-meta" class="meta"></span></div>
+      <p class="hint help">Son 30 günde en çok kazanan aktif hesapların AÇIK pozisyonları (blokzincir herkese açık). Geçmiş başarı
         gelecek kazancı göstermez; ORION testlerinde trader verisi sinyal olarak tutmadı. Bilgi amaçlıdır.</p>
       <div id="hl-whales"></div>
     </div>
@@ -146,7 +175,7 @@
       <div id="chart-meta" class="meta"></div>
     </div>
     <div class="card demo-only hidden" id="demo-ticket-card">
-      <div class="card-h"><h2>🎮 Demo işlem</h2><span id="dt-bal" class="meta"></span></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-practice"/></svg>Demo işlem</h2><span id="dt-bal" class="meta"></span></div>
       <div id="dt-side" class="seg"><button data-side="long" class="on long">LONG</button><button data-side="short" class="short">SHORT</button></div>
       <div class="ticket mt8">
         <label>Marjin (USDT)<input id="dt-margin" type="number" inputmode="decimal" min="1" step="1" value="300"></label>
@@ -177,20 +206,20 @@
       <div class="controls mt8">
         <div id="scan-dir" class="seg"></div>
         <select id="scan-score"><option value="0">Skor ≥ 0</option><option value="2">Skor ≥ 2</option><option value="4">Skor ≥ 4</option><option value="6">Skor ≥ 6</option></select>
-        <select id="scan-vol"><option value="0">Hacim: tümü</option><option value="50000000">≥ 50M$</option><option value="200000000">≥ 200M$</option><option value="1000000000">≥ 1B$</option></select>
+        <select id="scan-vol"><option value="0">Hacim: tümü</option><option value="50000000">≥ 50 milyon $</option><option value="200000000">≥ 200 milyon $</option><option value="1000000000">≥ 1 milyar $</option></select>
       </div>
       <div id="scan-list" class="list"></div>
-      <p class="hint">Tarayıcı bulguları dikkat çekmek içindir, işlem sinyali değildir. "Olası" etiketliler örüntü tahminidir. Hemen yeni tarama: Telegram'da <b>/tara yenile</b>.</p>
+      <p class="hint help">Tarayıcı bulguları dikkat çekmek içindir, işlem sinyali değildir. "Olası" etiketliler örüntü tahminidir. Hemen yeni tarama: Telegram'da <b>/tara yenile</b>.</p>
     </div>
     <div class="card">
-      <div class="card-h"><h2>📒 Bulgu karnesi</h2><span id="sc-meta" class="meta"></span></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Bulgu karnesi</h2><span id="sc-meta" class="meta"></span></div>
       <div id="scorecard" class="list"></div>
-      <p class="hint">Her bulgu kaydedilir; 4 ve 24 saat sonra fiyatın gerçekten o yöne gidip gitmediği ölçülür. "Doğru yön" %50 civarı yazı-turadır. "Net" = gidiş-dönüş işlem maliyeti düşülmüş ortalama. BTC aynı yönde benzer gittiyse başarı tarayıcının değil piyasanındır. 30 örnekten azı istatistik değildir.</p>
+      <p class="hint help">Her bulgu kaydedilir; 4 ve 24 saat sonra fiyatın gerçekten o yöne gidip gitmediği ölçülür. "Doğru yön" %50 civarı yazı-turadır. "Net" = gidiş-dönüş işlem maliyeti düşülmüş ortalama. BTC aynı yönde benzer gittiyse başarı tarayıcının değil piyasanındır. 30 örnekten azı istatistik değildir.</p>
     </div>
     <div class="card">
-      <div class="card-h"><h2>⚖️ Şema deneyi</h2><span id="ex-meta" class="meta"></span></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-scale"/></svg>Şema deneyi</h2><span id="ex-meta" class="meta"></span></div>
       <div id="experiment" class="list"></div>
-      <p class="hint">Aynı sinyaller iki şemayla izlenir: sizin şemanız gerçek simülasyon işlemi açar; Supertrend'in kendi çıkışı (iz süren stop + yön dönüşü) bakiyeye dokunmayan gölge işlemlerle izlenir. İşlem başı risk ikisinde de aynıdır. Yalnızca simülasyonda çalışır. 30 işlemden azı istatistik değildir.</p>
+      <p class="hint help">Aynı sinyaller iki şemayla izlenir: sizin şemanız gerçek simülasyon işlemi açar; Supertrend'in kendi çıkışı (iz süren stop + yön dönüşü) bakiyeye dokunmayan gölge işlemlerle izlenir. İşlem başı risk ikisinde de aynıdır. Yalnızca simülasyonda çalışır. 30 işlemden azı istatistik değildir.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Botun son analizleri</h2><span id="sig-meta" class="meta"></span></div>
@@ -211,6 +240,7 @@
     </div>
     <div class="card">
       <div class="card-h"><h2>Portföy</h2><span id="pf-meta" class="meta"></span></div>
+      <p class="hint help">Kullanılabilir: yeni işlemlere ayrılabilecek tutar. Gerçekleşmemiş K/Z: açık pozisyonların şu anki kâr/zararı; kapanana kadar değişir. "Bugün" Türkiye saatiyle 03:00'te (UTC 00:00) başlar; günlük zarar sınırı da o saatte sıfırlanır.</p>
       <div id="pf" class="grid"></div>
     </div>
     <div class="card">
@@ -227,17 +257,17 @@
       <div id="history" class="list"></div>
     </div>
     <div class="card demo-only hidden">
-      <div class="card-h"><h2>🎮 Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-practice"/></svg>Demo hesap</h2><span id="demo-meta" class="meta"></span></div>
       <div id="demo-sum"></div>
       <div class="controls mt8">
-        <button id="demo-deposit" class="btn">➕ Bakiye ekle</button>
-        <button id="demo-new" class="btn primary">📈 Yeni işlem</button>
+        <button id="demo-deposit" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Bakiye ekle</button>
+        <button id="demo-new" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-candles"/></svg>Yeni işlem</button>
       </div>
       <h3 class="mt8">Açık demo pozisyonlar</h3>
       <div id="demo-pos" class="list"></div>
       <h3 class="mt8">Demo işlem geçmişi</h3>
       <div id="demo-hist" class="list"></div>
-      <p class="hint">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
+      <p class="hint help">Sizin elle açtığınız sanal işlemler; botun simülasyonundan ayrıdır. Anlık K/Z şimdi kapatılsa alınacak NET tutardır (kayma + çıkış komisyonu dahil, giriş komisyonu bakiyeden düşülmüştür). Likidasyon fiyatı izole marjin tahminidir. Canlı modda bu bölüm kapanır.</p>
     </div>
   </section>
 
@@ -248,11 +278,11 @@
       <div id="control"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>🔐 API anahtar kasası</h2></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>API anahtar kasası</h2></div>
       <div id="vault"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>📲 Uygulama</h2></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Uygulama</h2></div>
       <div id="install"></div>
     </div>
     <div class="card">
@@ -264,13 +294,13 @@
       <div id="errors" class="list"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>🩺 Telegram ile aynı mı?</h2><span id="diag-meta" class="meta"></span></div>
+      <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>Telegram ile aynı mı?</h2><span id="diag-meta" class="meta"></span></div>
       <div id="diag" class="list"></div>
-      <div class="controls mt8"><button id="diag-run" class="btn">🔁 Yeniden kontrol et</button></div>
-      <p class="hint">Telegram'ın kullandığı hesap yoluyla panelin sayıları yan yana karşılaştırılır. Yalnızca okur; işlem açmaz, kapatmaz.</p>
+      <div class="controls mt8"><button id="diag-run" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Yeniden kontrol et</button></div>
+      <p class="hint help">Telegram'ın kullandığı hesap yoluyla panelin sayıları yan yana karşılaştırılır. Yalnızca okur; işlem açmaz, kapatmaz.</p>
       <h3 class="mt8">Panel hataları</h3>
       <div id="client-errors" class="list"></div>
-      <p class="hint">Panelde bir hata olursa yalnız hata metni, dosya adı ve satır kaydedilir; anahtar ve kişisel veri ayıklanır.</p>
+      <p class="hint help">Panelde bir hata olursa yalnız hata metni, dosya adı ve satır kaydedilir; anahtar ve kişisel veri ayıklanır.</p>
     </div>
     <p class="hint">Grafikler: <a href="https://www.tradingview.com/" rel="noreferrer">TradingView Lightweight Charts™</a> (Apache-2.0).</p>
   </section>
@@ -287,11 +317,11 @@
 <div id="toast" class="toast hidden"></div>
 
 <nav class="tabs">
-  <button data-tab="home" class="active"><i>🏠</i><span>Ana Sayfa</span></button>
-  <button data-tab="markets"><i>📊</i><span>Piyasalar</span></button>
-  <button data-tab="scanner"><i>🔍</i><span>Tarayıcı</span><b id="pend-badge" class="nbadge hidden"></b></button>
-  <button data-tab="portfolio"><i>💼</i><span>Portföy</span></button>
-  <button data-tab="settings"><i>⚙️</i><span>Ayarlar</span></button>
+  <button data-tab="home" class="active"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Ana Sayfa</span></button>
+  <button data-tab="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasalar</span></button>
+  <button data-tab="scanner"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Tarayıcı</span><b id="pend-badge" class="nbadge hidden"></b></button>
+  <button data-tab="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>Portföy</span></button>
+  <button data-tab="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ayarlar</span></button>
 </nav>
 
 <script src="/vendor/lightweight-charts.standalone.production.js"></script>

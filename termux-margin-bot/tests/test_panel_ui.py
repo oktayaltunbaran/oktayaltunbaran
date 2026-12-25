@@ -50,7 +50,7 @@ class TestDataAge(unittest.TestCase):
             self.skipTest("node yok (telefonda normal)")
         now = 1766377920000
         cases = [(now - 3000, "az önce"), (now - 12000, "12 sn önce"), (now - 180000, "3 dk önce"),
-                 (now - 2 * 3600000, "2 sa önce"), (now - 3 * 86400000, "19.12 04:32 UTC"), (now + 5000, "az önce"),
+                 (now - 2 * 3600000, "2 sa önce"), (now - 3 * 86400000, "19.12 07:32"), (now + 5000, "az önce"),
                  (None, "—")]
         js = ("const F=require(%s);console.log(JSON.stringify(%s.map(c=>F.age(c[0],%d))))"
               % (json.dumps(str(STATIC / "fmt.js")), json.dumps(cases), now))
@@ -89,4 +89,4 @@ class TestAppIcon(unittest.TestCase):
     def test_sw_serves_new_icon(self):
         """Simge degisince kabuk surumu artar; telefon eski simgeyi onbellekten gostermez."""
         sw = (STATIC / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('"shell-v21"', sw)
+        self.assertIn('"shell-v22"', sw)

@@ -43,6 +43,13 @@ def wrap(data: Any, kind: str, source: str = "") -> Dict[str, Any]:
     return {"ts": now_ms(), "kind": kind, "source": source, "data": data}
 
 
+def _json(raw: Any) -> Any:
+    try:
+        return json.loads(raw) if raw else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _clean(seq):
     return [None if v is None else round(float(v), 10) for v in seq]
 
@@ -246,7 +253,7 @@ class DashboardAPI:
         syms += [t.symbol for t in self._trades("open_mode", (self._mode(),)) if t.symbol not in syms]
         fast = self._feed_prices(syms)
         if fast is not None:
-            return wrap(fast, "real", f"{self.cfg.exec_exchange} vadeli · canli akis")
+            return wrap(fast, "real", f"{self.cfg.exec_exchange} vadeli · canlı akış")
 
         def fetch():
             # Tek istek: borsanin TUM vadeli fiyatlari (yuzlerce coin icin tek tek istek panel'i kilitliyordu).
@@ -336,8 +343,8 @@ class DashboardAPI:
 
         try:
             d = self._cached("perps", 3 if self.feed is not None and self.feed.active else 15, fetch)
-            src = " + ".join(d["ok"]) + " vadeli" + (" · canli akis" if d.get("live") else "") + \
-                (f" · erisilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
+            src = " + ".join(d["ok"]) + " vadeli" + (" · canlı akış" if d.get("live") else "") + \
+                (f" · erişilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
             return wrap(d["rows"], "real", src)
         except Exception as e:  # noqa: BLE001
             return wrap([], "real", f"HATA: {type(e).__name__}")
@@ -345,7 +352,7 @@ class DashboardAPI:
     def universe(self) -> Dict[str, Any]:
         u = getattr(self.engine, "universe", None)
         if u is None:
-            return wrap({"top": [], "memes": []}, "real", "kapali")
+            return wrap({"top": [], "memes": []}, "real", "kapalı")
         from dataclasses import asdict
         memes = []
         for m in u.memes:
@@ -539,8 +546,8 @@ class DashboardAPI:
         ex = self.cfg.exec_exchange
         spec = [("global", "global", 300, self._cg_global, "CoinGecko"),
                 ("trending", "trending", 600, self._cg_trending, "CoinGecko"),
-                ("movers", "movers", 10 if self.feed is not None and self.feed.fresh(ex) else 60, self._movers, f"{ex} vadeli (tum USDT ciftleri)"
-                 + (" · canli akis" if self.feed is not None and self.feed.fresh(ex) else "")),
+                ("movers", "movers", 10 if self.feed is not None and self.feed.fresh(ex) else 60, self._movers, f"{ex} vadeli (tüm USDT çiftleri)"
+                 + (" · canlı akış" if self.feed is not None and self.feed.fresh(ex) else "")),
                 ("funding", "funding", 300, self._funding, f"{ex} vadeli"),
                 ("open_interest", "oi", 300, self._open_interest, f"{ex} vadeli")]
         threads = [self._block_bg(key, ttl, fn) for _, key, ttl, fn, _ in spec]
@@ -553,10 +560,10 @@ class DashboardAPI:
                 for (name, key, ttl, _, src), th in zip(spec, threads)}
         data.update({
             "liquidations": {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": ex,
-                             "error": "Borsalar likidasyon verisini yalnizca WebSocket akisiyla yayinliyor; "
-                                      "panelde bu akis henuz yok (sonraki modul)."},
+                             "error": "Borsalar likidasyon verisini yalnızca WebSocket akışıyla yayınlıyor; "
+                                      "panelde bu akış henüz yok (sonraki modül)."},
         })
-        return wrap(data, "real", "coklu kaynak")
+        return wrap(data, "real", "çoklu kaynak")
 
     # ---------------------------------------------------------------- Hyperliquid (yalniz okur)
     def hyperliquid(self) -> Dict[str, Any]:
@@ -580,7 +587,7 @@ class DashboardAPI:
                 th.join(max(0.0, end - time.time()))
         data = {name: self._block_view(key, ttl, src, loading=th is not None and th.is_alive())
                 for (name, key, ttl, _, src), th in zip(spec, threads)}
-        return wrap(data, "real", "Hyperliquid herkese acik veri")
+        return wrap(data, "real", "Hyperliquid herkese açık veri")
 
     # ---------------------------------------------------------------- islemler
     # ---------------------------------------------------------------- demo hesap
@@ -632,8 +639,8 @@ class DashboardAPI:
 
     def demo_state(self) -> Dict[str, Any]:
         if self.cfg.is_live:
-            return wrap({"enabled": False}, "computed", "canli modda kapali")
-        return wrap(self.demo.snapshot(), "simulated", f"demo hesap · {self.cfg.exec_exchange} fiyatlari")
+            return wrap({"enabled": False}, "computed", "canlı modda kapalı")
+        return wrap(self.demo.snapshot(), "simulated", f"demo hesap · {self.cfg.exec_exchange} fiyatları")
 
     def demo_action(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
         """Demo islemleri motor kuyruguna GITMEZ (borsaya emir yok); aninda calisir."""
@@ -662,7 +669,7 @@ class DashboardAPI:
             return self.demo_action(action, args)
         e = self.engine
         if e is None or not hasattr(e, "submit"):
-            return wrap({"ok": False, "message": "Bot motoru bagli degil"}, "computed", "panel")
+            return wrap({"ok": False, "message": "Bot motoru bağlı değil"}, "computed", "panel")
         res = e.submit(action, args)
         return wrap(res, "computed", "panel")
 
@@ -671,12 +678,12 @@ class DashboardAPI:
         return wrap({"pending": rows, "auto_trade": bool(self._kv("auto_trade", self.cfg.auto_trade)),
                      "paused": bool(self._kv("paused", False)), "mode": self._mode(),
                      "confirm_timeout_min": self.cfg.confirm_timeout_min},
-                    "estimate", "bot sinyalleri")
+                    "computed", "bot")
 
     def scanner(self) -> Dict[str, Any]:
         sc = getattr(self.engine, "scanner", None)
         if sc is None:
-            return wrap({"enabled": False}, "computed", "kapali")
+            return wrap({"enabled": False}, "computed", "kapalı")
         lt = sc.latest
         c = self.cfg
         age = (now_ms() - lt["ts"]) / 1000 if lt.get("ts") else None
@@ -698,7 +705,7 @@ class DashboardAPI:
                 rep = sc.report(conn, cost)
             finally:
                 conn.close()
-        return wrap(rep, "computed", "tarayici kayitlari + borsa fiyatlari")
+        return wrap(rep, "computed", "tarayıcı kayıtları + borsa fiyatları")
 
     # ------------------------------------------------------------------ H1 canli akis
     def db_signature(self) -> str:
@@ -753,7 +760,7 @@ class DashboardAPI:
         if kind == "int":
             return "—" if v is None else str(int(v))
         if kind == "pf":
-            return "— (kayip yok)" if v is None else fmt.num(v)
+            return "— (kayıp yok)" if v is None else fmt.num(v)
         if kind == "num0":
             return fmt.num(v, 0)
         return fmt.usd(v) if kind == "usd" else fmt.money(v)
@@ -764,7 +771,7 @@ class DashboardAPI:
         mode = self._mode()
         conn = self._db()
         if conn is None:
-            return wrap({"parity": [], "all_same": None, "mode": mode}, "computed", "veritabani yok")
+            return wrap({"parity": [], "all_same": None, "mode": mode}, "computed", "veritabanı yok")
         try:
             st = Storage.reader(conn)
             open_n = len([t for t in st.open_trades() if t.mode == mode])          # /durum, /pozisyon
@@ -804,13 +811,13 @@ class DashboardAPI:
         return wrap({"parity": items, "all_same": all(i["same"] for i in items), "mode": mode, "note": note,
                      "perf": perf, "feed": self.feed.snapshot() if self.feed is not None else {},
                      "feed_active": bool(self.feed is not None and self.feed.active)},
-                    "computed", "telegram kod yolu × panel API")
+                    "computed", "Telegram hesabı × panel")
 
     def experiment(self) -> Dict[str, Any]:
         """Sema deneyi: gercek paper (kullanici semasi) ve golge Supertrend, ayni sinyaller."""
         from bot import shadow
         if self.cfg.is_live:
-            return wrap({"live": True, "active": False, "since": None, "rows": []}, "simulated", "sema deneyi")
+            return wrap({"live": True, "active": False, "since": None, "rows": []}, "simulated", "şema deneyi")
         conn = self._db()
         if conn is None:
             rep = {"active": False, "since": None, "rows": []}
@@ -819,7 +826,7 @@ class DashboardAPI:
                 rep = shadow.report(conn, mode="paper")
             finally:
                 conn.close()
-        return wrap({"live": False, **rep}, "simulated", "paper islemler + golge Supertrend")
+        return wrap({"live": False, **rep}, "simulated", "simülasyon işlemleri + gölge Supertrend")
 
     def portfolio(self) -> Dict[str, Any]:
         mode = self._mode()
@@ -896,7 +903,7 @@ class DashboardAPI:
         d = analysis_to_dict(an)
         d["note"] = ("Piyasa filtreleri (funding/baz/sapma) panel analizinde uygulanmaz; "
                      "bot sinyal aninda 3 borsadan kontrol eder.")
-        return wrap(d, "computed", f"{venue} {self.cfg.timeframe} kapanmis mumlar")
+        return wrap(d, "computed", f"{venue} {self.cfg.timeframe} kapanmış mumlar")
 
     def signals(self) -> Dict[str, Any]:
         live = self._live()
@@ -907,7 +914,8 @@ class DashboardAPI:
             try:
                 for r in conn.execute("SELECT ts,symbol,side,action,detail FROM signals "
                                       "WHERE action != 'analyzed' ORDER BY id DESC LIMIT 60"):
-                    log_rows.append({"ts": r["ts"], "symbol": r["symbol"], "side": r["side"], "action": r["action"]})
+                    log_rows.append({"ts": r["ts"], "symbol": r["symbol"], "side": r["side"], "action": r["action"],
+                                     "text": fmt.action_text(r["action"], _json(r["detail"]))})
             except sqlite3.OperationalError:
                 pass
             finally:
@@ -945,7 +953,7 @@ class DashboardAPI:
         ready.sort(key=lambda r: abs(r["distance_pct"]))
         return wrap({"rows": ready[:self.WATCH_N], "ready": len(ready), "total": len(rows),
                      "cycle_ms": live.get("last_cycle_ms"), "max_sl_pct": c.max_sl_pct, "tf_ms": tf},
-                    "computed", "bot taramasi (son kapanan 2s mum)")
+                    "computed", "bot taraması (son kapanan 2s mum)")
 
     def positions(self) -> Dict[str, Any]:
         mode = self._mode()
@@ -973,7 +981,7 @@ class DashboardAPI:
         stats = {**views.stats(closed), "day": pnl_since(day0), "week": pnl_since(now - 7 * 86_400_000),
                  "month": pnl_since(now - 30 * 86_400_000)}
         rows = [{"id": t.id, "symbol": t.symbol, "side": t.side, "entry": t.entry_price, "exit": t.exit_price,
-                 "pnl": t.pnl_usdt, "fees": t.fees_usdt, "reason": t.exit_reason, "opened_at": t.opened_at,
+                 "pnl": t.pnl_usdt, "fees": t.fees_usdt, "reason": fmt.exit_text(t.exit_reason), "opened_at": t.opened_at,
                  "closed_at": t.closed_at} for t in reversed(closed[-100:])]
         return wrap({"stats": stats, "trades": rows, "curve": curve},
                     "simulated" if mode == "paper" else "real", mode)

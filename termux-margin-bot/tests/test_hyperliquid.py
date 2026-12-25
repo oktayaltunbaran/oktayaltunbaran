@@ -150,7 +150,7 @@ class TestWhaleCard(unittest.TestCase):
         body = js[js.index("function renderWhales"):js.index("function lsBar")]
         self.assertNotIn("fmtBig", body)
         self.assertNotIn("fmtVol", body)
-        self.assertIn('" milyar $"', js)
+        self.assertIn('const usdShort = (v) => TRF.big(v)', js)   # birim yazili: tests/test_faz1.py
         self.assertIn('"%1\'den az"', js)                     # 1 hesap varken "%0" yazmaz
         self.assertIn("sort((a, b) => a.rank - b.rank)", body)
         self.assertRegex(css, r"details\.fold > summary \{ min-height: var\(--tap")

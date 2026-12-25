@@ -35,13 +35,13 @@ class TestFormatParity(unittest.TestCase):
             self.skipTest("node yok (telefonda normal); kural metni iki dosyada da ayni")
         vs = values()
         js = ("const F=require(%s);const vs=%s;const o=[];for(const v of vs){o.push([F.px(v),F.usd(v),F.money(v),"
-              "F.pct(v),F.pct(v,1,false),F.num(v,0),F.num(v,4,true),F.g(v)]);}"
-              "o.push([F.ts(1766377920000),F.ts(0),F.ts(1700000000123)]);console.log(JSON.stringify(o));"
+              "F.pct(v),F.pct(v,1,false),F.num(v,0),F.num(v,4,true),F.g(v),F.big(v),F.big(v*1e6)]);}"
+              "o.push([F.ts(1766377920000),F.ts(0),F.ts(1700000000123),F.utc(1766377920000)]);console.log(JSON.stringify(o));"
               % (json.dumps(str(FMT_JS)), json.dumps(vs)))
         out = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, timeout=30, check=True).stdout)
         py = [[fmt.px(v), fmt.usd(v), fmt.money(v), fmt.pct(v), fmt.pct(v, 1, False), fmt.num(v, 0), fmt.num(v, 4, True),
-               fmt.g(v)] for v in vs]
-        py.append([fmt.ts_str(1766377920000), "—", fmt.ts_str(1700000000123)])
+               fmt.g(v), fmt.big(v), fmt.big(v * 1e6)] for v in vs]
+        py.append([fmt.ts_str(1766377920000), "—", fmt.ts_str(1700000000123), fmt.utc_str(1766377920000)])
         for v, a, b in zip(vs + ["ts"], py, out):
             self.assertEqual(a, b, v)
 

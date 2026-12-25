@@ -118,4 +118,4 @@ def parse_since(tokens: List[str]) -> Optional[int]:
 def since_label(ms: int) -> str:
     from datetime import datetime, timezone
     tr = datetime.fromtimestamp((ms + TR_OFFSET_MS) / 1000, tz=timezone.utc).strftime("%d.%m %H:%M")
-    return f"{fmt.ts_str(ms)} (Turkiye {tr}) sonrasi acilan islemler"
+    return f"{fmt.utc_str(ms)} (Turkiye {tr}) sonrasi acilan islemler"

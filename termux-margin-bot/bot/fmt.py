@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable, List, Optional
 
@@ -83,8 +83,31 @@ def g(v: Optional[float]) -> str:
     return _strip(num(v, 4)) if v is not None else "—"
 
 
+TR_TZ = timezone(timedelta(hours=3))  # Turkiye UTC+3 (yaz saati yok). Hesaplar UTC kalir; yalniz gosterim.
+
+
 def ts_str(ms: int) -> str:
+    """Ekranda gosterilen saat: Turkiye, '25.12 16:14'."""
+    return datetime.fromtimestamp(ms / 1000, tz=TR_TZ).strftime("%d.%m %H:%M")
+
+
+def utc_str(ms: int) -> str:
+    """Ayrinti / UTC girdisiyle calisan komutlar icin: '25.12 13:14 UTC'."""
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%d.%m %H:%M UTC")
+
+
+def big(v: Optional[float]) -> str:
+    """Buyuk tutar, birim yazili ('B' bin mi milyar mi karismasin): '9,0 milyar $' · '20 milyon $' · '100 bin $'."""
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return "—"
+    a, sg = abs(v), "-" if v < 0 else ""
+    for lim, name in ((1e12, "trilyon"), (1e9, "milyar"), (1e6, "milyon")):
+        if a >= lim:
+            x = a / lim
+            return f"{sg}{num(x, 2 if lim == 1e12 else 0 if x >= 100 or (lim == 1e6 and x >= 10) else 1)} {name} $"
+    if a >= 1e3:
+        return f"{sg}{num(a / 1e3, 0)} bin $"
+    return ("" if num(a, 0) == "0" else sg) + num(a, 0) + " $"
 
 
 def side_label(side: str) -> str:
@@ -221,6 +244,36 @@ def trade_open_text(t: Trade, broker_name: str) -> str:
     )
 
 
+EXIT_TEXT = {  # Trade.exit_reason -> ekranda gorunen neden (Telegram = panel)
+    "TP": "hedefe ulaştı", "SL": "stop çalıştı", "IZ-STOP": "takip eden stop çalıştı", "BE": "başabaş stop çalıştı",
+    "ST-DONUS": "trend döndü", "MANUEL": "elle kapatıldı", "KORUMA": "koruma kapattı", "ZAMAN": "süre doldu",
+}
+
+
+def exit_text(reason: Optional[str]) -> str:
+    return EXIT_TEXT.get(str(reason or "").split(" ")[0], "diğer neden")
+
+
+ACTION_TEXT = {  # signals.action -> gunluk satiri; yeni kod eklenince tests/test_faz1.py buraya da ister
+    "analyzed": "tarandı", "opened": "pozisyon açıldı", "awaiting_confirm": "onay bekliyor", "user_skip": "geçildi",
+    "expired": "onay süresi doldu", "risk_reject": "risk kuralı reddetti",
+    "skipped_open_position": "zaten açık pozisyon vardı", "skipped_max_positions": "pozisyon sınırı dolu, atlandı",
+    "skipped_just_closed": "yeni kapandı, aynı mumda tekrar girilmedi",
+    "skipped_dominance": "BTC dominans filtresi eledi", "paper_reset": "simülasyon bakiyesi yeniden başlatıldı",
+    "dom": "BTC dominansı ölçüldü",
+    "panel:approve": "panelden onaylandı", "panel:reject": "panelden geçildi", "panel:close": "panelden kapatma",
+    "panel:close_all": "panelden tümünü kapatma", "panel:pause": "panelden duraklatıldı",
+    "panel:resume": "panelden sürdürüldü", "panel:auto_on": "oto işlem açıldı", "panel:auto_off": "oto işlem kapatıldı",
+    "panel:emergency": "acil durdurma", "panel:unlock": "kasa kilidi açma", "panel:lock": "kasa kilitlendi",
+}
+
+
+def action_text(action: str, detail: object = None) -> str:
+    """Gunluk satiri. Panel komutu basarisizsa (detail.ok = False) bunu da soyler."""
+    failed = isinstance(detail, dict) and detail.get("ok") is False
+    return ACTION_TEXT.get(action, "diğer olay") + (" (başarısız)" if failed else "")
+
+
 def trade_close_text(t: Trade) -> str:
     icon = "🟩" if (t.pnl_usdt or 0) >= 0 else "🟥"
     r_mult = None
@@ -229,7 +282,7 @@ def trade_close_text(t: Trade) -> str:
         r_mult = t.pnl_usdt / risk
     return "\n".join(
         [
-            f"{icon} <b>Pozisyon kapandi</b> · {esc(t.exit_reason)} · {side_label(t.side)} {esc(t.symbol)}",
+            f"{icon} <b>Pozisyon kapandi</b> · {esc(exit_text(t.exit_reason))} · {side_label(t.side)} {esc(t.symbol)}",
             f"Giris {px(t.entry_price)} → Cikis {px(t.exit_price)}",
             f"Net K/Z <b>{usd(t.pnl_usdt)} USDT</b>"
             + (f" ({num(r_mult, 2, True)}R)" if r_mult is not None else "")
@@ -310,12 +363,7 @@ def summary_text(rows, tf: str) -> str:
 
 
 # ------------------------------------------------------------------ coin listeleri
-def _vol(v: float) -> str:
-    if v >= 1e9:
-        return f"${v / 1e9:.1f}B"
-    if v >= 1e6:
-        return f"${v / 1e6:.0f}M"
-    return f"${v / 1e3:.0f}K"
+_vol = big
 
 
 def _chg(v) -> str:

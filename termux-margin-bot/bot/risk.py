@@ -227,7 +227,7 @@ def check_guards(
     from .views import day_pnl as _day_pnl, loss_streak  # panel ile ayni hesap (P4)
     day_pnl = _day_pnl(closed_today)
     if day_pnl <= -cfg.max_daily_loss_usdt:
-        return GuardState(False, f"Gunluk kayip limiti doldu ({day_pnl:.2f} USDT). UTC 00:00'da sifirlanir")
+        return GuardState(False, f"Gunluk kayip limiti doldu ({day_pnl:.2f} USDT). Turkiye saatiyle 03:00'te sifirlanir")
     streak = loss_streak(recent_closed)
     if streak >= cfg.max_consecutive_losses:
         return GuardState(False, f"Ust uste {streak} kayip: bot otomatik duraklatildi (/devam)")

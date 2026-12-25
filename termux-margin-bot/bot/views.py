@@ -121,7 +121,7 @@ def scheme_text(cfg) -> str:
     """Sabit sema ozeti (Telegram /ayarlar ve panel Ayarlar ayni metni gosterir)."""
     from .fmt import g, money
     if not cfg.fixed:
-        return f"risk bazli · islem basi risk {g(cfg.risk_per_trade_usdt)}$"
+        return f"risk bazlı · işlem başı risk {g(cfg.risk_per_trade_usdt)}$"
     sl = (f"-%{g(cfg.sl_roi_pct)} ROI (~{g(cfg.sl_loss_usdt)}$ net)" if cfg.sl_roi_pct > 0
           else f"-{g(cfg.sl_loss_usdt)}$ net")
     return (f"{g(cfg.fixed_margin_usdt)}$ x {cfg.leverage} = {money(cfg.fixed_margin_usdt * cfg.leverage)}$ nominal · "
