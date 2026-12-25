@@ -239,7 +239,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   gerçek BTC.D'yi CoinGecko `/global`'den (yalnız `run()` içinde, testler ağa çıkmaz) ölçer, `kv dom:state`/`dom:hist`
   + `signals` (`BTC.D`/`dom`) yazar; `/dominans`, `python main.py dominans`. `DOM_FILTER=kapali|matris|alt`
   (varsayılan kapalı, yalnız paper; açıkken hızlı giriş tur sonunu bekler). Canlı vekil = araştırma tanımı (eşitlik
-  testi). Filtreyi açmak kullanıcının komutu; telefonda henüz açılmadı.
+  testi). Filtreyi açmak kullanıcının komutu. Telefonda 25.12.2026 07:09: `guncelle` (yeni akış) 3a584ee'yi çekti
+  (duman 7 sn, tam 790 test 82 sn, GUNCELLEME TAMAM, pid 23555) — 9d91b61 henüz gelmemişti; ardından `ayar
+  DOM_FILTER=matris` "bilinmeyen ayar" (doğru: o kodda yoktu; ama 9d91b61'de de `_known_keys` eksikti → düzeltildi,
+  `.env.example`'daki her anahtarı kontrol eden genel test eklendi). `.env` değişmedi; filtre telefonda kapalı.
 
 ## 2c. Mobil panel Ar-Ge
 

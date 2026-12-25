@@ -486,7 +486,7 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
 
 def _known_keys() -> set:
     keys = set(_FLOAT_FIELDS) | set(_INT_FIELDS) | set(_BOOL_FIELDS)
-    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "ENTRY_PRIORITY", "CMC_API_KEY", "COINGECKO_API_KEY", "SCAN_TIMEFRAME", "SCAN_WATCHLIST"}
+    keys |= {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MODE", "EXEC_EXCHANGE", "TIMEFRAME", "SYMBOLS", "DATA_DIR", "DATA_EXCHANGES", "STRATEGY", "RISK_MODE", "ENTRY_PRIORITY", "DOM_FILTER", "CMC_API_KEY", "COINGECKO_API_KEY", "SCAN_TIMEFRAME", "SCAN_WATCHLIST"}
     for ex in SUPPORTED_EXCHANGES:
         p = ex.upper()
         keys |= {f"{p}_API_KEY", f"{p}_API_SECRET", f"{p}_API_PASSWORD"}

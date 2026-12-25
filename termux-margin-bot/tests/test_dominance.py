@@ -167,6 +167,33 @@ class TestConfig(unittest.TestCase):
         st_settings(dom_filter="alt").validate()
 
 
+class TestAyarKnowsEveryExampleKey(unittest.TestCase):
+    def test_every_env_example_key_settable(self):
+        """Telefonda 25.12.2026: `ayar DOM_FILTER=matris` -> "bilinmeyen ayar". .env.example'daki her anahtar bilinmeli."""
+        import re
+
+        from bot.config import _known_keys
+        example = Path(__file__).resolve().parent.parent / ".env.example"
+        keys = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", example.read_text(encoding="utf-8"), flags=re.M))
+        self.assertIn("DOM_FILTER", keys)
+        self.assertEqual(sorted(keys - _known_keys()), [])
+
+    def test_ayar_dom_filter(self):
+        import io
+        from contextlib import redirect_stdout
+
+        from bot.__main__ import cmd_set
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        env = Path(d.name) / ".env"
+        env.write_text("TELEGRAM_BOT_TOKEN=123456:" + "A" * 35 + "\nTELEGRAM_CHAT_ID=42\n", encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cmd_set(["DOM_FILTER=matris"], base=d.name), 0)
+            self.assertNotEqual(cmd_set(["DOM_FILTER=acik"], base=d.name), 0)      # gecersiz deger reddedilir
+        self.assertIn("DOM_FILTER=matris", env.read_text(encoding="utf-8"))
+        self.assertNotIn("DOM_FILTER=acik", env.read_text(encoding="utf-8"))
+
+
 class TestEngine(unittest.TestCase):
     SYMS = ("A/USDT", "B/USDT", "C/USDT")       # harness: A long, B short, C long
 
