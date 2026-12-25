@@ -325,6 +325,11 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   geçici klasörde açar, bütünlük + satır sayısı, data/ ve .env'ye dokunmaz. Altın kayıt yalnız metin harfleri için yeniden üretildi.
   Hız ölçümü (bulut, işlemci 6× yavaş, 27 poz/300 coin): açılış ~0,4 sn, sekme geçişi < 40 ms, coin sayfasında en uzun iş 323 ms;
   5.000 kapanmış işlemle `/api/home` ~80 ms. Darboğaz bulunmadı, hız için kod değişmedi; telefonda ölçülmedi.
+  **Belirsiz canlı giriş** (kullanıcı 25.12.2026: "canlı emir kodundaki açığı düzelt"; `tests/test_late_entry.py`, sahte borsa;
+  testnette denenmedi): emir gönderilmeden ÖNCE `kv live:entries`'e yazılır (cid → sinyal bilgisi), işlem kaydedilince silinir. Pozisyon
+  ~8 sn'de görünmezse, yanıt belirsizse (`LiveBroker._rejected` = yalnız açık ret) ya da bot o anda kapanırsa `resolve_entries`
+  her izlemede ve açılışta bakar: çıkarsa stop + kayıt, `ENTRY_SETTLE_SEC` (120) sonra borsa "yok" derse silinir; okuma hatası
+  "yok" sayılmaz. İkinci giriş emri ASLA gönderilmez; bekleyen emir yer ve coin tutar. Kullanıcının kendi pozisyonuna dokunulmaz.
 
 ## 2c. Mobil panel Ar-Ge
 

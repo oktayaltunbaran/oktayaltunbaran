@@ -289,8 +289,11 @@ class CycleMixin:
         skip([x for x in cand if x[0].symbol in blocked], "skipped_blocked")
         cand = [x for x in cand if x[0].symbol not in blocked]
         open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
+        waiting = {e["symbol"] for e in self.live_entries().values()}  # canli: sonucu belirsiz giris emri yer tutar
+        skip([x for x in cand if x[0].symbol in waiting], "entry_pending")
+        cand = [x for x in cand if x[0].symbol not in waiting]
         held = {t.symbol for t in open_now}
-        slots = self.cfg.max_open_positions - len(open_now)
+        slots = self.cfg.max_open_positions - len(open_now) - len(waiting)
         skip([x for x in cand if x[0].symbol in held], "skipped_open_position")
         cand = [x for x in cand if x[0].symbol not in held]  # ayni sembolde ikinci pozisyon yok
         # Tur icinde izleme de kapatabilir: bu mumda kapanan coine ayni mumda yeniden giris yok (run_cycle ile ayni kural)

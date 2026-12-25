@@ -275,7 +275,7 @@ ACTION_TEXT = {  # signals.action -> gunluk satiri; yeni kod eklenince tests/tes
     "skipped_just_closed": "yeni kapandı, aynı mumda tekrar girilmedi",
     "skipped_dominance": "BTC dominans filtresi eledi", "skipped_guard": "koruma kilidi devredeydi",
     "skipped_blocked": "coin kilitli listede", "skipped_unreconciled": "bot borsayla eşitlenmemişti",
-    "open_failed": "emir gerçekleşmedi (hata)", "paper_reset": "simülasyon bakiyesi yeniden başlatıldı",
+    "open_failed": "emir gerçekleşmedi (hata)", "entry_pending": "giriş emrinin sonucu bekleniyor", "paper_reset": "simülasyon bakiyesi yeniden başlatıldı",
     "dom": "BTC dominansı ölçüldü",
     "panel:approve": "panelden onaylandı", "panel:reject": "panelden geçildi", "panel:close": "panelden kapatma",
     "panel:close_all": "panelden tümünü kapatma", "panel:pause": "panelden duraklatıldı",

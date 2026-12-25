@@ -676,7 +676,7 @@ def todo(h: Dict[str, Any], *, pending: int = 0, reconciled: Optional[bool] = Tr
 WHY_PERIODS = {"last": "Son mum", "24h": "Son 24 saat", "7d": "Son 7 gün"}
 _OUTCOMES = ("opened", "awaiting_confirm", "user_skip", "expired", "risk_reject", "open_failed", "skipped_open_position",
              "skipped_max_positions", "skipped_just_closed", "skipped_dominance", "skipped_guard", "skipped_blocked",
-             "skipped_unreconciled")
+             "skipped_unreconciled", "entry_pending")
 
 
 def why_no_trade(conn, cfg, period: str = "24h", now_ms: Optional[int] = None) -> Dict[str, Any]:

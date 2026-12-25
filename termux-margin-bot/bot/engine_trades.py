@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from . import fmt
 from .clock import now_ms
-from .execution import ExecutionError, LiveBroker, UnprotectedPosition
+from .execution import EntryPending, ExecutionError, LiveBroker, UnprotectedPosition
 from .risk import RiskReject, fixed_tp_frac, implied_tp_roi
 from .storage import Trade
 from .strategy import Analysis
@@ -69,7 +69,12 @@ class TradesMixin:
             self.storage.log_signal(s.symbol, s.side, "skipped_open_position")
             self.notify(f"⛔ {esc(s.symbol)} için zaten açık pozisyon var; yeni işlem açılmadı.")
             return None
-        if len(open_now) >= self.cfg.max_open_positions:
+        waiting = self.live_entries()  # sonucu belirsiz giris emirleri: pozisyon cikabilir, yer tutar
+        if any(e["symbol"] == s.symbol for e in waiting.values()):
+            self.storage.log_signal(s.symbol, s.side, "entry_pending")
+            self.notify(f"⛔ {esc(s.symbol)} için önceki giriş emrinin sonucu bekleniyor; yeni işlem açılmadı.")
+            return None
+        if len(open_now) + len(waiting) >= self.cfg.max_open_positions:
             self.storage.log_signal(s.symbol, s.side, "skipped_max_positions")
             self.notify(f"⛔ Açık pozisyon limiti dolu ({self.cfg.max_open_positions}); işlem açılmadı.")
             return None
@@ -79,6 +84,9 @@ class TradesMixin:
             self.notify(f"⛔ İşlem açılmadı: {esc(guard.reason)}")
             return None
         unsafe: Optional[str] = None
+        info = {"bar_ts": s.bar_ts, "meta": {"signal_close": s.entry_ref, "atr": s.atr, "adx": an.adx, "rsi": an.rsi,
+                                              "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode}}
+        kw = {"info": info} if isinstance(self.broker, LiveBroker) else {}
         try:
             price = self.broker.last_price(s.symbol)
             d = 1 if s.side == "long" else -1
@@ -93,7 +101,7 @@ class TradesMixin:
             else:
                 sl_dist = s.sl_dist
                 tp_dist = 0.0 if self.cfg.trailing else s.sl_dist * self.cfg.tp_r_mult
-            res = self.broker.open_position(s.symbol, s.side, plan, sl_dist, tp_dist)
+            res = self.broker.open_position(s.symbol, s.side, plan, sl_dist, tp_dist, **kw)
         except RiskReject as e:
             self.storage.log_signal(s.symbol, s.side, "risk_reject", str(e))
             self.notify(f"⛔ İşlem açılmadı: {esc(e)}")
@@ -101,6 +109,13 @@ class TradesMixin:
         except UnprotectedPosition as e:  # pozisyon borsada: unutma, kaydet; izleme kapanana kadar dener
             log.critical("UnprotectedPosition: %s", e)
             res, unsafe = e.res, str(e)
+        except EntryPending as e:
+            log.error("EntryPending: %s", e)
+            self.storage.log_signal(s.symbol, s.side, "entry_pending")
+            self.last_monitor = 0.0  # ilk firsatta yeniden bak
+            self.notify(f"⏳ <b>{esc(s.symbol)}</b>: {esc(e)}. Bot emri izliyor: pozisyon çıkarsa stopunu koyup kaydeder, "
+                        "çıkmazsa haber verir. Yeni emir gönderilmez.")
+            return None
         except ExecutionError as e:
             self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
             self.notify(f"🚨 <b>Yürütme hatası</b>: {esc(e)}")
@@ -111,13 +126,17 @@ class TradesMixin:
             self.notify_error("işlem açma", e)
             return None
 
-        mi = self.broker.market_info(s.symbol)
+        return self._record_open(s.symbol, s.side, res, info, unsafe, now_ms())
+
+    def _record_open(self, symbol: str, side: str, res: dict, info: dict, unsafe: Optional[str], opened_at: int) -> Trade:
+        """Borsada/simulasyonda acilmis pozisyonu kaydeder ve bildirir."""
+        mi = self.broker.market_info(symbol)
         entry = float(res["entry"])
         t = Trade(
             mode=self.broker.mode,
-            exchange=self.venue(s.symbol) if self.broker.mode == "paper" else self.cfg.exec_exchange,
-            symbol=s.symbol,
-            side=s.side,
+            exchange=self.venue(symbol) if self.broker.mode == "paper" else self.cfg.exec_exchange,
+            symbol=symbol,
+            side=side,
             qty=float(res["qty"]),
             contract_size=mi.contract_size,
             entry_price=entry,
@@ -126,24 +145,65 @@ class TradesMixin:
             tp=float(res["tp"]),
             risk_usdt=abs(entry - float(res["sl"])) * float(res["qty"]) * mi.contract_size,
             notional_usdt=entry * float(res["qty"]) * mi.contract_size,
-            opened_at=now_ms(),
-            opened_bar_ts=s.bar_ts,
+            opened_at=opened_at,
+            opened_bar_ts=info["bar_ts"],
             liq_price=res.get("liq"),
             sl_order_id=res.get("sl_order_id"),
             tp_order_id=res.get("tp_order_id"),
-            meta={"signal_close": s.entry_ref, "atr": s.atr, "adx": an.adx, "rsi": an.rsi,
-                  "strategy": self.cfg.strategy, "risk_mode": self.cfg.risk_mode,
+            meta={**info["meta"],
                   **({"must_close": True} if unsafe is not None else {}),
                   **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
         )
         self.storage.insert_trade(t)
-        self.storage.log_signal(s.symbol, s.side, "opened", {"trade_id": t.id})
+        if res.get("cid"):
+            self.broker.entry_done(res["cid"])  # ancak kayit diske yazildiktan sonra unutulur
+        self.storage.log_signal(symbol, side, "opened", {"trade_id": t.id})
         if unsafe is not None:
-            self.notify(f"🚨🚨 <b>{esc(s.symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nİşlem kaydedildi; bot kapatmayı "
+            self.notify(f"🚨🚨 <b>{esc(symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nİşlem kaydedildi; bot kapatmayı "
                         "yeniden deneyecek. Borsa uygulamasından elle kontrol edin!")
             return t
         self.notify(fmt.trade_open_text(t, self.broker.name))
         return t
+
+    # ------------------------------------------------------------ sonucu belirsiz giris emirleri (yalniz canli)
+    ENTRY_ALARM_SEC = 600
+
+    def live_entries(self) -> dict:
+        return self.broker.entries() if isinstance(self.broker, LiveBroker) else {}
+
+    def resolve_entries(self) -> None:
+        """Emir gitti ama pozisyon gorunmediyse her izlemede yeniden bakar. Pozisyon cikarsa stop konur ve islem
+        kaydedilir; borsa emrin gerceklesmedigini soylerse kayit silinir. Okuma hatasinda hicbir sey varsayilmaz."""
+        for cid, e in self.live_entries().items():
+            sym, side = e["symbol"], e["side"]
+            if any(t.mode == "live" and t.symbol == sym and t.side == side for t in self.storage.open_trades()):
+                self.broker.entry_done(cid)  # islem kaydedilmis, bot isareti silemeden kapanmis
+                continue
+            self.mark_alive()
+            unsafe, res = None, None
+            try:
+                state, res = self.broker.resolve_entry(cid, e)
+            except UnprotectedPosition as x:
+                log.critical("UnprotectedPosition: %s", x)
+                state, res, unsafe = "found", x.res, str(x)
+            except ExecutionError as x:  # pozisyon bulundu, guvensizdi, kapatildi
+                self.storage.log_signal(sym, side, "open_failed", type(x).__name__)
+                self.notify(f"🚨 <b>{esc(sym)}</b> geç görünen pozisyon: {esc(x)}")
+                continue
+            except Exception as x:  # noqa: BLE001
+                self.notify_error(f"giriş emri {sym}", x)
+                state = "wait"
+            if state == "found":
+                info = {"bar_ts": e["at"] // self.cfg.timeframe_ms * self.cfg.timeframe_ms, "meta": {}, **e["info"]}
+                self._record_open(sym, side, res, info, unsafe, int(e["at"]))
+            elif state == "gone":
+                self.broker.entry_done(cid)
+                self.storage.log_signal(sym, side, "open_failed", "gone")
+                self.notify(f"ℹ️ <b>{esc(sym)}</b> {esc(side)} girişi kaydedilmedi: {esc(res)}")
+            elif now_ms() - max(e["at"], e.get("alarm", 0)) >= self.ENTRY_ALARM_SEC * 1000:
+                self.broker.entry_alarm(cid, now_ms())
+                self.notify(f"🚨 <b>{esc(sym)}</b> {esc(side)} giriş emrinin sonucu hâlâ belirsiz. Borsa uygulamasından elle "
+                            "kontrol edin; bot da bakmaya devam ediyor.")
 
     # ------------------------------------------------------------ hedef guncelleme
     def retarget_open_tps(self) -> int:
@@ -202,6 +262,7 @@ class TradesMixin:
         self._shadow_call("check_stops")
 
     def monitor(self) -> None:
+        self.resolve_entries()
         for t in self.storage.open_trades():
             self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
             if t.mode != self.broker.mode:
@@ -356,8 +417,9 @@ class TradesMixin:
         for pid in list(self.pending):
             self.reject_pending(pid)
         open_before = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
-        if close_all and open_before:
+        if close_all:
             self._close_open()
+        waiting = len(self.live_entries()) if close_all else 0
         left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
         self.notify(
             "🚨 <b>ACİL DURDURMA</b>\n⏸ Yeni işlemler durduruldu · 🖐 oto işlem kapatıldı · "
@@ -365,6 +427,7 @@ class TradesMixin:
             + (f"\n{open_before - left}/{open_before} pozisyon kapatıldı" if close_all else
                f"\nAçık pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
             + ("\n⚠️ Kapatılamayan pozisyon var, borsayı kontrol edin!" if close_all and left else "")
+            + (f"\n⏳ {waiting} giriş emrinin sonucu bekleniyor; pozisyon çıkarsa hemen kapatılacak" if waiting else "")
             + "\nSürdürmek için: /devam"
         )
         return (not close_all or left == 0), "Acil durdurma uygulandı." + (f" {left} pozisyon kapatılamadı!" if left and close_all else "")
@@ -381,7 +444,9 @@ class TradesMixin:
             self.live = {**self.live, "pending": rows}
 
     def _close_open(self) -> tuple:
-        return self.close_many(self._closable())
+        waiting = self.broker.close_when_found() if isinstance(self.broker, LiveBroker) else 0
+        ok, msg = self.close_many(self._closable())
+        return ok, msg + (f"\n⏳ {waiting} giriş emrinin sonucu bekleniyor; pozisyon çıkarsa hemen kapatılacak." if waiting else "")
 
     # ------------------------------------------------------------ lifecycle
     def reconcile(self) -> bool:
@@ -392,6 +457,7 @@ class TradesMixin:
             self.reconciled = True
             return True
         self._last_reconcile_try = time.time()
+        self.resolve_entries()  # once kendi yarim kalan girisleri: "bilinmeyen pozisyon" sanilmasin
         try:
             positions = self.broker.all_positions()
         except Exception as e:  # noqa: BLE001
@@ -399,6 +465,7 @@ class TradesMixin:
             self.notify_error("uzlaştırma", e)
             return False
         known = {(t.symbol, t.side) for t in self.storage.open_trades() if t.mode == "live"}
+        known |= {(e["symbol"], e["side"]) for e in self.live_entries().values()}  # bunlar izleniyor
         on_ex = {(p["symbol"], p["side"]) for p in positions}
         unknown = sorted(on_ex - known)
         blocked = sorted({sym for sym, _ in unknown})

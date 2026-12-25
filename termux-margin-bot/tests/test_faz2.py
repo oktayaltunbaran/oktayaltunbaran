@@ -128,8 +128,9 @@ class TestEngineLogsEveryDrop(unittest.TestCase):
         from bot.execution import ExecutionError
         h = Env().h
         t = h.st.open_trades()[0]
-        an = types.SimpleNamespace(symbol="X/USDT", signal=types.SimpleNamespace(symbol="X/USDT", side="long", sl_dist=t.entry_price * .02,
-                                                                                 entry_ref=t.entry_price))
+        sig = types.SimpleNamespace(symbol="X/USDT", side="long", sl_dist=t.entry_price * .02, entry_ref=t.entry_price,
+                                    bar_ts=t.opened_bar_ts, atr=1.0)
+        an = types.SimpleNamespace(symbol="X/USDT", signal=sig, adx=25.0, rsi=50.0)
         with mock.patch.object(h.eng.broker, "last_price", return_value=t.entry_price), \
                 mock.patch.object(h.eng, "plan_for"), \
                 mock.patch.object(h.eng.broker, "open_position", side_effect=ExecutionError("x")):

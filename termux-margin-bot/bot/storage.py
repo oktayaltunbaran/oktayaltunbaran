@@ -165,6 +165,10 @@ class Storage:
         )
         self.conn.commit()
 
+    def unset(self, key: str) -> None:
+        self.conn.execute("DELETE FROM kv WHERE key=?", (key,))
+        self.conn.commit()
+
     # ---------- trades ----------
     @staticmethod
     def _trade_fields(t: Trade) -> Dict[str, Any]:

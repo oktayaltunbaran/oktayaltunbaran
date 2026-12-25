@@ -46,6 +46,11 @@ class UnprotectedPosition(ExecutionError):
         self.res = res
 
 
+class EntryPending(ExecutionError):
+    """Giris emri gitti (ya da gitmis olabilir) ama pozisyon henuz gorunmuyor. Emir LiveBroker.entries()'te kayitli;
+    motor sonuc kesinlesene kadar izler, pozisyon cikarsa stopunu koyup kaydeder."""
+
+
 @dataclass
 class MarketInfo:
     symbol: str  # perp birlesik sembol
@@ -525,7 +530,42 @@ class LiveBroker:
         return self.ex.create_order(psym, "market", close_side, qty, None, self._order_params({"reduceOnly": True}))
 
     # ---------- giris ----------
-    def open_position(self, symbol: str, side: str, plan: SizePlan, sl_dist: float, tp_dist: float) -> Dict[str, Any]:
+    PENDING_KEY = "live:entries"
+    ENTRY_SETTLE_SEC = 120      # borsa "boyle emir yok" dese bile bu sureden once vazgecilmez (gecikmeli kayit)
+
+    def entries(self) -> Dict[str, Dict[str, Any]]:
+        """Sonucu kesinlesmemis giris emirleri (cid -> kayit). Diskte durur: bot kapansa da unutulmaz."""
+        return self.storage.get(self.PENDING_KEY, {}) or {}
+
+    def _save_entries(self, d: Dict[str, Dict[str, Any]]) -> None:
+        if d:
+            self.storage.set(self.PENDING_KEY, d)
+        else:
+            self.storage.unset(self.PENDING_KEY)
+
+    def entry_done(self, cid: Optional[str]) -> None:
+        """Emir kesinlesti (islem kaydedildi ya da emir gerceklesmedi)."""
+        d = self.entries()
+        if d.pop(cid, None) is not None:
+            self._save_entries(d)
+
+    def entry_alarm(self, cid: str, ts: int) -> None:
+        d = self.entries()
+        if cid in d:
+            d[cid]["alarm"] = ts
+            self._save_entries(d)
+
+    def close_when_found(self) -> int:
+        """Acil durdurma / tumunu kapat: belirsiz emirden pozisyon cikarsa acik birakilmaz, hemen kapatilir."""
+        d = self.entries()
+        for e in d.values():
+            e["close"] = True
+        self._save_entries(d)
+        return len(d)
+
+    def open_position(self, symbol: str, side: str, plan: SizePlan, sl_dist: float, tp_dist: float,
+                      info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """info: motorun islem kaydi icin gereken sinyal bilgisi; giris belirsiz kalirsa emirle birlikte saklanir."""
         psym = perp_symbol(symbol)
         self.prepare(symbol)
         mi = self.market_info(symbol)
@@ -535,16 +575,25 @@ class LiveBroker:
 
         order_side = "buy" if side == "long" else "sell"
         cid = "mb" + secrets.token_hex(8)  # izlenebilir, borsaya ozgu sinirlara uygun (<=32 alfanumerik)
+        # Emirden ONCE diske yazilir: ag hatasi, gec gorunen pozisyon ya da botun tam o anda kapanmasi emri unutturmaz.
+        rec = {"symbol": symbol, "side": side, "qty": plan.qty, "entry": plan.entry, "sl_dist": sl_dist, "tp_dist": tp_dist,
+               "order_id": None, "at": int(time.time() * 1000), "info": info or {}}
+        self._save_entries({**self.entries(), cid: rec})
+        sent_err: Optional[Exception] = None
         try:
             order = self.ex.create_order(psym, "market", order_side, plan.qty, None,
                                          self._order_params({"clientOrderId": cid}))
-        except (ccxt.NetworkError, ccxt.RequestTimeout) as e:
+        except Exception as e:  # noqa: BLE001
+            if self._rejected(e):
+                self.entry_done(cid)  # borsa emri acikca reddetti: pozisyon olusmaz
+                raise
             # Emir borsaya ulasmis olabilir: KORUMASIZ pozisyon birakmamak icin pozisyonu ara,
             # ASLA kor bir sekilde yeniden gonderme (cift giris riski).
-            log.error("Giris emrinde ag hatasi (%s); pozisyon kontrol ediliyor (cid=%s)", e, cid)
-            order = {"id": None, "clientOrderId": cid}
-            if not any(self._fetch_position(psym, side) is not None for _ in self._retry_sleep(6, 1.5)):
-                raise ExecutionError(f"Giriş emri belirsiz sonuçlandı ve pozisyon bulunamadı ({cid}). Borsayı kontrol edin.") from e
+            log.error("Giris emri belirsiz (%s); pozisyon kontrol ediliyor (cid=%s)", e, cid)
+            order, sent_err = {"id": None, "clientOrderId": cid}, e
+        if order.get("id"):
+            rec["order_id"] = str(order["id"])
+            self._save_entries({**self.entries(), cid: rec})
         log.info("Giris emri: %s %s %s qty=%s id=%s cid=%s", self.exname, psym, order_side, plan.qty, order.get("id"), cid)
 
         pos = None
@@ -558,10 +607,76 @@ class LiveBroker:
             if pos is not None:
                 break
         if pos is None:
-            raise ExecutionError("Emir gönderildi ama pozisyon görünmüyor! Borsayı elle kontrol edin.")
+            raise EntryPending("Giriş emrinin sonucu belirsiz (ağ hatası)" if sent_err is not None
+                               else "Emir kabul edildi ama pozisyon henüz görünmüyor")
+        return self._protect(psym, side, pos, cid, rec, mi, order.get("average"))
 
+    @staticmethod
+    def _rejected(e: Exception) -> bool:
+        """Borsa emri kesin reddetti mi? Ag hatasi, bozuk yanit ve borsanin 'sonuc bilinmiyor' kodlari ret SAYILMAZ."""
+        return isinstance(e, ccxt.ExchangeError) and not any(c in str(e) for c in ("-1006", "-1007"))
+
+    def _entry_state(self, psym: str, cid: str, order_id: Optional[str]) -> str:
+        """Borsadaki emir: 'none' (kayit yok), 'dead' (hic dolmadan bitti), 'filled', 'open'. Okunamazsa istisna."""
+        if self.exname == "bybit":  # birlesik hesapta fetch_order kisitli: once guncel, sonra gecmis emirler
+            q = {"orderLinkId": cid}
+            rows = self.ex.fetch_open_orders(psym, None, None, q) or self.ex.fetch_canceled_and_closed_orders(psym, None, None, q)
+            o = next((x for x in rows if x.get("clientOrderId") in (None, cid)), None)
+        else:
+            try:
+                o = self.ex.fetch_order(order_id, psym, {"clientOrderId": cid})
+            except ccxt.OrderNotFound:
+                o = None
+        if o is None:
+            return "none"
+        if float(o.get("filled") or 0.0) > 0:
+            return "filled"
+        # 'closed' ama dolum miktari okunamadi: dolmus say (pozisyon aranmaya devam eder)
+        return {"canceled": "dead", "rejected": "dead", "expired": "dead", "closed": "filled"}.get(str(o.get("status")), "open")
+
+    def resolve_entry(self, cid: str, rec: Dict[str, Any]) -> tuple:
+        """Belirsiz giris emrini sonuclandirir: ('found', res) | ('gone', neden) | ('wait', None).
+        Yalniz okuyarak karar verir, yeni giris emri ASLA gondermez. Okunamayan veri 'yok' sayilmaz (istisna).
+        Pozisyon bulunduysa stopu konur; UnprotectedPosition / ExecutionError anlami open_position ile ayni."""
+        psym = perp_symbol(rec["symbol"])
+        if self.ex.markets is None:
+            self.ex.load_markets()
+        pos = self._fetch_position(psym, rec["side"])
+        if pos is None:
+            state = self._entry_state(psym, cid, rec.get("order_id"))
+            old = time.time() * 1000 - rec["at"] >= self.ENTRY_SETTLE_SEC * 1000
+            if state == "open" or (state != "dead" and not old):
+                return "wait", None
+            pos = self._fetch_position(psym, rec["side"])  # iki okuma arasinda dolmus olabilir
+            if pos is None:
+                return "gone", ("emir gerçekleşti ama pozisyon artık borsada yok (kapanmış olabilir)" if state == "filled"
+                                else "emir borsada gerçekleşmemiş")
+        else:
+            try:  # pozisyon var ama gercekten bu emirden mi? (kullanici ayni coini elle acmis olabilir)
+                state = self._entry_state(psym, cid, rec.get("order_id"))
+            except Exception as e:  # noqa: BLE001 - emir okunamadi: korumasiz birakmaktansa stop konur
+                log.warning("giris emri okunamadi %s: %s", cid, e)
+                state = "filled"
+            if state == "dead" or (state == "none" and time.time() * 1000 - rec["at"] >= self.ENTRY_SETTLE_SEC * 1000):
+                return "gone", "emir borsada gerçekleşmemiş; görünen pozisyon bota ait değil, bot dokunmadı"
+        if float(pos["contracts"]) > float(rec["qty"]) * 1.01:
+            return "gone", "borsadaki pozisyon botun emrinden büyük; elle açılmış olabilir, bot dokunmadı. Stopunu elle kontrol edin!"
+        try:  # bot stopu koyup kaydedemeden kapandiysa eski emirler (yenileri kurulunca silinir)
+            stale = [str(o["id"]) for o in self._open_triggers(psym)]
+        except Exception as e:  # noqa: BLE001 - liste okunamadi: yine de stop konur, fazlalik reduceOnly oldugu icin zararsiz
+            log.warning("eski tetik emirleri okunamadi %s: %s", psym, e)
+            stale = []
+        res = self._protect(psym, rec["side"], pos, cid, rec, self.market_info(rec["symbol"]), None)
+        for oid in stale:
+            self._cancel(psym, oid)
+        return "found", res
+
+    def _protect(self, psym: str, side: str, pos: Dict[str, Any], cid: str, rec: Dict[str, Any], mi: MarketInfo,
+                 average: Optional[float]) -> Dict[str, Any]:
+        """Borsada gorunen yeni pozisyonu denetler, stop/hedef emirlerini koyar; olmuyorsa kapatir."""
+        sl_dist, tp_dist = rec["sl_dist"], rec["tp_dist"]
         qty = float(pos["contracts"])
-        entry = float(pos.get("entryPrice") or order.get("average") or plan.entry)
+        entry = float(pos.get("entryPrice") or average or rec["entry"])
         liq = pos.get("liquidationPrice")
         liq = float(liq) if liq else None
         mmode = (pos.get("marginMode") or "").lower()
@@ -569,7 +684,7 @@ class LiveBroker:
         sl = mi.price_to_precision(entry - d * sl_dist)
         tp = mi.price_to_precision(entry + d * tp_dist) if tp_dist > 0 else 0.0
 
-        problems: List[str] = []
+        problems: List[str] = ["tümünü kapat istenmişti"] if rec.get("close") else []
         if self.cfg.require_isolated and mmode and mmode != "isolated":
             problems.append(f"marjin modu '{mmode}' (izole bekleniyordu)")
         if liq:
@@ -577,7 +692,7 @@ class LiveBroker:
                 problems.append(f"likidasyon {liq} stop {sl}'in önünde")
             elif abs(entry - sl) >= 0.7 * abs(entry - liq):
                 problems.append(f"stop likidasyona çok yakın (liq {liq})")
-        res = {"entry": entry, "qty": qty, "sl": sl, "tp": tp, "liq": liq, "sl_order_id": None, "tp_order_id": None}
+        res = {"entry": entry, "qty": qty, "sl": sl, "tp": tp, "liq": liq, "sl_order_id": None, "tp_order_id": None, "cid": cid}
         if problems:
             err = self._emergency_close(psym, side, qty)
             if err is not None:
@@ -587,6 +702,7 @@ class LiveBroker:
                     log.error("guvensiz pozisyona stop konamadi: %s", e)
                 raise UnprotectedPosition("Pozisyon güvenlik kontrolünden geçemedi (" + "; ".join(problems)
                                           + f") ve KAPATILAMADI: {err}", res)
+            self.entry_done(cid)
             raise ExecutionError("Pozisyon güvenlik kontrolünden geçemedi ve kapatıldı: " + "; ".join(problems))
 
         sl_id = None
@@ -605,6 +721,7 @@ class LiveBroker:
             err = self._emergency_close(psym, side, qty)
             if err is not None:
                 raise UnprotectedPosition(f"Stop-loss konamadı ({last_err}) ve pozisyon KAPATILAMADI: {err}", res)
+            self.entry_done(cid)
             raise ExecutionError(f"Stop-loss konamadı, pozisyon kapatıldı: {last_err}")
 
         tp_id = None
