@@ -75,6 +75,18 @@ class TestRetargetPaper(unittest.TestCase):
         self.assertEqual(got[ts[0].id].tp, 0.0)
         self.assertEqual(got[ts[1].id].tp, ts[1].tp)
 
+    def test_lost_order_is_remembered(self):
+        """Canli: yeni hedef emrinin yaniti kayboldu. Emrin numarasi (meta.lost_ids) kayda gecer; stop bekcisi onu siler."""
+        def lost(t, new_tp):
+            t.meta["lost_ids"] = ["mb1"]
+            raise ccxt.NetworkError("down")
+        self.h.eng.broker.retarget_tp = lost
+        self.h.cfg.tp_roi_pct = 10.0
+        old = {t.id: t.tp for t in self.h.st.open_trades()}
+        self.assertEqual(self.h.eng.retarget_open_tps(), 0)
+        self.assertEqual({t.id: t.tp for t in self.h.st.open_trades()}, old)
+        self.assertEqual([t.meta["lost_ids"] for t in self.h.st.open_trades()], [["mb1"]] * 3)
+
     def test_not_in_risk_mode(self):
         self.h.cfg.risk_mode = "risk"
         self.h.cfg.tp_roi_pct = 10.0
@@ -171,6 +183,23 @@ class TestRetargetLive(unittest.TestCase):
             b.retarget_tp(t, t.tp * 0.9)
         self.assertEqual((t.tp, t.tp_order_id), old)
         self.assertIn(old[1], b.ex.open_orders)
+
+    def test_lost_answer_leaves_one_target(self):
+        """Yanit kayboldu ama emir borsaya ulasti: stop bekcisi fazlaligi siler, eski hedef gecerli kalir."""
+        b, t = self.live()
+        real, old = b.ex.create_order, (t.sl_order_id, t.tp_order_id)
+
+        def lossy(*a, **k):
+            real(*a, **k)
+            raise ccxt.RequestTimeout("koptu")
+        b.ex.create_order = lossy
+        with self.assertRaises(ccxt.NetworkError):
+            b.retarget_tp(t, t.tp * 0.9)
+        self.assertEqual(len(b.ex.open_orders), 3)
+        b.ex.create_order = real
+        self.assertTrue(b.check(t).open)
+        self.assertEqual(set(b.ex.open_orders), set(old))
+        self.assertEqual((t.sl_order_id, t.tp_order_id), old)
 
 
 if __name__ == "__main__":

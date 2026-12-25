@@ -29,7 +29,7 @@ class LateExchange(FakeExchange):
         return [] if self.hidden else super().fetch_positions(syms)
 
     def create_order(self, sym, typ, side, amount, price=None, params={}):
-        if "clientOrderId" not in params:
+        if params.get("reduceOnly"):                             # SL/TP ya da kapatma
             return super().create_order(sym, typ, side, amount, price, params)
         self.entries_sent += 1
         if self.lost is None or self.reaches:
@@ -91,6 +91,8 @@ class TestLateEntry(unittest.TestCase):
         d = b.entries()
         for e in d.values():
             e["at"] -= sec * 1000
+            if "stuck" in e:
+                e["stuck"][1] -= sec * 1000
         b._save_entries(d)
 
     def assertProtected(self, h, b):
@@ -220,15 +222,40 @@ class TestLateEntry(unittest.TestCase):
         self.assertNotIn("kaydedilmedi", h.tg.texts())
 
     def test_filled_entry_without_any_record_is_given_up_after_a_day(self):
+        """Bir gun boyunca bakildiktan sonra vazgecilir. Telefon gunlerce kapali kaldiysa o sure sayilmaz: donusteki bir iki bos
+        yanit yetmez."""
         h, b, an = self.engine(hidden=True)
         h.eng.execute(an)
-        self.age(b, 86_000)
-        h.eng.monitor()
-        self.assertEqual(len(b.entries()), 1)
-        self.age(b, 500)
+        for sec in [5 * 86_400] * 3 + [600] * 141:
+            self.age(b, sec)
+            h.eng.monitor()
+            self.assertEqual(len(b.entries()), 1)
+        self.age(b, 600)
         h.eng.monitor()
         self.assertEqual(b.entries(), {})
         self.assertIn("elle kontrol edin", h.tg.texts())
+
+    def test_visible_position_is_not_left_after_one_strange_record(self):
+        """Telefon gunlerce kapali kaldi, donuste gorunen pozisyonu dolumlar henuz aciklamiyor (kullanicinin son dolumu gec geldi):
+        ilk bakista birakilmaz, kayit tamamlaninca stopu konur."""
+        for name in EXCHANGES:
+            with self.subTest(name=name):
+                h, b, an = self.engine(name, hidden=True)
+                h.eng.execute(an)
+                ex, qty = b.ex, b.ex.positions[PSYM]["contracts"]
+                op, cl = ("buy", "sell") if an.signal.side == "long" else ("sell", "buy")
+                ex.fills[-1]["timestamp"] -= 5 * 86_400_000
+                at, px = ex.fills[-1]["timestamp"], ex.price
+                add = {"side": op, "amount": qty, "price": px, "timestamp": at + 60_000}
+                cut = [{"side": cl, "amount": a, "price": px, "timestamp": at + 90_000 + i} for i, a in enumerate((qty, qty / 2))]
+                ex.fills += cut                                  # ekleme dolumu henuz kayitta yok: kayit "kapandi" diyor
+                ex.positions[PSYM]["contracts"], ex.hidden = qty / 2, False
+                self.age(b, 5 * 86_400)
+                h.eng.monitor()
+                self.assertEqual(len(b.entries()), 1)
+                ex.fills.append(add)
+                h.eng.monitor()
+                self.assertProtected(h, b)
 
     # ---- kullanicinin kendi pozisyonuna dokunulmaz
     def test_users_own_position_is_not_adopted(self):

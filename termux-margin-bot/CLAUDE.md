@@ -331,17 +331,30 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   her izlemede ve açılışta bakar: çıkarsa stop + kayıt, `ENTRY_SETTLE_SEC` (120) sonra borsa "yok" derse silinir; okuma hatası
   "yok" sayılmaz. İkinci giriş emri ASLA gönderilmez; bekleyen emir yer ve coin tutar. Kullanıcının kendi pozisyonuna dokunulmaz.
   **Boş pozisyon listesi** (kullanıcı 25.12.2026: "ikinci açığı da düzelt"; `tests/test_empty_position.py`, sahte borsa; testnette
-  denenmedi): boş liste "kapandı" DEĞİLDİR. Kapanış = üç okumada da yok + `LiveBroker._closing` (girişten sonraki kapatma dolumları
-  pozisyonun tamamını karşılıyor); SL/TP yalnız o zaman silinir. Kapanışa yeni bir yol eklersen aynı kanıta dayandır. Kanıt yoksa
-  işlem açık kalır (`meta.missing_ts`), 120 sn sonra ve en sık 10 dk'da bir uyarı. `/kapat` liste boşken de reduceOnly emri gönderir;
-  kayıt hiç yoksa 120 sn sonra tahmini fiyatla kapatır (`meta.exit_estimated`) ama stopu borsada BIRAKIR. `meta.pos_ts` = girişin
-  borsa saatiyle anı (önceki işlemin dolumu kanıt sayılmasın). Dolmuş ama görünmeyen giriş, kapanış kaydı görülmeden unutulmaz (en çok
-  1 gün). Altın kayıt yalnız canlı senaryolarda değişti (sahte borsanın dolum saati sabitti; `pos_ts` alanı eklendi). Bilinmiyor:
-  OKX dolum geçmişi ne kadar gecikir.
-  **Bilinen, henüz düzeltilmedi** (25.12.2026'da kullanıcıya soruldu; ikisi de eski davranış): (3) `manage_trailing` `managed_bar`'ı
-  denemeden önce yazar; Supertrend çıkışı ya da stop taşıma ağ hatasına denk gelirse sonraki 2s muma kadar yeniden denenmez (stop
-  yerinde durur; simülasyonda da fiyat okunamazsa olur). (4) Canlıda botun stopu telefon kapalıyken çalışır ve kullanıcı aynı coinde
-  kendi işlemini açarsa: ters yönde `cleanup_orders` kullanıcının stopunu da siler, aynı yönde bot o pozisyonu kendi işlemi sanıp stop koyar.
+  denenmedi): boş liste "kapandı" DEĞİLDİR. Kapanış = üç okumada da yok + `LiveBroker._closing` kesin (girişten sonraki kapatma
+  dolumları pozisyonun tamamını karşılıyor ve borsada görüneni açıklıyor); SL/TP yalnız o zaman silinir. Kapanışa yeni bir yol
+  eklersen aynı kanıta dayandır. Kanıt yoksa işlem açık kalır (`meta.missing_ts`), 120 sn sonra ve en sık 10 dk'da bir uyarı.
+  `/kapat` liste boşken de reduceOnly emri gönderir; kayıt hiç yoksa 120 sn sonra tahmini fiyatla kapatır (`meta.exit_estimated`)
+  ama stopu borsada BIRAKIR. `meta.pos_ts` = girişin borsa saatiyle anı (önceki işlemin dolumu kanıt sayılmasın). Dolmuş ama
+  görünmeyen giriş, kapanış kaydı görülmeden unutulmaz (toplam 1 gün bakıldıktan sonra vazgeçilir; telefon kapalıyken geçen süre
+  sayılmaz, `_give_up`). Altın kayıt yalnız canlı senaryolarda değişti (sahte borsanın dolum saati sabitti; `pos_ts` alanı
+  eklendi). Bilinmiyor: OKX dolum geçmişi ne kadar gecikir.
+  **Geciken çıkış + kullanıcının kendi işlemi** (kullanıcı 25.12.2026: "bu iki açığı da düzelt"; `tests/test_exit_retry.py`,
+  `tests/test_own_position.py`, sahte borsa; testnette denenmedi). `manage_due` her izlemenin sonunda, turda yönetilemeyen
+  Supertrend işlemlerini (emir/mum hatası, geç mum, yarım kalan ya da kasa kilitliyken atlanan tur, tarama listesinden düşen
+  coin) aynı mum ve kuralla yeniden dener; önce tur bakar (`_tour_bar`, `_tour_left`), hatada izleme başına tek deneme.
+  Simülasyonu da etkiler; gölge deneylerin kuralı değişmedi (E040, düşen coinlerde artık taze mum görür).
+  Canlıda pozisyonun kimin olduğuna yalnız `LiveBroker._whose` karar verir: dolumlar (`_replay`/`_covered`) hem işlemin
+  bittiğini hem borsada görüneni (`_fits`) açıklamalı. Açıklamıyorsa emir yok + uyarı; 10 dk sürerse değişmiş pozisyonda kayda
+  uyulur, değişmemiş pozisyon botun sayılır. "Aynı görünüyor" yetmez: emirden önce (`ask`), botun emri listede yoksa (`_gone`),
+  pozisyon arada görünmediyse / 5 dk bakılamadıysa / kapatma emrinin sonucu belirsizse (`_known`) dolumlar yeniden sorulur;
+  okunamıyorsa emir gönderilmez (tek istisna: hiç değişmemiş, hiç kaybolmamış pozisyonun silinmiş stopu yeniden konur). `/kapat`
+  görünen pozisyonu kapatır. Emir gönderen ya da kapanış kabul eden yeni yol eklersen önce `_whose`.
+  İşlem bitince yalnız botun emirleri silinir (`_ours`: numara `mb` + 16 hane; Binance clientAlgoId, Bybit orderLinkId, OKX
+  algoClOrdId; yanıtı kaybolan `meta.lost_ids`, silinemeyen `kv live:leftover`). Başka koruma emirleri yalnız yeni girişten önce,
+  coin boşken (`_clear_coin`; o sırada pozisyon görünürse giriş yapılmaz). Dolu gelen dolum sayfası bölünüp yeniden sorulur
+  (`_my_trades`); OKX çift yönlü hesap (`hedged`) yeniden başlatmada borsadan okunur. Altın kayıt yalnız canlı senaryolarda
+  değişti (SL/TP'de botun numarası; yanıtı kaybolan stop denemesi artık siliniyor).
 
 ## 2c. Mobil panel Ar-Ge
 

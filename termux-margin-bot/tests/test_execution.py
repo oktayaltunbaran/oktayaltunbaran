@@ -34,10 +34,17 @@ class FakeExchange(FakeMarket):
         self.open_orders = {}
         self.fills = []
         self._ids, self._fill_ids = itertools.count(1), itertools.count(1)
+        self.two_way = False  # OKX: hesap cift yonlu (long/short) modda; acik pozisyon varken degistirilemez
 
     # hesap ayarlari
     def set_position_mode(self, hedged, symbol=None, params={}):
         self.calls.append(("set_position_mode", hedged))
+        if self.two_way:
+            raise ccxt.ExchangeError('okx {"code":"59000","msg":"Setting failed. Cancel any open orders, close positions, and '
+                                     'stop trading bots first."}')
+
+    def privateGetAccountConfig(self):
+        return {"data": [{"posMode": "long_short_mode" if self.two_way else "net_mode"}]}
 
     def set_margin_mode(self, mode, symbol=None, params={}):
         self.calls.append(("set_margin_mode", mode))
@@ -56,8 +63,10 @@ class FakeExchange(FakeMarket):
         return [dict(p) for p in self.positions.values()]
 
     def fetch_open_orders(self, sym, since=None, limit=None, params={}):
+        """Botun verdigi numara listede geri gelir (Binance/Bybit: ccxt'nin clientOrderId'si, OKX: yalniz ham alan)."""
         self.calls.append(("fetch_open_orders", dict(params)))
-        return [{"id": i} for i in self.open_orders]
+        return [{"id": i, "clientOrderId": o.get("clientOrderId"), "info": {"algoClOrdId": o.get("algoClOrdId")}}
+                for i, o in self.open_orders.items()]
 
     def fetch_my_trades(self, sym, since=None, limit=None, params={}):
         """Gercek borsalar gibi yalniz istenen zaman araligi."""
@@ -72,6 +81,8 @@ class FakeExchange(FakeMarket):
         params = dict(params)
         oid = str(next(self._ids))
         self.calls.append(("create_order", sym, typ, side, amount, params))
+        if bool(params.get("hedged")) != self.two_way:
+            raise ccxt.BadRequest('okx {"code":"1","data":[{"sCode":"51000","sMsg":"Parameter posSide error"}]}')
         if "stopLossPrice" in params:
             if self.fail_sl > 0:
                 self.fail_sl -= 1
@@ -102,6 +113,10 @@ class FakeExchange(FakeMarket):
 
     def cancel_order(self, oid, sym=None, params={}):
         self.calls.append(("cancel_order", oid, dict(params)))
+        cid = params.get("orderLinkId" if self.name == "bybit" else "clientOrderId")
+        if cid is not None:                                      # borsanin numarasi bilinmiyor: botun verdigi numarayla
+            field = "algoClOrdId" if self.name == "okx" else "clientOrderId"
+            oid = next((k for k, o in self.open_orders.items() if o.get(field) == cid), None)
         self.open_orders.pop(oid, None)
 
 

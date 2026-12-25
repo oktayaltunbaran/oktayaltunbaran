@@ -22,7 +22,7 @@ import logging
 import time
 import secrets
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import ccxt
 
@@ -75,6 +75,7 @@ class PositionStatus:
     exit_reason: Optional[str] = None
     fees: Optional[float] = None
     notes: List[str] = field(default_factory=list)  # kullaniciya bildirilecek olaylar
+    foreign: bool = False  # canli: botun islemi kapanmis ama coinde kullanicinin kendi pozisyonu var
 
 
 def _market_info(ex: ccxt.Exchange, symbol: str) -> MarketInfo:
@@ -258,7 +259,7 @@ class PaperBroker:
         t.tp = new_tp
         return None
 
-    def close_position(self, t: Trade) -> PositionStatus:
+    def close_position(self, t: Trade, auto: bool = False) -> PositionStatus:
         """Piyasadan kapat. Son izlemeden sonraki dakikalarda stop/hedef zaten calistiysa sonuc odur: gercek borsada
         pozisyon o anda kapanmis olurdu. 1 dk mumlari alinamazsa kapatma yine yapilir."""
         try:
@@ -348,7 +349,9 @@ class LiveBroker:
         self.exname = cfg.exec_exchange
         self.ex = make_client(self.exname, "swap", cfg.keys.get(self.exname), testnet=cfg.use_testnet)
         self._prepared: Dict[str, bool] = {}
-        self.hedged = False  # OKX long/short modunda kalirsa True
+        # OKX hesabi long/short modunda mi (iki yon ayri pozisyon)? None: henuz sorulmadi (yeniden baslatma)
+        self.hedged: Optional[bool] = None if self.exname == "okx" else False
+        self._known: Dict[Optional[int], float] = {}  # islem no -> pozisyonun botun oldugu en son ne zaman goruldu, bkz. _whose
 
     @property
     def name(self) -> str:
@@ -393,11 +396,12 @@ class LiveBroker:
                 ex.set_position_mode(False, psym)
             else:
                 ex.set_position_mode(False)
+            self.hedged = False
         except Exception as e:  # noqa: BLE001
             if not _benign(e):
                 log.warning("set_position_mode: %s", e)
-                if self.exname == "okx":
-                    self.hedged = self._okx_is_hedged()
+            if self.exname == "okx":  # acik pozisyon varken mod degismez (59000): hesap cift yonlu kalmis olabilir
+                self.hedged = self._okx_is_hedged()
         # 2) izole marjin
         if self.exname in ("binance", "bybit"):
             try:
@@ -422,13 +426,8 @@ class LiveBroker:
         self._prepared[psym] = True
 
     def _okx_is_hedged(self) -> bool:
-        try:
-            r = self.ex.privateGetAccountConfig()
-            mode = r["data"][0].get("posMode", "net_mode")
-            return mode == "long_short_mode"
-        except Exception as e:  # noqa: BLE001
-            log.warning("OKX posMode okunamadi: %s", e)
-            return False
+        """Okunamazsa istisna: yanlis modda gonderilen emir reddedilir, ters yondeki pozisyon botunki sanilir."""
+        return self.ex.privateGetAccountConfig()["data"][0].get("posMode") == "long_short_mode"
 
     def market_info(self, symbol: str) -> MarketInfo:
         return _market_info(self.ex, symbol)
@@ -457,6 +456,8 @@ class LiveBroker:
 
     def _fetch_position(self, psym: str, side: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Tek okuma (side=None: iki yon). None = bu yanitta yok; "kapandi" demek DEGILDIR, bkz. _closing."""
+        if self.hedged is None:
+            self.hedged = self._okx_is_hedged()
         for p in self.ex.fetch_positions([psym]):
             if p.get("symbol") != psym:
                 continue
@@ -468,7 +469,7 @@ class LiveBroker:
                 return p
         return None
 
-    def _find_position(self, psym: str, side: str) -> Optional[Dict[str, Any]]:
+    def _find_position(self, psym: str, side: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """_fetch_position; bossa iki kez daha bakar. None = ust uste uc okumada da yok."""
         for i in range(3):
             if i:
@@ -489,9 +490,10 @@ class LiveBroker:
 
     def _entered_at(self, pos: Dict[str, Any], sent: int) -> int:
         """Giris ani, borsa saatiyle = yeni pozisyonun borsadaki son degisme ani. sent = emrin gonderildigi an (telefon
-        saati). Borsa bu ani vermezse ya da deger baska anlamdaysa (Bybit createdTime = coindeki ILK pozisyon) gonderme ani."""
+        saati). Borsa bu ani vermezse, deger baska anlamdaysa (Bybit createdTime = coindeki ILK pozisyon) ya da pozisyon bot
+        gormeden elle degistirilmis olabilirse gonderme ani: giris dolumu da kayitta kalmali."""
         ts, lo = int(pos.get("lastUpdateTimestamp") or pos.get("timestamp") or 0), self._server_ms(sent)
-        return ts if lo - 60_000 <= ts <= self._server_ms(time.time() * 1000) + 60_000 else lo - 5_000
+        return ts if -60_000 <= ts - lo <= 2_000 else lo - 5_000
 
     def _since(self, t: Trade) -> int:
         """Islemin baslangici, borsa saatiyle: bundan onceki dolumlar bu islemin kapanisi olamaz."""
@@ -499,57 +501,197 @@ class LiveBroker:
 
     def _my_trades(self, psym: str, since: int, extra: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Hesabin bu coindeki dolumlari, since'ten bugune. Binance ve Bybit tek istekte en cok 7 gun verir: eski islem
-        haftalik pencerelerle okunur (en cok 12 hafta; borsalar daha eskisini garanti etmiyor)."""
+        haftalik pencerelerle okunur (en cok 12 hafta; borsalar daha eskisini garanti etmiyor). Dolu gelen sayfa eksik
+        olabilir (kullanici ayni coinde cok islem yapmis): aralik ikiye bolunup yeniden sorulur."""
         now, limit = self._server_ms(time.time() * 1000), 1000 if self.exname == "binance" else 100
-        since, rows = max(since, now - 12 * self.WEEK_MS), []
+        since = max(since, now - 12 * self.WEEK_MS)
+        todo: List[tuple] = []
         while self.exname != "okx" and since + self.WEEK_MS < now:
-            rows += self.ex.fetch_my_trades(psym, since, limit, {**extra, "until": since + self.WEEK_MS - 1})
+            todo.append((since, since + self.WEEK_MS - 1))
             since += self.WEEK_MS
-        return rows + self.ex.fetch_my_trades(psym, since, limit, extra)
-
-    def _closing(self, psym: str, side: str, since: int, qty: float) -> Optional[tuple]:
-        """Kapanis kaniti: since'ten sonraki kapatma dolumlari pozisyonun tamamini (qty, sonradan eklenenlerle) karsiliyor mu?
-        (ortalama cikis fiyati, komisyon) ya da None = kayit yok, eksik veya okunamadi. None iken stopa DOKUNULMAZ."""
+        todo.append((since, None))
         rows: List[Dict[str, Any]] = []
+        while todo:
+            a, b = todo.pop(0)
+            got = self.ex.fetch_my_trades(psym, a, limit, {**extra, "until": b} if b else extra)
+            if len(got) < limit:
+                rows += got
+                continue
+            mid = (a + (b or now)) // 2
+            if mid <= a:
+                raise ExecutionError("dolum kaydı eksik geldi")  # eksik kayit kanit degildir
+            todo[:0] = [(a, mid), (mid + 1, b)]
+        return rows
+
+    def _closing(self, psym: str, side: str, since: int, qty: float, pos: Optional[Dict[str, Any]] = None) -> tuple:
+        """(kanit, kesin mi). Kanit: since'ten sonraki kapatma dolumlari pozisyonun tamamini (qty, sonradan eklenenlerle)
+        karsiliyor; (ortalama cikis fiyati, komisyon) ya da None = kayit yok, eksik veya okunamadi.
+        Kesin: kayit, borsada gorunen durumu (pos) da acikliyor. Kesin degilken stopa DOKUNULMAZ."""
+        try:
+            done, left = self._replay(psym, side, since, qty)
+            return done, done is not None and self._fits(psym, side, pos, left, qty)
+        except Exception as e:  # noqa: BLE001 - okunamayan kayit kanit degildir
+            log.warning("dolumlar okunamadi %s: %s", psym, e)
+            return None, False
+
+    def _fits(self, psym: str, side: str, pos: Optional[Dict[str, Any]], left: float, qty: float) -> bool:
+        """Dolumlara gore coinde simdi olmasi gereken pozisyon (left: + ayni yon, - ters yon) gorunenle ayni mi? Degilse bir dolum
+        henuz kayitta yok. pos None: bu yonde listede yok; ters yondeki gorunmeli, liste bossa ayni yondeki eksik sayilmaz."""
+        dust = 1e-6 * qty
+        if pos is None:
+            pos = self._fetch_position(psym, side if self.hedged else None)
+            if pos is None:
+                return left >= -dust
+        have = float(pos["contracts"]) * (1 if pos.get("side") in (None, side) else -1)
+        return abs(have - left) <= 1e-3 * abs(left) + dust
+
+    def _replay(self, psym: str, side: str, since: int, qty: float) -> tuple:
+        """(kapanis kaniti ya da None, dolumlara gore coinde simdi acik olan miktar). Dolumlar okunamazsa istisna."""
+        rows: List[Dict[str, Any]] = []
+        left = qty
         for kind in [{}] + [{"execType": k} for k in self.BYBIT_FORCED if self.exname == "bybit"]:
             try:
                 got = self._my_trades(psym, since - 5_000, kind)
-            except Exception as e:  # noqa: BLE001 - okunamayan kayit kanit degildir
-                log.warning("dolumlar okunamadi %s %s: %s", psym, kind, e)
+            except Exception as e:  # noqa: BLE001
                 if not kind:
-                    return None  # ag/borsa sorunu: digerlerini de sorup beklemeyelim
+                    raise  # ag/borsa sorunu: digerlerini de sorup beklemeyelim
+                log.warning("dolumlar okunamadi %s %s: %s", psym, kind, e)
                 continue
             if self.hedged:  # OKX cift yonlu hesap: ters yondeki pozisyonun dolumlari karismasin
                 got = [f for f in got if (f.get("info") or {}).get("posSide") in (None, side)]
             rows += got
-            done = self._covered(rows, side, since, qty)
+            done, left = self._covered(rows, side, since, qty)
             if done is not None:
-                return done
-        return None
+                break
+        return done, left
 
     @staticmethod
-    def _covered(rows: List[Dict[str, Any]], side: str, since: int, qty: float) -> Optional[tuple]:
-        """Dolumlari zaman sirasiyla oynatir: kapatmalar o ana kadarki pozisyonun tamamina ulasinca pozisyon kapanmistir;
-        sonraki dolumlar (ornegin kullanicinin ayni coindeki yeni islemi) bu isleme ait degildir."""
+    def _covered(rows: List[Dict[str, Any]], side: str, since: int, qty: float) -> tuple:
+        """Dolumlari zaman sirasiyla oynatir: kapatmalar o ana kadarki pozisyonun tamamina ulasinca islem bitmistir; sonraki
+        dolumlar (ornegin kullanicinin ayni coindeki yeni islemi) ona ait degildir. (kanit, coinde kalan: + ayni yon, - ters yon)"""
         opening = "buy" if side == "long" else "sell"
         opened = closed = val = fees = 0.0
+        done, left = None, 0.0
         for f in sorted(rows, key=lambda f: f.get("timestamp") or 0):
             amount = float(f.get("amount") or 0.0)
-            if f.get("side") == opening:
+            if done is not None:
+                left += amount if f.get("side") == opening else -amount
+            elif f.get("side") == opening:
                 opened += amount
             elif (f.get("timestamp") or 0) > since:
                 need = max(qty, opened)
                 part = min(amount, need - closed)
+                left = need - closed - amount
                 closed += part
                 val += part * float(f.get("price") or 0.0)
                 fee = f.get("fee") or {}
                 if fee.get("currency") in ("USDT", None) and fee.get("cost") is not None:
                     fees += abs(float(fee["cost"]))
-                if need > 0 and closed >= 0.999 * need and val > 0:
-                    return val / closed, fees
-        return None
+                if need - closed <= 1e-3 * qty and val > 0:
+                    done = val / closed, fees
+        return done, left if done is not None else max(qty, opened) - closed
 
-    def _place_stop(self, psym: str, side: str, qty: float, sl: float) -> str:
+    # ---------- pozisyon kimin? ----------
+    # Dolumlar okunabildigi halde gorunen durumu bu kadar suredir aciklamiyor: pozisyon degismisse kayitta yazana uyulur, hic
+    # degismemisse botun sayilir (kendini aciklayamayan kayit yuzunden pozisyon stopsuz birakilmaz).
+    UNSURE_SEC = 600
+    KNOWN_SEC = 300         # pozisyona bu kadar suredir bakilamadiysa (telefon kapali, ag yok) "ayni" gorunmesi yetmez
+
+    def _whose(self, t: Trade, pos: Optional[Dict[str, Any]], gone: Iterable[str] = (), ask: bool = False) -> tuple:
+        """Coinde gorunen pozisyon botun mu? Botun islemi kapandiktan sonra kullanici ayni coinde kendi islemini acmis olabilir.
+        (None, None): botun. (kanit, None): botun islemi kapanmis, gorunen pozisyon kullanicinin. (None, neden): gorunen durumu
+        dolumlar aciklamiyor -> bu turda DOKUNMA.
+        Kesintisiz izlenen, degismemis pozisyonda istek atilmaz. Kullanici birebir aynisini (miktar, fiyat) yeniden acmis da
+        olabilir; bu yuzden dolumlara yine bakilir: botun emri listede yok (gone: "sl", "tp"), pozisyon arada gorunmedi, uzun
+        suredir bakilamadi ya da kapatma emrinin sonucu belirsiz (_known), simdi emir gonderilecek (ask).
+        pos=None (bu yonde listede yok): kapanis kaydi yoksa islem yine botun sayilir."""
+        psym = perp_symbol(t.symbol)
+        entry, qty = t.meta.get("pos_seen") or (t.entry_price, float(t.qty))
+        have, px = (float(pos["contracts"]), float(pos.get("entryPrice") or entry)) if pos else (0.0, 0.0)
+        same = pos is not None and abs(have - qty) <= 1e-6 * qty and abs(px - entry) <= 5e-4 * entry
+        known = time.time() - self._known.pop(t.id, 0.0) <= self.KNOWN_SEC
+        if same and known and not gone and not ask:
+            self._known[t.id] = time.time()
+            t.meta.pop("unsure", None)
+            return None, None
+        try:
+            done, left = self._replay(psym, t.side, self._since(t), float(t.qty))
+            if done is None and pos is None:
+                t.meta.pop("unsure", None)
+                other = None if self.hedged else self._fetch_position(psym)
+                if other is not None and other.get("side") not in (None, t.side):  # tek yonlu hesapta ikisi birden acik olamaz
+                    return None, "coinde ters yönde pozisyon var ama kapanış kaydı henüz yok"
+                return None, None
+            sure = self._fits(psym, t.side, pos, left, float(t.qty))
+        except Exception as e:  # noqa: BLE001
+            log.warning("dolumlar okunamadi %s: %s", t.symbol, e)
+            t.meta.pop("unsure", None)  # sure yalniz okunabilen kayitla isler
+            if same and "sl" in gone and "missing_ts" not in t.meta:  # hic kaybolmamis ayni pozisyon stopsuz birakilmaz
+                return None, None
+            return None, f"dolum kaydı okunamadı ({type(e).__name__})"
+        if done is None:  # degismediyse botun; degistiyse kullanici eklemis ya da azaltmis olmali
+            sure = same or (sure and abs(left - qty) > 1e-3 * qty)
+        if not sure:
+            closed, at = t.meta.get("unsure") or (None, 0.0)
+            if closed != (done is not None):  # kayittan cikan sonuc degisti: sure yeniden baslar
+                at = time.time()
+                t.meta["unsure"] = [done is not None, at]
+            if time.time() - at < self.UNSURE_SEC:
+                return None, "dolum kaydı görünen pozisyonu henüz açıklamıyor"
+            done = None if same else done
+        t.meta.pop("unsure", None)
+        if done is None:
+            self._known[t.id] = time.time()
+            if not same:
+                t.meta["pos_seen"] = [px, have]
+        return done, None
+
+    def _mine(self, t: Trade) -> Dict[str, Any]:
+        """Islemin borsadaki pozisyonu (yeni SL/TP emrinden once). Bota ait oldugu kesin degilse istisna: emir gonderilmez."""
+        pos = self._find_position(perp_symbol(t.symbol), t.side)
+        if pos is None:
+            raise ExecutionError("Pozisyon borsada görünmüyor, emir değiştirilmedi (eskisi duruyor)")
+        done, doubt = self._whose(t, pos, ask=True)
+        if done is not None or doubt:
+            raise ExecutionError("Emir değiştirilmedi, borsadaki pozisyon size ait olabilir: "
+                                 + (doubt or "botun işlemi borsada kapanmış"))
+        return pos
+
+    def _ended(self, t: Trade, done: tuple, reason: Optional[str] = None, foreign: bool = False) -> PositionStatus:
+        """Kaniti gorulmus kapanis: botun bu islemdeki emirleri silinir."""
+        self.cleanup_orders(perp_symbol(t.symbol), (t.sl_order_id, t.tp_order_id, *t.meta.get("lost_ids", [])))
+        notes = [f"ℹ️ {t.symbol}: botun işlemi borsada kapanmış. Şu an görünen {t.side.upper()} pozisyon size ait: bot ona "
+                 "dokunmaz, stop da koymaz."] if foreign else []
+        return PositionStatus(False, exit_price=done[0], fees=done[1], exit_reason=reason or _exit_reason(t, done[0]),
+                              notes=notes, foreign=foreign)
+
+    OWN = "mb"      # botun emirlere verdigi numaranin basi (borsanin emir numarasi rakam ya da UUID'dir, boyle baslamaz)
+
+    def _new_id(self) -> str:
+        return self.OWN + secrets.token_hex(8)  # izlenebilir, borsaya ozgu sinirlara uygun (<=32 alfanumerik)
+
+    def _ours(self, o: Dict[str, Any]) -> bool:
+        """Listedeki emri bot mu koydu? Borsa, botun verdigi numarayi (_new_id) emirle geri yazar; ccxt OKX tetik emrindekini
+        cevirmez. Uzunluga da bakilir: borsanin rastgele numarasi da "mb" ile baslayabilir."""
+        cid = str(o.get("clientOrderId") or (o.get("info") or {}).get("algoClOrdId") or "")
+        return cid.startswith(self.OWN) and len(cid) == len(self.OWN) + 16
+
+    def _put(self, meta: Dict[str, Any], place: Callable[..., str], *args: Any) -> str:
+        """SL/TP emri koyar (place = _place_stop | _place_tp). Yanit kaybolursa (ag) emir borsada olabilir: numarasi meta'ya
+        yazilir; asil emir yerine oturunca ya da islem bitince o da silinir (yeniden denemeler borsada stop biriktirmez)."""
+        cid = self._new_id()
+        try:
+            return place(*args, cid)
+        except Exception as e:  # noqa: BLE001
+            if not self._rejected(e):
+                meta.setdefault("lost_ids", []).append(cid)
+            raise
+
+    def _trigger_params(self, cid: str, extra: Dict[str, Any]) -> Dict[str, Any]:
+        """OKX tetik emrinde numara alani algoClOrdId'dir; ccxt bunu kendisi cevirmez."""
+        return self._order_params({**extra, "algoClOrdId" if self.exname == "okx" else "clientOrderId": cid})
+
+    def _place_stop(self, psym: str, side: str, qty: float, sl: float, cid: str) -> str:
         close_side = "sell" if side == "long" else "buy"
         extra: Dict[str, Any] = {"stopLossPrice": sl, "reduceOnly": True}
         if self.exname == "binance":
@@ -558,13 +700,13 @@ class LiveBroker:
             extra["triggerBy"] = "MarkPrice"
         elif self.exname == "okx":
             extra["slTriggerPxType"] = "mark"
-        o = self.ex.create_order(psym, "market", close_side, qty, None, self._order_params(extra))
+        o = self.ex.create_order(psym, "market", close_side, qty, None, self._trigger_params(cid, extra))
         return str(o["id"])
 
-    def _place_tp(self, psym: str, side: str, qty: float, tp: float) -> str:
+    def _place_tp(self, psym: str, side: str, qty: float, tp: float, cid: str) -> str:
         close_side = "sell" if side == "long" else "buy"
         extra: Dict[str, Any] = {"takeProfitPrice": tp, "reduceOnly": True}
-        o = self.ex.create_order(psym, "market", close_side, qty, None, self._order_params(extra))
+        o = self.ex.create_order(psym, "market", close_side, qty, None, self._trigger_params(cid, extra))
         return str(o["id"])
 
     def retarget_tp(self, t: Trade, new_tp: float) -> Optional[str]:
@@ -573,51 +715,101 @@ class LiveBroker:
         Baska hata: istisna; eski hedef ve emri aynen kalir."""
         psym = perp_symbol(t.symbol)
         old_id = t.tp_order_id
+        self._mine(t)
         try:
-            new_id = self._place_tp(psym, t.side, float(t.qty), new_tp)
+            new_id = self._put(t.meta, self._place_tp, psym, t.side, float(t.qty), new_tp)
         except Exception as e:  # noqa: BLE001
             if not _immediate_trigger(e):
                 raise
-            self._cancel(psym, old_id)
+            self._drop(psym, [old_id])
             t.tp, t.tp_order_id = new_tp, None
             return "fiyat yeni hedefi geçmiş; stop bekçisi bir sonraki turda kârı alır"
-        self._cancel(psym, old_id)
+        self._drop(psym, [old_id])
         t.tp, t.tp_order_id = new_tp, new_id
         return None
 
-    def _cancel(self, psym: str, order_id: Optional[str]) -> None:
-        if not order_id:
-            return
+    def _cancel(self, psym: str, order_id: str) -> bool:
+        """False: silinip silinmedigi bilinmiyor (ag, anahtar); emir borsada duruyor olabilir."""
         # Binance/OKX: tetik emirleri ayri (algo) endpoint'te -> trigger=True sart.
         # Bybit linear: kosullu emir normal id ile iptal edilir; ekstra parametre
         # ham istege eklenecegi icin gonderilmez.
-        params = {} if self.exname == "bybit" else {"trigger": True}
+        params: Dict[str, Any] = {} if self.exname == "bybit" else {"trigger": True}
+        lost = order_id.startswith(self.OWN)  # yaniti kaybolmus emir: borsanin numarasi yok, bizim verdigimizle silinir
+        if lost:
+            params["orderLinkId" if self.exname == "bybit" else "clientOrderId"] = order_id
         try:
-            self.ex.cancel_order(order_id, psym, params)
+            self.ex.cancel_order(None if lost else order_id, psym, params)
         except ccxt.OrderNotFound:
             pass
         except Exception as e:  # noqa: BLE001
             log.warning("iptal %s %s: %s", psym, order_id, e)
+            return self._rejected(e) and not isinstance(e, ccxt.AuthenticationError)
+        return True
 
-    def cleanup_orders(self, psym: str) -> int:
-        """Semboldeki tum acik tetik (SL/TP) emirlerini iptal eder."""
-        params: Dict[str, Any] = {"trigger": True}
-        if self.exname == "okx":
-            params["ordType"] = "conditional"
-        n = 0
+    LEFT_KEY = "live:leftover"
+
+    def _drop(self, psym: str, ids: Iterable[Optional[str]]) -> bool:
+        """Botun artik gecersiz emirlerini siler. Silindigi bilinmeyen emir diske yazilir ve her izlemede yeniden denenir:
+        borsada unutulan bot stopu, kullanicinin o coinde sonradan acacagi pozisyonu kapatabilir. False: kalan var."""
+        old = self.storage.get(self.LEFT_KEY, {}) or {}
+        left, ids = dict(old), [x for x in ids if x]
+        for oid in ids:
+            if self._cancel(psym, oid):
+                left.pop(oid, None)
+            else:
+                left[oid] = psym
+        if left != old:
+            if left:
+                self.storage.set(self.LEFT_KEY, left)
+            else:
+                self.storage.unset(self.LEFT_KEY)
+        return not any(x in left for x in ids)
+
+    def drop_leftovers(self) -> None:
+        for oid, psym in (self.storage.get(self.LEFT_KEY, {}) or {}).items():
+            if not self._drop(psym, [oid]):
+                break  # ag hala bozuk: digerlerini de sorup izlemeyi bekletme
+
+    def _opens(self, o: Dict[str, Any]) -> bool:
+        """Yeni pozisyon ACAN tetik emri (kullanicinin bekleyen girisi): botun SL/TP emri olamaz. Bot emirlerini hep reduceOnly
+        gonderir; OKX cift yonlu hesapta bu alan yoktur, yon + posSide belirler."""
+        info = o.get("info") or {}
+        if self.hedged:
+            return (o.get("side"), info.get("posSide")) in (("buy", "long"), ("sell", "short"))
+        whole = any(str(info.get(k) or "").lower() in ("true", "1") for k in ("closePosition", "closeOnTrigger", "closeFraction"))
+        return o.get("reduceOnly") is False and not whole
+
+    def cleanup_orders(self, psym: str, own: Iterable[Optional[str]] = ()) -> None:
+        """Biten islemin tetik (SL/TP) emirlerini siler: own (numarasi bilinenler, listede gorunmese de) ve listede botun
+        numarasini tasiyanlar. Baskasinin emrine DOKUNULMAZ: coin bos gorunse de kullanicinin yeni pozisyonunun stopu olabilir."""
+        own = [x for x in own if x]
+        self._drop(psym, own)
         try:
-            for o in self.ex.fetch_open_orders(psym, None, None, params):
-                self._cancel(psym, str(o["id"]))
-                n += 1
+            rest = [str(o["id"]) for o in self._open_triggers(psym) if self._ours(o)]
         except Exception as e:  # noqa: BLE001
             log.warning("cleanup %s: %s", psym, e)
-        return n
+            return
+        self._drop(psym, [x for x in rest if x not in own])
+
+    def _clear_coin(self, psym: str) -> None:
+        """Yeni giristen once coinde kalmis BUTUN koruma emirleri silinir (yoksa botun yeni pozisyonunu kapatirlar); yalniz
+        coinde hic pozisyon yokken, varsa istisna. Kullanicinin bekleyen giris emirlerine dokunulmaz."""
+        try:
+            rest = [str(o["id"]) for o in self._open_triggers(psym) if not self._opens(o)]
+            busy = bool(rest) and self._find_position(psym) is not None
+        except Exception as e:  # noqa: BLE001 - okunamadi: kullanicinin stopu olabilir, dokunma
+            log.warning("cleanup %s: %s", psym, e)
+            return
+        if busy:
+            raise ExecutionError(self.BUSY.format(psym))
+        self._drop(psym, rest)
 
     def _market_close(self, psym: str, side: str, qty: float) -> Dict[str, Any]:
         close_side = "sell" if side == "long" else "buy"
         return self.ex.create_order(psym, "market", close_side, qty, None, self._order_params({"reduceOnly": True}))
 
     # ---------- giris ----------
+    BUSY = "{} için borsada zaten açık pozisyon var; bot üst üste binmez"
     PENDING_KEY = "live:entries"
     ENTRY_SETTLE_SEC = 120      # borsa "boyle emir yok" dese bile bu sureden once vazgecilmez (gecikmeli kayit)
     GIVE_UP_SEC = 86_400        # bir gun boyunca ne pozisyon ne kapanis kaydi: ancak o zaman vazgecilir
@@ -644,6 +836,16 @@ class LiveBroker:
             d[cid]["alarm"] = ts
             self._save_entries(d)
 
+    def _give_up(self, cid: str) -> bool:
+        """Gerceklesmis giris emrinin borsadaki durumu, toplam bir gun bakildigi halde aciklanamadi mi? Telefon kapaliyken gecen
+        sure sayilmaz: donusteki bir iki bos ya da eksik yanit yetmez."""
+        d, now = self.entries(), int(time.time() * 1000)
+        e = d.get(cid, {})
+        spent, last = e.get("stuck") or (0, now)
+        e["stuck"] = [spent + min(now - last, 600_000), now]
+        self._save_entries(d)
+        return e["stuck"][0] >= self.GIVE_UP_SEC * 1000
+
     def close_when_found(self) -> int:
         """Acil durdurma / tumunu kapat: belirsiz emirden pozisyon cikarsa acik birakilmaz, hemen kapatilir."""
         d = self.entries()
@@ -659,11 +861,11 @@ class LiveBroker:
         self.prepare(symbol)
         mi = self.market_info(symbol)
         if self._fetch_position(psym) is not None or self._fetch_position(psym) is not None:  # iki okuma, iki yon da
-            raise ExecutionError(f"{psym} için borsada zaten açık pozisyon var; bot üst üste binmez")
-        self.cleanup_orders(psym)  # eski yetim tetik emirleri
+            raise ExecutionError(self.BUSY.format(psym))
+        self._clear_coin(psym)  # eski yetim tetik emirleri
 
         order_side = "buy" if side == "long" else "sell"
-        cid = "mb" + secrets.token_hex(8)  # izlenebilir, borsaya ozgu sinirlara uygun (<=32 alfanumerik)
+        cid = self._new_id()
         # Emirden ONCE diske yazilir: ag hatasi, gec gorunen pozisyon ya da botun tam o anda kapanmasi emri unutturmaz.
         rec = {"symbol": symbol, "side": side, "qty": plan.qty, "entry": plan.entry, "sl_dist": sl_dist, "tp_dist": tp_dist,
                "order_id": None, "at": int(time.time() * 1000), "info": info or {}}
@@ -734,38 +936,43 @@ class LiveBroker:
         if self.ex.markets is None:
             self.ex.load_markets()
         pos = self._fetch_position(psym, rec["side"])
+        filled, age = 0.0, time.time() - rec["at"] / 1000
         if pos is None:
             state, filled = self._entry_state(psym, cid, rec.get("order_id"))
-            age = time.time() - rec["at"] / 1000
             if state == "open" or (state != "dead" and age < self.ENTRY_SETTLE_SEC):
                 return "wait", None
             pos = self._find_position(psym, rec["side"])  # iki okuma arasinda dolmus olabilir
             if pos is None and state != "filled":
                 return "gone", "emir borsada gerçekleşmemiş"
             if pos is None:  # emir gerceklesti: kapanis kaydi gorulmeden "artik yok" denmez (pozisyon stopsuz olabilir)
-                if self._closing(psym, rec["side"], self._server_ms(rec["at"]) - 5_000, filled) is not None:
+                if self._closing(psym, rec["side"], self._server_ms(rec["at"]) - 5_000, filled)[1]:
                     return "gone", "emir gerçekleşti, pozisyon bot görmeden kapanmış (kapanış kaydı borsada var)"
-                if age < self.GIVE_UP_SEC:
+                if not self._give_up(cid):
                     return "wait", None
                 return "gone", "emir gerçekleşti ama bir gündür borsada ne pozisyon ne kapanış kaydı var; elle kontrol edin"
         else:
             try:  # pozisyon var ama gercekten bu emirden mi? (kullanici ayni coini elle acmis olabilir)
-                state, _ = self._entry_state(psym, cid, rec.get("order_id"))
+                state, filled = self._entry_state(psym, cid, rec.get("order_id"))
             except Exception as e:  # noqa: BLE001 - emir okunamadi: korumasiz birakmaktansa stop konur
                 log.warning("giris emri okunamadi %s: %s", cid, e)
                 state = "filled"
-            if state == "dead" or (state == "none" and time.time() * 1000 - rec["at"] >= self.ENTRY_SETTLE_SEC * 1000):
+            if state == "dead" or (state == "none" and age >= self.ENTRY_SETTLE_SEC):
                 return "gone", "emir borsada gerçekleşmemiş; görünen pozisyon bota ait değil, bot dokunmadı"
+            if filled > 0 and abs(float(pos["contracts"]) - filled) > 1e-3 * filled:
+                done, sure = self._closing(psym, rec["side"], self._server_ms(rec["at"]), filled, pos)
+                if done is not None and not sure and not self._give_up(cid):
+                    return "wait", None
+                if done is not None:
+                    return "gone", "emrin pozisyonu kapanmış; şu an görünen pozisyon size ait, bot dokunmadı"
         if float(pos["contracts"]) > float(rec["qty"]) * 1.01:
             return "gone", "borsadaki pozisyon botun emrinden büyük; elle açılmış olabilir, bot dokunmadı. Stopunu elle kontrol edin!"
         try:  # bot stopu koyup kaydedemeden kapandiysa eski emirler (yenileri kurulunca silinir)
-            stale = [str(o["id"]) for o in self._open_triggers(psym)]
+            stale = [str(o["id"]) for o in self._open_triggers(psym) if self._ours(o)]
         except Exception as e:  # noqa: BLE001 - liste okunamadi: yine de stop konur, fazlalik reduceOnly oldugu icin zararsiz
             log.warning("eski tetik emirleri okunamadi %s: %s", psym, e)
             stale = []
         res = self._protect(psym, rec["side"], pos, cid, rec, self.market_info(rec["symbol"]), None)
-        for oid in stale:
-            self._cancel(psym, oid)
+        self._drop(psym, stale)
         return "found", res
 
     def _protect(self, psym: str, side: str, pos: Dict[str, Any], cid: str, rec: Dict[str, Any], mi: MarketInfo,
@@ -796,11 +1003,12 @@ class LiveBroker:
             done, err = self._emergency_close(psym, side, qty, since, qty)
             if done is None:
                 try:  # kapatilamadi: hic degilse stop konsun
-                    res["sl_order_id"] = self._place_stop(psym, side, qty, sl)
+                    res["sl_order_id"] = self._put(res, self._place_stop, psym, side, qty, sl)
                 except Exception as e:  # noqa: BLE001
                     log.error("guvensiz pozisyona stop konamadi: %s", e)
                 raise UnprotectedPosition("Pozisyon güvenlik kontrolünden geçemedi (" + "; ".join(problems)
                                           + f") ve KAPATILAMADI: {err}", res)
+            self.cleanup_orders(psym)
             self.entry_done(cid)
             raise ExecutionError("Pozisyon güvenlik kontrolünden geçemedi ve kapatıldı: " + "; ".join(problems))
 
@@ -808,7 +1016,7 @@ class LiveBroker:
         last_err: Optional[Exception] = None
         for attempt in range(3):
             try:
-                sl_id = self._place_stop(psym, side, qty, sl)
+                sl_id = self._put(res, self._place_stop, psym, side, qty, sl)
                 break
             except Exception as e:  # noqa: BLE001
                 last_err = e
@@ -820,13 +1028,14 @@ class LiveBroker:
             done, err = self._emergency_close(psym, side, qty, since, qty)
             if done is None:
                 raise UnprotectedPosition(f"Stop-loss konamadı ({last_err}) ve pozisyon KAPATILAMADI: {err}", res)
+            self.cleanup_orders(psym, res.get("lost_ids", ()))
             self.entry_done(cid)
             raise ExecutionError(f"Stop-loss konamadı, pozisyon kapatıldı: {last_err}")
 
         tp_id = None
         if tp > 0:
             try:
-                tp_id = self._place_tp(psym, side, qty, tp)
+                tp_id = self._put(res, self._place_tp, psym, side, qty, tp)
             except Exception as e:  # noqa: BLE001
                 log.error("TP konamadi (SL aktif, izlemede tekrar denenecek): %s", e)
 
@@ -841,9 +1050,8 @@ class LiveBroker:
     NO_RECORD = "borsa kapatılacak pozisyon olmadığını söylüyor ama kapanış kaydı bulunamadı"
 
     def _flatten(self, psym: str, side: str, qty: float, since: int, need: float) -> tuple:
-        """reduceOnly piyasa emriyle kapatir (qty = emir miktari; since/need: bkz. _closing).
-        (kanit, None): pozisyon listede yok VE kapanis kaydi goruldu, SL/TP emirleri silindi.
-        (None, neden): kapandigi dogrulanamadi, koruma emirlerine DOKUNULMADI."""
+        """reduceOnly piyasa emriyle kapatir (qty = emir miktari; since/need: bkz. _closing). SL/TP emirlerine DOKUNMAZ.
+        (kanit, None): pozisyon listede yok VE kapanis kaydi kesin. (None, neden): kapandigi dogrulanamadi."""
         err: Optional[Exception] = None
         try:
             o = self._market_close(psym, side, qty)
@@ -861,9 +1069,8 @@ class LiveBroker:
             except Exception as e:  # noqa: BLE001 - okunamadi: "kapandi" sayilmaz
                 err = err or e
             if gone:
-                done = self._closing(psym, side, since, need)
-                if done is not None:
-                    self.cleanup_orders(psym)
+                done, sure = self._closing(psym, side, since, need)
+                if sure:
                     return done, None
             if (not gone and i >= 3) or time.time() - t0 > 30:  # yavas ag: toplu kapatmada siradaki pozisyon beklemesin
                 break
@@ -903,32 +1110,45 @@ class LiveBroker:
             notes.append(f"🚨 {t.symbol}: borsa bu pozisyonu göstermiyor ama kapanış kaydı da yok. İşlem açık sayılıyor, stop "
                          "emrine dokunulmadı. Borsa uygulamasından kontrol edin; pozisyon gerçekten yoksa /kapat ile kapatın.")
 
+    def _unsure(self, t: Trade, notes: List[str], why: str) -> None:
+        """Gorunen pozisyonun kimin oldugu anlasilamadi: hicbir emir gonderilmez; surerse haber verilir."""
+        now = time.time()
+        if now - float(t.meta.setdefault("doubt_ts", now)) >= self.MISSING_SEC \
+                and now - float(t.meta.get("doubt_alarm_ts", 0)) >= self.CLOSE_ALARM_SEC:
+            t.meta["doubt_alarm_ts"] = now
+            notes.append(f"⚠️ {t.symbol}: borsadaki pozisyonun botun işlemi olduğu doğrulanamadı, {why}. Size ait olabilir diye bot "
+                         "şimdilik dokunmuyor. Stopunu borsa uygulamasından kontrol edin. /kapat, görünen pozisyonu kapatır.")
+
     def check(self, t: Trade) -> PositionStatus:
         psym, since = perp_symbol(t.symbol), self._since(t)
         notes: List[str] = []
+        forced = "KORUMA" if t.meta.get("must_close") else None  # acilista guvensiz bulundu, kapatilamamisti
         # Zaten "gorunmuyor" durumundaki islemde tek okuma yeter: borsa uzun sure bos donerse izleme tikanmasin.
         pos = (self._fetch_position if "missing_ts" in t.meta else self._find_position)(psym, t.side)
-        if pos is None:
-            done = self._closing(psym, t.side, since, float(t.qty))
-            if done is not None:
-                self.cleanup_orders(psym)
-                return PositionStatus(False, exit_price=done[0], fees=done[1],
-                                      exit_reason="KORUMA" if t.meta.get("must_close") else _exit_reason(t, done[0]))
-        if t.meta.get("must_close"):  # acilista guvensiz bulundu, kapatilamamisti: kapanana kadar dene (gorunmese de)
+        guard = pos is not None and time.time() - float(t.meta.get("guard_ts", 0)) >= self.guard_interval_sec
+        orders = self._read_triggers(psym) if guard else None
+        done, doubt = self._whose(t, pos, {"sl"} if forced else self._gone(t, orders))
+        if done is not None:
+            return self._ended(t, done, forced, foreign=pos is not None)
+        if doubt and pos is not None:
+            self._unsure(t, notes, doubt)
+            return PositionStatus(True, notes=notes)
+        t.meta.pop("doubt_ts", None)
+        if forced and not doubt:  # kapanana kadar dene (gorunmese de)
             done, err = self._emergency_close(psym, t.side, float(pos["contracts"] if pos else t.qty), since, float(t.qty))
             if done is not None:
-                return PositionStatus(False, exit_price=done[0], exit_reason="KORUMA", fees=done[1],
-                                      notes=[f"✅ {t.symbol}: güvensiz pozisyon sonunda kapatıldı"])
+                st = self._ended(t, done, forced)
+                st.notes.append(f"✅ {t.symbol}: güvensiz pozisyon sonunda kapatıldı")
+                return st
             self._close_failed(t, notes, err)
         if pos is None:
             self._missing(t, notes)
             return PositionStatus(True, notes=notes)
         if t.meta.pop("missing_ts", None) is not None and t.meta.pop("missing_alarm_ts", None) is not None:
             notes.append(f"✅ {t.symbol}: pozisyon borsada yeniden görünüyor")
-        now = time.time()
-        if now - float(t.meta.get("guard_ts", 0)) >= self.guard_interval_sec:
-            t.meta["guard_ts"] = now
-            closed = self._ensure_protection(t, pos, notes)
+        if guard:
+            t.meta["guard_ts"] = time.time()
+            closed = self._ensure_protection(t, pos, orders, notes) if orders is not None else None
             if closed is not None:
                 closed.notes = notes
                 return closed
@@ -954,25 +1174,40 @@ class LiveBroker:
             params["ordType"] = "conditional"
         return self.ex.fetch_open_orders(psym, None, None, params)
 
-    def _ensure_protection(self, t: Trade, pos: Dict[str, Any], notes: List[str]) -> Optional[PositionStatus]:
-        """Stop bekcisi (Freqtrade stoploss_on_exchange benzeri): borsada SL (ve varsa TP)
-        emri duruyor mu? Yoksa/yanlissa yeniden kur; SL kurulamiyorsa pozisyonu kapat.
-        Emir listesi alinamazsa HICBIR sey yapma (eksik veri = 'emir yok' demek degildir)."""
-        psym = perp_symbol(t.symbol)
+    def _read_triggers(self, psym: str) -> Optional[List[Dict[str, Any]]]:
+        """Emir listesi alinamazsa None: stop bekcisi HICBIR sey yapmaz (eksik veri = 'emir yok' demek degildir)."""
         try:
-            orders = self._open_triggers(psym)
+            return self._open_triggers(psym)
         except Exception as e:  # noqa: BLE001
             log.warning("stop bekcisi: emirler okunamadi (%s); bu tur atlandi", e)
             return None
+
+    @staticmethod
+    def _gone(t: Trade, orders: Optional[List[Dict[str, Any]]]) -> set:
+        """Botun listede olmayan emirleri: "sl", "tp" (calismis ya da silinmis). Liste okunamadiysa bilinmiyor: bos."""
+        if orders is None:
+            return set()
+        ids = {str(o.get("id")) for o in orders}
+        gone = set() if str(t.sl_order_id) in ids else {"sl"}
+        return gone | {"tp"} if t.tp > 0 and t.tp_order_id and str(t.tp_order_id) not in ids else gone
+
+    def _ensure_protection(self, t: Trade, pos: Dict[str, Any], orders: List[Dict[str, Any]],
+                           notes: List[str]) -> Optional[PositionStatus]:
+        """Stop bekcisi (Freqtrade stoploss_on_exchange benzeri): borsada SL (ve varsa TP)
+        emri duruyor mu? Yoksa/yanlissa yeniden kur; SL kurulamiyorsa pozisyonu kapat."""
+        psym = perp_symbol(t.symbol)
         qty = float(pos["contracts"])
         by_id = {str(o.get("id")): o for o in orders}
+        before = [t.sl_order_id, t.tp_order_id]
 
         def _find(order_id: Optional[str], price: float) -> Optional[str]:
             if order_id and str(order_id) in by_id:
                 return str(order_id)
+            if t.meta.get("lost_ids"):  # yaniti kaybolan deneme benimsenmez: yenisi konur, o asagida silinir
+                return None
             for o in orders:  # kimlik degismis olabilir (or. elle yeniden kuruldu): fiyata gore eslestir
                 trig = self._order_trigger(o)
-                if trig and abs(trig - price) <= price * 0.001:
+                if trig and abs(trig - price) <= price * 0.001 and not self._opens(o):
                     return str(o.get("id"))
             return None
 
@@ -983,7 +1218,7 @@ class LiveBroker:
             placed, last = False, None
             for _ in range(2):
                 try:
-                    t.sl_order_id = self._place_stop(psym, t.side, qty, t.sl)
+                    t.sl_order_id = self._put(t.meta, self._place_stop, psym, t.side, qty, t.sl)
                     placed = True
                     notes.append(f"🛡 {t.symbol}: borsada stop bulunamadı, yeniden kuruldu ({t.sl:.6g})")
                     break
@@ -998,19 +1233,24 @@ class LiveBroker:
                     self._close_failed(t, notes, f"stop da kurulamadı: {last}; {err}")
                     return None
                 notes.append(f"🚨 {t.symbol}: stop kurulamadı ({last}); pozisyon piyasadan KAPATILDI")
-                return PositionStatus(False, exit_price=done[0], exit_reason="KORUMA", fees=done[1])
-        if t.tp > 0 and _find(t.tp_order_id, t.tp) is None:
+                return self._ended(t, done, "KORUMA")
+        tp_id = _find(t.tp_order_id, t.tp) if t.tp > 0 else None
+        if tp_id is not None:
+            t.tp_order_id = tp_id
+        elif t.tp > 0:
             try:
-                t.tp_order_id = self._place_tp(psym, t.side, qty, t.tp)
+                t.tp_order_id = self._put(t.meta, self._place_tp, psym, t.side, qty, t.tp)
                 notes.append(f"🎯 {t.symbol}: hedef emri yeniden kuruldu ({t.tp:.6g})")
             except Exception as e:  # noqa: BLE001
                 if _immediate_trigger(e):  # fiyat hedefi zaten gecti -> kar al
                     done, err = self._flatten(psym, t.side, qty, self._since(t), float(t.qty))
                     if done is not None:
-                        return PositionStatus(False, exit_price=done[0], exit_reason="TP", fees=done[1])
+                        return self._ended(t, done, "TP")
                     self._close_failed(t, notes, f"hedef geçildi; {err}")  # stop borsada duruyor
                     return None
                 log.warning("TP yeniden kurulamadi: %s", e)
+        # Stop yerinde. Numarasi degisen (liste bos gelmisti) ve yaniti kaybolan denemelerden kalan fazlalik silinir.
+        self._drop(psym, [x for x in before if x not in (t.sl_order_id, t.tp_order_id)] + t.meta.pop("lost_ids", []))
         return None
 
     def all_positions(self, expect: Iterable[str] = ()) -> List[Dict[str, Any]]:
@@ -1031,28 +1271,31 @@ class LiveBroker:
 
     def move_stop(self, t: Trade, new_sl: float) -> str:
         psym = perp_symbol(t.symbol)
-        pos = self._find_position(psym, t.side)
-        if pos is None:
-            raise ExecutionError("Pozisyon borsada görünmüyor, stop taşınmadı (eski stop duruyor)")
+        pos = self._mine(t)
         new_sl = self.market_info(t.symbol).price_to_precision(new_sl)
-        new_id = self._place_stop(psym, t.side, float(pos["contracts"]), new_sl)  # once yeni
-        self._cancel(psym, t.sl_order_id)  # sonra eski
+        new_id = self._put(t.meta, self._place_stop, psym, t.side, float(pos["contracts"]), new_sl)  # once yeni
+        self._drop(psym, [t.sl_order_id, *t.meta.pop("lost_ids", [])])  # sonra eski
         return new_id
 
-    def close_position(self, t: Trade) -> PositionStatus:
+    def close_position(self, t: Trade, auto: bool = False) -> PositionStatus:
+        """auto: botun kendi karari (Supertrend cikisi, zaman stopu). Pozisyonun kimin oldugu okunamiyorsa bot kendi karariyla
+        kapatmaz, kanitsiz kayit da kapatmaz (izleme yeniden dener); kullanicinin acik istegi (/kapat, acil durdurma) ikisini
+        de yapar."""
         psym, since = perp_symbol(t.symbol), self._since(t)
         pos = self._find_position(psym, t.side)
-        if pos is None:
-            done = self._closing(psym, t.side, since, float(t.qty))
-            if done is not None:  # bizden once kapanmis (stop, hedef ya da elle)
-                self.cleanup_orders(psym)
-                return PositionStatus(False, exit_price=done[0], exit_reason=_exit_reason(t, done[0]), fees=done[1])
+        done, doubt = self._whose(t, pos, ask=auto)
+        if done is not None:  # bizden once kapanmis (stop, hedef ya da elle)
+            return self._ended(t, done, foreign=pos is not None)
+        if doubt and auto:
+            raise ExecutionError(f"{psym} kapatılmadı, " + ("pozisyon borsada görünmüyor" if pos is None else
+                                                            "borsadaki pozisyon size ait olabilir") + f": {doubt}")
         # Listede gorunmese de emir gonderilir: reduceOnly oldugu icin pozisyon yoksa ters pozisyon acamaz.
+        self._known.pop(t.id, None)  # sonuc belirsiz kalirsa bir sonraki bakista dolumlar sorulur
         done, err = self._flatten(psym, t.side, float(pos["contracts"] if pos else t.qty), since, float(t.qty))
         if done is not None:
-            return PositionStatus(False, exit_price=done[0], exit_reason="MANUEL", fees=done[1])
+            return self._ended(t, done, "MANUEL")
         away = time.time() - float(t.meta.get("missing_ts") or time.time()) if pos is None else 0.0
-        if away < (self.MISSING_SEC if err == self.NO_RECORD else self.GIVE_UP_SEC):  # kapandi deme; SL/TP emirleri duruyor
+        if auto or away < (self.MISSING_SEC if err == self.NO_RECORD else self.GIVE_UP_SEC):  # kapandi deme; SL/TP duruyor
             raise ExecutionError(f"{psym} kapandığı doğrulanamadı, işlem açık sayılıyor (stop emrine dokunulmadı): {err}")
         # Kaniti hic bulunamayan kapanis: kayit kapanir ama stop borsada BIRAKILIR (yaniliyorsak pozisyon korumasiz kalmaz).
         t.meta["exit_estimated"] = 1
@@ -1063,7 +1306,7 @@ class LiveBroker:
             px = t.sl
         return PositionStatus(False, exit_price=px, exit_reason="MANUEL", notes=[
             f"⚠️ {t.symbol}: borsada ne pozisyon ne kapanış kaydı bulundu. İşlem tahmini fiyatla kapatıldı, kâr/zarar yaklaşık. "
-            "Stop emri borsada bırakıldı; uygulamada pozisyon yoksa onu da silebilirsiniz."])
+            "Stop emri borsada bırakıldı; uygulamada pozisyon yoksa onu da silin, yoksa bu coinde açacağınız işlemi kapatabilir."])
 
     def on_closed(self, t: Trade) -> None:
         pass

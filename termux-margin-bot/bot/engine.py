@@ -15,7 +15,7 @@ import logging
 import queue
 import signal as _signal
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import ccxt
 
@@ -130,6 +130,10 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         self.last_monitor = 0.0
         self._last_err_notice = 0.0
         self._last_symbols: List[str] = []
+        # Acik islemlerin 2s mum yonetimi (manage_due): turu baslamis mum, turda sirasi gelmemis coinler, son deneme ani
+        self._tour_bar = 0
+        self._tour_left: Set[str] = set()
+        self._manage_try: Dict[str, float] = {}
         # S3 servis bekcisi: yasam isareti (meta alive_ms, <= 60 sn'de bir) + takilma bekcisi (run'da baslar)
         self.wall_ms = now_ms  # testlerde sahte saat
         self.alive = AliveMark(self.storage, lambda: self.wall_ms())
@@ -288,8 +292,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 self.process_commands()
                 if now_ms() >= self.next_cycle_ms:
                     self.next_cycle_ms = self.compute_next_cycle()
-                    if not self.locked:
-                        self.run_cycle()
+                    self.run_cycle()
                 since = time.time() - self._last_reconcile_try
                 if not self.locked and ((not self.reconciled and since >= 60) or since >= 900):
                     self.reconcile()  # basarisizsa 1 dk, sonra 15 dk'da bir

@@ -137,7 +137,23 @@ class CycleMixin:
         )
 
     # ------------------------------------------------------------ cycle
+    def _closed_bar(self) -> int:
+        """Son kapanan mumun acilis zamani (ms)."""
+        tf = self.cfg.timeframe_ms
+        return now_ms() // tf * tf - tf
+
     def run_cycle(self) -> None:
+        """Bir tarama turu. Nasil biterse bitsin (tamam, ag yok, kapatma istegi, hata) turda bakilamayan acik islemleri
+        `manage_due` ustlenir."""
+        self._tour_bar = self._closed_bar()
+        if self.locked:  # canli, anahtar yok: tur atlanir; kasa acilinca acik islemlere yine `manage_due` bakar
+            return
+        try:
+            self._tour()
+        finally:
+            self._tour_left = set()
+
+    def _tour(self) -> None:
         cfg = self.cfg
         if getattr(self.broker, "reset_pending", False):
             note = self.broker.apply_pending_reset()
@@ -150,6 +166,7 @@ class CycleMixin:
         analyses: Dict[str, Any] = {}
         syms = self.symbols()
         syms, fast_n = self._fast_first(syms)
+        self._tour_left = set(syms)  # sirasi gelmemis coinler: tur ici izleme one gecmesin
         net_fail = 0
         futs = self._start_prefetch(syms)
         for i, sym in enumerate(syms):
@@ -187,6 +204,7 @@ class CycleMixin:
                 self.notify(f"📡 Borsaya ulaşılamıyor (üst üste {net_fail} ağ hatası). Tarama {i}/{len(syms)}'de "
                             "durdu; 2 dk sonra kaldığı yerden devam edecek.", silent=True)
                 return
+            self._tour_left.discard(sym)
             try:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
                 if an.signal is not None:  # 3 borsa verisi yalnizca sinyal varsa (istek tasarrufu)

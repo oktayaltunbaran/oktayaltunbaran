@@ -108,12 +108,13 @@ class TestBinanceWire(unittest.TestCase):
         ex, log = patched("binance")
         b = broker_with(ex, "binance")
         self.assertEqual(ex.market(SYM)["limits"]["cost"]["min"], 20.0)
-        b._place_stop(SYM, "long", 0.03, 2950.0)
-        b._place_tp(SYM, "long", 0.03, 3100.0)
+        b._place_stop(SYM, "long", 0.03, 2950.0, "mb1")
+        b._place_tp(SYM, "long", 0.03, 3100.0, "mb2")
         b._market_close(SYM, "long", 0.03)
         b._cancel(SYM, "321")
+        b._cancel(SYM, "mb1")                                    # yaniti kaybolan stop: botun verdigi numarayla silinir
         orders = [e for e in log if "order" in e[1].lower()]
-        sl, tp, close, cancel = (body(e) for e in orders[:4])
+        sl, tp, close, cancel, lost = (body(e) for e in orders)
         self.assertTrue(orders[0][1].endswith("/fapi/v1/algoOrder"))
         self.assertEqual(sl["type"], "STOP_MARKET")
         self.assertEqual(sl["side"], "SELL")
@@ -127,16 +128,20 @@ class TestBinanceWire(unittest.TestCase):
         self.assertEqual(orders[3][0], "DELETE")
         self.assertTrue(orders[3][1].endswith("/fapi/v1/algoOrder"))
         self.assertEqual(cancel["algoId"], "321")
+        self.assertEqual((sl["clientAlgoId"], tp["clientAlgoId"]), ("mb1", "mb2"))
+        self.assertEqual(orders[4][:2], orders[3][:2])
+        self.assertEqual((lost["clientAlgoId"], "algoId" in lost), ("mb1", False))
 
 
 class TestBybitWire(unittest.TestCase):
     def test_orders(self):
         ex, log = patched("bybit")
         b = broker_with(ex, "bybit")
-        b._place_stop(SYM, "long", 0.03, 2950.0)
-        b._place_tp(SYM, "long", 0.03, 3100.0)
-        b._place_stop(SYM, "short", 0.03, 3100.0)
+        b._place_stop(SYM, "long", 0.03, 2950.0, "mb1")
+        b._place_tp(SYM, "long", 0.03, 3100.0, "mb2")
+        b._place_stop(SYM, "short", 0.03, 3100.0, "mb3")
         b._cancel(SYM, "abc")
+        b._cancel(SYM, "mb1")
         creates = [body(e) for e in log if "order/create" in e[1]]
         sl_l, tp_l, sl_s = creates
         self.assertEqual((sl_l["side"], sl_l["triggerDirection"], sl_l["triggerPrice"]), ("Sell", 2, "2950"))
@@ -145,8 +150,10 @@ class TestBybitWire(unittest.TestCase):
         self.assertEqual(sl_l["orderType"], "Market")
         self.assertEqual((tp_l["side"], tp_l["triggerDirection"]), ("Sell", 1))
         self.assertEqual((sl_s["side"], sl_s["triggerDirection"]), ("Buy", 1))
-        cancel = [body(e) for e in log if "order/cancel" in e[1]][0]
+        self.assertEqual([o["orderLinkId"] for o in creates], ["mb1", "mb2", "mb3"])
+        cancel, lost = [body(e) for e in log if "order/cancel" in e[1]]
         self.assertEqual(cancel, {"symbol": "ETHUSDT", "orderId": "abc", "category": "linear"})
+        self.assertEqual(lost, {"symbol": "ETHUSDT", "orderLinkId": "mb1", "category": "linear"})
 
 
 class TestOkxWire(unittest.TestCase):
@@ -154,10 +161,11 @@ class TestOkxWire(unittest.TestCase):
         ex, log = patched("okx")
         b = broker_with(ex, "okx")
         self.assertEqual(b.market_info("ETH/USDT").contract_size, 0.1)
-        b._place_stop(SYM, "long", 0.29, 2950.0)
-        b._place_tp(SYM, "long", 0.29, 3100.0)
+        b._place_stop(SYM, "long", 0.29, 2950.0, "mb1")
+        b._place_tp(SYM, "long", 0.29, 3100.0, "mb2")
         b._market_close(SYM, "long", 0.29)
         b._cancel(SYM, "777")
+        b._cancel(SYM, "mb1")
         algos = [body(e) for e in log if e[1].endswith("order-algo")]
         sl, tp = algos
         self.assertEqual((sl["ordType"], sl["tdMode"], sl["side"]), ("conditional", "isolated", "sell"))
@@ -168,7 +176,26 @@ class TestOkxWire(unittest.TestCase):
         close = [body(e) for e in log if "batch-orders" in e[1] or e[1].endswith("trade/order")][0]
         self.assertEqual((close["ordType"], close["tdMode"]), ("market", "isolated"))
         self.assertTrue(close["reduceOnly"])
-        self.assertTrue(any(e[1].endswith("cancel-algos") for e in log))
+        self.assertEqual((sl["algoClOrdId"], tp["algoClOrdId"]), ("mb1", "mb2"))
+        self.assertEqual([body(e) for e in log if e[1].endswith("cancel-algos")],
+                         [{"algoId": "777", "instId": "ETH-USDT-SWAP"}, {"algoClOrdId": "mb1", "instId": "ETH-USDT-SWAP"}])
+
+    def test_two_way_account(self):
+        """Hesap modu borsadan okunur; cift yonlu hesapta emir pozisyonun yonunu (posSide) tasir."""
+        for mode, hedged in (("long_short_mode", True), ("net_mode", False)):
+            with self.subTest(mode=mode):
+                ex, log = patched("okx")
+                base = ex.fetch
+                ex.fetch = lambda url, *a, _m=mode, _b=base, **k: \
+                    {"code": "0", "msg": "", "data": [{"posMode": _m}]} if "/account/config" in url else _b(url, *a, **k)
+                b = broker_with(ex, "okx")
+                b.hedged = b._okx_is_hedged()
+                self.assertIs(b.hedged, hedged)
+                b._place_stop(SYM, "long", 0.29, 2950.0, "mb1")
+                b._market_close(SYM, "long", 0.29)
+                sl, close = [body(e) for e in log if e[1].endswith("order-algo") or "batch-orders" in e[1] or e[1].endswith("trade/order")]
+                for o in (sl, close):
+                    self.assertEqual((o["side"], o.get("posSide")), ("sell", "long" if hedged else None))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import List, Optional
+from typing import Dict, List, Optional
+
+import ccxt
 
 from . import fmt
 from .clock import now_ms
@@ -23,31 +25,63 @@ def _why(st, reason: str) -> str:
 
 
 class TradesMixin:
-    def manage_trailing(self, t: Trade, an: Analysis) -> None:
+    def manage_due(self) -> None:
+        """Turda yonetilemeyen acik Supertrend islemleri (emir/mum hatasi, gec yayinlanan mum, yarida kalan tur, tarama
+        listesinden cikan coin): sonraki 2s mum beklenmez, her izlemede yeniden denenir. Mum ve kural ayni; yeni mumda once
+        tur bakar. Hatada bu izleme icin birakilir (ag yokken her coinde zaman asimi beklenmesin); en eski deneme one gecer."""
+        bar = self._closed_bar()
+        if self._tour_bar != bar:
+            return
+        due: Dict[str, List[Trade]] = {}
+        for t in self._closable():
+            if t.tp <= 0 and t.symbol not in self._tour_left and max(t.opened_bar_ts, t.meta.get("managed_bar") or 0) < bar:
+                due.setdefault(t.symbol, []).append(t)
+        for sym in sorted(due, key=lambda s: self._manage_try.get(s, 0.0)):
+            self.mark_alive()
+            self._manage_try[sym] = time.time()
+            try:
+                an = self.analyze_symbol(sym, with_market=False)[0]
+            except ccxt.NetworkError as e:
+                log.warning("yonetim %s: %s", sym, e)
+                return
+            except Exception as e:  # noqa: BLE001
+                self.notify_error(f"analiz {sym}", e)
+                continue
+            if not all([self.manage_trailing(t, an) for t in due[sym]]):
+                return
+
+    def manage_trailing(self, t: Trade, an: Analysis) -> bool:
         """Supertrend islemi: her yeni 2s kapanista
         1) Supertrend ters yone dondu -> piyasa emriyle cik
-        2) aksi halde borsadaki felaket stopunu (ST cizgisi -/+ k*ATR) yalnizca LEHTE tasi."""
+        2) aksi halde borsadaki felaket stopunu (ST cizgisi -/+ k*ATR) yalnizca LEHTE tasi.
+        False: yapilamadi; mum 'yonetildi' sayilmaz, `manage_due` yeniden dener."""
         if an.st_dir is None or an.st_line is None or an.bar_ts <= t.opened_bar_ts:
-            return
-        if t.meta.get("managed_bar") == an.bar_ts:
-            return
+            return True
+        before = t.meta.get("managed_bar") or 0
+        if before == an.bar_ts:
+            return True
         t.meta["managed_bar"] = an.bar_ts
+
+        def failed(what: str, e: Exception) -> bool:
+            t.meta["managed_bar"] = before
+            self.storage.update_trade(t)
+            self.notify_error(f"{t.symbol} {what}, yeniden denenecek", e)
+            return False
         if an.st_dir != t.direction:
             try:
-                self._close_now(t, "ST-DONUS")
+                self._close_now(t, "ST-DONUS", auto=True)
             except Exception as e:  # noqa: BLE001
-                self.notify_error("supertrend çıkışı", e)
-                self.storage.update_trade(t)
-            return
+                return failed("supertrend çıkışı", e)
+            return True
         new_sl = self.strategy.st_stop(an.st_line, an.atr, t.side)
         if t.direction * (new_sl - t.sl) <= 0:
             self.storage.update_trade(t)
-            return
+            return True
         try:
             price = self.broker.last_price(t.symbol)
             if (t.side == "long" and new_sl >= price) or (t.side == "short" and new_sl <= price):
                 self.storage.update_trade(t)
-                return  # fiyat zaten stopun otesinde; borsa stopu/kapanis halleder
+                return True  # fiyat zaten stopun otesinde; borsa stopu/kapanis halleder
             t.sl_order_id = self.broker.move_stop(t, new_sl)
             old = t.sl
             t.sl = new_sl
@@ -56,8 +90,8 @@ class TradesMixin:
             self.notify(f"🔁 {esc(t.symbol)} iz süren stop: <code>{fmt.px(old)}</code> → <code>{fmt.px(new_sl)}</code>",
                         silent=True)
         except Exception as e:  # noqa: BLE001
-            self.storage.update_trade(t)
-            self.notify_error("stop taşıma", e)
+            return failed("stop taşıma", e)
+        return True
 
     def execute(self, an: Analysis) -> Optional[Trade]:
         s = an.signal
@@ -151,7 +185,8 @@ class TradesMixin:
             tp_order_id=res.get("tp_order_id"),
             meta={**info["meta"],
                   **({"must_close": True} if unsafe is not None else {}),
-                  **({"pos_ts": res["pos_ts"]} if "pos_ts" in res else {}),    # canli: borsa saatiyle giris (kapanis kaniti)
+                  # canli: pos_ts = borsa saatiyle giris (kapanis kaniti), lost_ids = yaniti kaybolan SL/TP denemeleri
+                  **{k: res[k] for k in ("pos_ts", "lost_ids") if k in res},
                   **({"tp_roi_pct": self.cfg.tp_roi_pct} if self.cfg.fixed and float(res["tp"]) > 0 else {})},
         )
         self.storage.insert_trade(t)
@@ -233,6 +268,7 @@ class TradesMixin:
                 old_tp = t.tp
                 note = self.broker.retarget_tp(t, new_tp)
             except Exception as e:  # noqa: BLE001
+                self.storage.update_trade(t)  # canli: yaniti kaybolan hedef emrinin numarasi (meta.lost_ids) unutulmasin
                 lines.append(f"⚠️ {esc(t.symbol)}: hedef güncellenemedi, eski hedef ({fmt.px(t.tp)}) geçerli: {esc(e)}")
                 log.warning("hedef guncelleme %s: %s", t.symbol, e)
                 continue
@@ -262,6 +298,8 @@ class TradesMixin:
         self._shadow_call("check_stops")
 
     def monitor(self) -> None:
+        if isinstance(self.broker, LiveBroker):
+            self.broker.drop_leftovers()
         self.resolve_entries()
         for t in self.storage.open_trades():
             self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
@@ -276,6 +314,7 @@ class TradesMixin:
                 self.notify(esc(n))
             if not st.open:
                 self.finalize(t, st.exit_price, st.exit_reason or "?")
+                self._lock_soon(st)
                 continue
             if t.tp <= 0:  # iz suren (supertrend) islem: stop/cikis mum kapanisinda yonetilir
                 self.storage.update_trade(t)
@@ -303,11 +342,12 @@ class TradesMixin:
             held = (now_ms() - (t.opened_bar_ts + self.cfg.timeframe_ms)) // self.cfg.timeframe_ms
             if self.cfg.max_hold_candles > 0 and held >= self.cfg.max_hold_candles:
                 try:
-                    self._close_now(t, f"ZAMAN ({held} mum)")
+                    self._close_now(t, f"ZAMAN ({held} mum)", auto=True)
                     continue
                 except Exception as e:  # noqa: BLE001
                     self.notify_error("zaman stopu", e)
             self.storage.update_trade(t)
+        self.manage_due()
 
     def finalize(self, t: Trade, exit_price: Optional[float], reason: str) -> None:
         if exit_price is None:
@@ -369,12 +409,18 @@ class TradesMixin:
         """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
         return [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
 
-    def _close_now(self, t: Trade, reason: str) -> None:
-        """Piyasadan kapatir ve kaydeder. Kapandigi dogrulanamazsa istisna: islem acik kalir."""
-        st = self.broker.close_position(t)
+    def _close_now(self, t: Trade, reason: str, **kw) -> None:
+        """Piyasadan kapatir ve kaydeder. Kapandigi dogrulanamazsa istisna: islem acik kalir. auto=True: botun kendi karari."""
+        st = self.broker.close_position(t, **kw)
         for n in st.notes:
             self.notify(esc(n))
         self.finalize(t, st.exit_price, _why(st, reason))
+        self._lock_soon(st)
+
+    def _lock_soon(self, st) -> None:
+        """Coinde kullanicinin kendi pozisyonu goruldu: 15 dk beklenmeden uzlastirilir, coin yeni isleme kilitlenir."""
+        if st.foreign:
+            self._last_reconcile_try = 0.0
 
     def _close_one(self, t: Trade) -> tuple:
         """(ok, hata_metni, net_kz). Hata her zaman donulur; genel bildirim kisitlamasina takilmaz."""

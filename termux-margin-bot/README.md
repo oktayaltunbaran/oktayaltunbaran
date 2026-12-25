@@ -533,17 +533,24 @@ Botun simülasyonundan **ayrı**, sizin elle işlem açıp kapattığınız sana
    sayılmaz. Stop ve hedef emirleri ancak pozisyon listede yoksa **ve** kapanış kaydı (dolumlar) görüldüyse silinir.
    Kayıt yoksa işlem açık kalır, 2 dakika sonra uyarı gelir. `/kapat` liste boşken de kapatma emrini gönderir; kayıt
    hiç bulunamazsa işlem tahmini fiyatla kapanır, stop borsada bırakılır ve mesajda bu yazılır.
-7. Borsada botun bilmediği pozisyon varsa uyarı verir ve o sembolde işlem açmaz
+7. **Sizin işleminize dokunmaz.** Botun işlemi kapandıktan sonra aynı coinde kendi işleminizi açarsanız bot ona stop
+   koymaz, onu kapatmaz, emirlerinizi silmez. Pozisyonun kimin olduğuna görünüşüne göre değil dolum kaydına göre karar
+   verir; kayıt okunamıyorsa emir göndermeden bekler ve uyarır. İşlemi bitince yalnız kendi koyduğu emirleri siler.
+   Botun **açık** işlemine elle ekleme ya da azaltma yaparsanız pozisyon botun işlemi sayılmaya devam eder.
+8. **Geciken çıkış yeniden denenir.** Supertrend çıkışı ya da stop taşıma ağ hatasına, geç gelen muma veya yarım kalan
+   tura denk gelirse sonraki 2 saatlik mum beklenmez: her izlemede (30 sn) aynı mum ve aynı kuralla yeniden denenir
+   (simülasyonda da). Borsadaki stop bu sırada yerinde durur.
+9. Borsada botun bilmediği pozisyon varsa uyarı verir ve o sembolde işlem açmaz
    (kilit, pozisyon kapanınca kalkar; tek boş okumayla kalkmaz).
-8. **Stop bekçisi**: her 60 sn borsadaki SL/TP emirleri kontrol edilir; silinmişse yeniden
-   kurulur, kurulamazsa pozisyon kapatılır. Emir listesi okunamazsa hiçbir şey yapılmaz
-   ("eksik veri = emir yok" varsayılmaz).
-9. **Güvenli tarafta açılış**: borsa ile uzlaştırma başarılı olmadan yeni işlem açılmaz
-   (15 dk'da bir tekrarlanır).
-10. **Belirsiz giriş**: giriş emrinde ağ hatası olursa emir körü körüne tekrar gönderilmez;
+10. **Stop bekçisi**: her 60 sn borsadaki SL/TP emirleri kontrol edilir; silinmişse yeniden
+    kurulur, kurulamazsa pozisyon kapatılır. Emir listesi okunamazsa hiçbir şey yapılmaz
+    ("eksik veri = emir yok" varsayılmaz).
+11. **Güvenli tarafta açılış**: borsa ile uzlaştırma başarılı olmadan yeni işlem açılmaz
+    (15 dk'da bir tekrarlanır).
+12. **Belirsiz giriş**: giriş emrinde ağ hatası olursa emir körü körüne tekrar gönderilmez;
     pozisyon borsada aranır, bulunursa stop konur.
-11. **Tek kopya kilidi** (`data/bot.lock`): aynı anda ikinci bot çalışamaz.
-12. API anahtarı reddedilirse ayrı uyarı; her gün "💓 Bot çalışıyor" mesajı (gelmezse bot durmuştur).
+13. **Tek kopya kilidi** (`data/bot.lock`): aynı anda ikinci bot çalışamaz.
+14. API anahtarı reddedilirse ayrı uyarı; her gün "💓 Bot çalışıyor" mesajı (gelmezse bot durmuştur).
 
 **Sinyal onayı:** Varsayılan olarak her sinyal Telegram'da `✅ Pozisyonu aç / ❌ Geç`
 düğmesiyle gelir (15 dk geçerli). Onay anında fiyat sinyalden 0.5R'den fazla
@@ -814,7 +821,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-1001 test (ağ gerektirmez):
+1083 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|
@@ -824,13 +831,15 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_strategy` | Long/short sinyali, funding/sapma/eksik borsa blokları, canlı mumun atılması |
 | `test_execution` | LiveBroker: emir sırası, SL başarısızsa acil kapatma, cross marjin reddi, likidasyon kontrolü, stop taşıma sırası, yetim emir temizliği |
 | `test_late_entry` | Canlı giriş belirsizliği: pozisyon geç görünürse, ağ koparsa veya bot emirden hemen sonra kapanırsa stop konur ve işlem kaydedilir; ikinci emir gönderilmez; kullanıcının kendi pozisyonuna dokunulmaz |
-| `test_empty_position` | Boş pozisyon listesi: borsa açık pozisyonu göstermezse stop silinmez, işlem açık kalır, uyarı gelir; kapanış yalnız dolum kaydıyla (gecikmeli, kısmi, bir haftadan eski, likidasyon; önceki işlemin kaydı sayılmaz); /kapat emri gerçekten gönderilir; rastgele arıza dizileri; gerçek ccxt sınıflarıyla istek biçimi, okuma ve hata kodları |
+| `test_empty_position` | Boş pozisyon listesi: borsa açık pozisyonu göstermezse stop silinmez, işlem açık kalır, uyarı gelir; kapanış yalnız dolum kaydıyla (gecikmeli, kısmi, bir haftadan eski, likidasyon; önceki işlemin kaydı sayılmaz); /kapat emri gerçekten gönderilir; rastgele arıza dizileri; gerçek ccxt sınıflarıyla istek biçimi, okuma ve hata kodları; liste boş gelse de kullanıcının pozisyonunun üstüne giriş yapılmaz |
+| `test_own_position` | Kullanıcının kendi işlemi: botun işlemi kapandıktan sonra aynı coinde açılan pozisyona (ters, aynı yön, birebir aynısı) emir gönderilmez, stopu silinmez; dolumlar okunamıyor ya da görüneni açıklamıyorsa beklenir ve haber verilir; botun işlemine ekleme/azaltma onu botun olmaktan çıkarmaz; bot yalnız kendi emirlerini siler, yanıtı kaybolan stoplar birikmez; OKX çift yönlü hesap; rastgele işlem dizileri |
+| `test_exit_retry` | Geciken çıkış: ağ hatası, geç gelen mum, yarım kalan tur, kilitli kasa ya da tarama listesinden düşen coin yüzünden yapılamayan Supertrend çıkışı ve stop taşıma aynı mumda yeniden denenir; önce tur bakar, ağ yokken izleme başına tek deneme, her şey yapıldıysa ek istek yok; arızalar sonucu değiştirmez, yalnız geciktirir |
 | `test_close` | /kapat: pozisyon bazında tuşlar + tümünü kapat, tek kullanımlık onay, süre basıştan, analiz turu sırasında hemen işlenir, mod filtresi, kısmi hatada özet (kısıtlamaya takılmaz), panel aynı fonksiyon; canlıda kapatma sonrası borsada pozisyon sıfır mı kontrolü (`test_execution`) |
 | `test_panel_pin` | Panel PIN'i: zayıf PIN reddi, diskte yalnız karma (0600), yeniden başlatmada geçerli, 5 hatadan sonra artan bekleme (doğru PIN de reddedilir, yeniden başlatma sıfırlamaz), POST /login: Host/Origin/gövde kontrolü, 1 yıllık HttpOnly çerez, Telegram bildirimi; `panel-pin` komutu (eşleşmeyen/zayıf PIN reddi, silme) |
 | `test_parity` | Telegram = panel = veritabanı: Türkçe sayı biçimi Python (`bot/fmt.py`) ve panel JS (`dashboard/static/fmt.js`) 400+ değerde birebir aynı; `/pozisyon` metnindeki her sayı = panel API; evrenden düşen coinde fiyat; mod süzgeci; `/rapor` = panel istatistiği (1000 sınırı yok); risk sayacı = risk motoru; ayar metni; kayıpsız kâr faktörü; canlı bakiye zamanı |
 | `test_panel_ui` | Panel arayüzü (P5): tüm kontroller ≥ 44 px dokunma alanı, acil durdurma onay kutusu etiketinin tamamı dokunulabilir, Portföy'de botun pozisyonları demo hesaptan önce, veri yaşı ("12 sn önce", 2 dk'dan eskiyse sarı), ayarlarda tekrar eden etiket yok |
 | `test_panel_diag` | Eşitlik bekçisi (P6): Telegram kod yolu = panel API (9 sayı), farkı yakalar, salt okunur; JS hata günlüğü: anahtar/token/e-posta ayıklanır, çerez + Origin + CSRF + boyut + ayrı hız sınırı (işlem bütçesini yemez) |
-| `test_retarget` | TP ayarı değişince açık pozisyonların hedefi: yeni işlemle aynı formül, ayar aynıysa dokunulmaz (eski işlemlerde çıkarımla), iz süren/başka mod/risk modu hariç, simülasyonda geriye dönük kâr yok, canlıda önce yeni hedef emri sonra eskisinin iptali, fiyat geçmişse stop bekçisi kârı alır, hata olursa eski hedef kalır |
+| `test_retarget` | TP ayarı değişince açık pozisyonların hedefi: yeni işlemle aynı formül, ayar aynıysa dokunulmaz (eski işlemlerde çıkarımla), iz süren/başka mod/risk modu hariç, simülasyonda geriye dönük kâr yok, canlıda önce yeni hedef emri sonra eskisinin iptali, fiyat geçmişse stop bekçisi kârı alır, hata olursa eski hedef kalır, yanıtı kaybolan hedef emri sonradan silinir |
 | `test_live` | Canlı akış (H1): Binance/Bybit/OKX ham uç ayrıştırma (teslimli/USDT dışı atlanır), abone yokken borsaya istek yok, ağırlık bütçesi ≤ 150/dk, bayat fiyat gösterilmez, hata sonrası son iyi değer yaşıyla, pozisyon K/Z = Telegram formülü, eksik fiyat uydurulmaz, DB imzası, fiyat listesi ccxt'siz, `/api/stream` kimlik/izleme listesi/4 bağlantı sınırı/Server-Timing; ilk açılış: akış yokken fiyat isteği akışı kısa süre başlatır (ccxt yok), piyasa özeti blokları paralel + eski veri hemen (tazeleme arka planda), hiç verisi olmayan blok "yükleniyor" (uydurma yok, tek uçuş) |
 | `test_entry_delay` | Alım gecikmesi ölçümü (`python main.py giris-gecikmesi`): sinyal mumu kapanışı → giriş süresi, fiyat etkisi long/short yönü, paper simüle kaymanın ayrılması, gecikme grupları, sinyal fiyatı yoksa uydurmadan atlama, veritabanı salt okunur, `--sonra TARIH [SAAT]` (UTC) ile yalnız o andan sonra açılan işlemler |
 | `test_prefetch` | Paralel mum ön-çekimi: kanal başına ayrı ccxt istemcisi (botunki kullanılmaz), en fazla 4 kanal, ön-çekilen mum istek atmadan okunur (tek kullanım), artımlı istekte küçük limit (Binance ağırlığı 1), hata → eski sıralı yol, iptal; motor: sıralı yolla aynı kararlar, beklerken panel kapatma işlenir |
@@ -846,7 +855,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 | `test_orion_k2mc` | K2 sigorta kuralları E037–E039: kurallar kapalıyken sonuç aynı, aynı yön / net yön / mum başına giriş sınırı doğru sinyali atlar (slot harcamaz), RED slot harcar, ön kayıtlı beş koşul, kayıt defteri akışı |
 | `test_orion_k3` | K3 kazanma oranı haritası: ilk dokunuş indeksleri (long/short), aynı mumda TP+SL = SL, ücretler, 30 gün sonu piyasa kapanışı |
 | `test_ws` | WebSocket (H2): RFC 6455 el sıkışma anahtarı, çerçeve uzunlukları/maske, ping→pong, parçalı + 64 KiB üstü mesaj, zaman aşımında kısmi çerçeve korunur, doğrulanamayan el sıkışma/maskeli sunucu çerçevesi/1 MiB üstü reddedilir; akış: yayın canlıyken REST fiyat ucu yok, ilk adres olmazsa ikincisi, koparsa REST yedeği, abone yokken bağlantı yok, veri getirmeyen (sessiz) bağlantıda sıradaki adres |
-| `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler) |
+| `test_ccxt_wire` | ccxt'nin her borsaya ürettiği **gerçek HTTP isteği** (endpoint + parametreler; SL/TP'de botun emir numarası, OKX çift yönlü hesap) |
 | `test_engine` | Uçtan uca: sinyal → onay → pozisyon → TP/SL/BE/zaman stopu → K/Z; yetkisiz sohbet; tekrar basma; seri kayıp koruması; bayat sinyal |
 | `test_supertrend` | Supertrend sinyali/planı, iz süren stopun yalnızca lehte taşınması, dönüşte çıkış, aynı mumda yeniden girişin engellenmesi, 3 pozisyon limiti, Pine referansıyla birebir Supertrend |
 | `test_phase0` | Stop bekçisi (silinen stop yeniden kurulur / kurulamazsa kapatılır / liste okunamazsa dokunulmaz), belirsiz giriş, uzlaştırma kilidi, tek kopya kilidi, ısınma (1000 mum = tam geçmiş) |

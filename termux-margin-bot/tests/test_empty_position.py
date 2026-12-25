@@ -46,7 +46,7 @@ class BlipExchange(LateExchange):
         o = super().create_order(sym, typ, side, amount, price, params)
         if close:
             self.blips = max(self.blips, self.blip_on_close)
-        elif "clientOrderId" in params:
+        elif not params.get("reduceOnly"):
             self._moved()
         return o
 
@@ -57,7 +57,8 @@ class BlipExchange(LateExchange):
         return super().fetch_positions(syms)
 
     def fetch_my_trades(self, sym, since=None, limit=None, params={}):
-        """Binance/Bybit tek istekte en cok 7 gun verir; Bybit likidasyonu yalniz ayrica sorulunca gosterir."""
+        """Binance/Bybit tek istekte en cok 7 gun verir; Bybit likidasyonu yalniz ayrica sorulunca gosterir. Sayfa sinirli:
+        Binance araligin en ESKI 1000, digerleri en YENI 100 dolumunu verir."""
         if self.fill_err is not None:
             raise self.fill_err
         hi = params.get("until", float("inf"))
@@ -65,7 +66,8 @@ class BlipExchange(LateExchange):
             assert hi == float("inf") or hi - since < 7 * DAY, "borsa 7 gunden uzun araligi reddeder"
             hi = min(hi, since + 7 * DAY)
         kind = params.get("execType", "Trade")
-        return [dict(f) for f in self.fills if since <= f["timestamp"] <= hi and (f["kind"] == kind or self.name != "bybit")]
+        rows = [dict(f) for f in self.fills if since <= f["timestamp"] <= hi and (f["kind"] == kind or self.name != "bybit")]
+        return rows[:limit] if self.name == "binance" else rows[-100:]
 
     # borsada olanlar
     def reduce(self, share=1.0, price=None, **kw):
@@ -369,6 +371,17 @@ class TestClose(Live):
                 self.assertIn("kâr/zarar yaklaşık", self.news(h))
                 self.assertEqual(h.st.closed_trades()[0].meta["exit_estimated"], 1)
 
+    def test_the_bots_own_exit_is_never_an_estimate(self):
+        """Pozisyon gunlerdir gorunmuyor, kapanis kaydi da yok: Supertrend cikisi islemi tahmini fiyatla kapatmaz."""
+        h, b, t = self.opened()
+        b.ex.positions.clear()
+        self.monitor(h)
+        self.ahead += 2 * 86_400
+        with self.assertRaises(ExecutionError):
+            h.eng._close_now(self.rows(h)[0], "ST-DONUS", auto=True)
+        self.assertUntouched(h, b, t)
+        self.assertTrue(h.eng.close_trade(t.id)[0])                      # kullanici isterse kapanir
+
     def test_other_rejections_need_a_day(self):
         """Listeden cikan coin: borsa emri baska nedenle reddeder, fiyat da okunamaz; bir gun sonra /kapat ile kapanir."""
         h, b, t = self.opened()
@@ -405,19 +418,18 @@ class TestOtherPlaces(Live):
                     b.move_stop(t, t.sl)
                 self.assertEqual(set(b.ex.open_orders), {new})           # gorunmuyorsa eski stop durur
 
-    def test_entry_is_refused_when_users_position_is_hidden_once(self):
-        """Kullanicinin kendi pozisyonu bir kez gorunmezse: ustune islem acilmaz, onun stopu silinmez."""
-        for name in EXCHANGES:
-            for side in ("long", "short"):
-                with self.subTest(name=name, side=side):
-                    cfg, b = broker(name)
-                    b.ex = BlipExchange(name)
-                    b.ex.positions[PSYM] = {"symbol": PSYM, "contracts": 5, "side": side, "entryPrice": 100.0}
-                    b.ex.open_orders["benim"] = {"stopLossPrice": 95.0}
-                    b.ex.blips = 1
-                    with self.assertRaises(ExecutionError):
-                        b.open_position("X/USDT", "long", plan(cfg, b), 1.5, 3.0)
-                    self.assertEqual((b.ex.entries_sent, set(b.ex.open_orders)), (0, {"benim"}))
+    def test_entry_is_refused_when_users_position_is_hidden(self):
+        """Kullanicinin kendi pozisyonu bir (stopu varsa iki) kez gorunmezse: ustune islem acilmaz, onun stopu silinmez."""
+        for name, side, blips in [(n, s, k) for n in EXCHANGES for s in ("long", "short") for k in (1, 2)]:
+            with self.subTest(name=name, side=side, blips=blips):
+                cfg, b = broker(name)
+                b.ex = BlipExchange(name)
+                b.ex.positions[PSYM] = {"symbol": PSYM, "contracts": 5, "side": side, "entryPrice": 100.0}
+                b.ex.open_orders["benim"] = {"stopLossPrice": 95.0}
+                b.ex.blips = blips
+                with self.assertRaisesRegex(ExecutionError, "zaten açık pozisyon"):
+                    b.open_position("X/USDT", "long", plan(cfg, b), 1.5, 3.0)
+                self.assertEqual((b.ex.entries_sent, set(b.ex.open_orders), b.entries()), (0, {"benim"}, {}))
 
     def test_coin_lock_survives_an_empty_list(self):
         h, b, t = self.opened()
@@ -496,6 +508,7 @@ class TestRealCcxt(Live):
         _, b = broker(name)
         b.ex = make_client(name, "swap", ExchangeKeys("k", "s", "p"))
         b.ex.set_markets([dict(self.MARKET)])
+        b.hedged = False
         return b
 
     @staticmethod
@@ -515,13 +528,14 @@ class TestRealCcxt(Live):
         def fake(path, api="public", method="GET", params={}, *a, **k):
             asked.append(dict(params))
             lo = int(params.get("startTime") or params.get("begin") or 0)
-            hi = min(int(params.get("endTime") or 10**15), lo + 7 * DAY if name != "okx" else 10**15)
+            hi = min(int(params.get("endTime") or params.get("end") or 10**15), lo + 7 * DAY if name != "okx" else 10**15)
             got = [self.raw(name, *r[:4]) for r in rows if lo <= r[3] <= hi and r[4] == params.get("execType", "Trade")
                    or lo <= r[3] <= hi and name != "bybit"]
+            got = got[:int(params["limit"])] if name == "binance" else got[-100:]        # sayfa siniri
             return {"binance": got, "bybit": {"retCode": 0, "result": {"category": "linear", "list": got[::-1]}},
                     "okx": {"code": "0", "data": got[::-1]}}[name]
-        with mock.patch.object(b.ex, "request", fake):
-            return b._closing(PSYM, "long", since, qty), asked
+        with mock.patch.object(b.ex, "request", fake), mock.patch.object(b.ex, "fetch_positions", return_value=[]):
+            return b._closing(PSYM, "long", since, qty)[0], asked
 
     def test_records_are_asked_and_read_correctly(self):
         now = int(time.time() * 1000)
@@ -538,6 +552,22 @@ class TestRealCcxt(Live):
                 key = {"binance": "startTime", "bybit": "startTime", "okx": "begin"}[name]
                 self.assertEqual(int(asked[0][key]), t0 - 5000)
                 self.assertTrue(all(v is not None for v in asked[0].values()), asked)
+
+    def test_a_full_page_is_not_the_whole_record(self):
+        """Kullanici ayni coinde yuzlerce islem yapti: botun kapanis kaydi sayfaya sigmasa da bulunur."""
+        now = int(time.time() * 1000)
+        for name in EXCHANGES:
+            with self.subTest(name=name):
+                b, t0 = self.client(name), now - 3 * DAY
+                n, first = (600, t0 + 60_000) if name == "binance" else (150, now - DAY)
+                many = [(side, 0.001, 50.0, first + i * 20_000 + j * 9, "Trade") for i in range(n)
+                        for j, side in enumerate(("buy", "sell"))]
+                close = ("sell", 2, 90.0, first + n * 20_000 if name == "binance" else first - 60_000, "Trade")
+                rows = sorted([("buy", 2, 100.0, t0, "Trade"), close] + many, key=lambda r: r[3])
+                (px, _), asked = self.ask(b, rows, t0)
+                self.assertAlmostEqual(px, (2 * 90 + n * 0.001 * 50) / (2 + n * 0.001) if name == "binance" else 90.0, places=3)
+                self.assertLess(len(asked), 40)
+                self.assertIsNone(self.ask(b, [r for r in rows if r != close], t0)[0])
 
     def test_old_trades_are_read_week_by_week(self):
         now = int(time.time() * 1000)
