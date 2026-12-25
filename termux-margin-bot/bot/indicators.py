@@ -235,8 +235,11 @@ def donchian(highs: Sequence[float], lows: Sequence[float], n: int = 20):
     return up, lo
 
 
-def supertrend(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], n: int = 10, mult: float = 3.0):
-    """(cizgi, yon) — yon +1 yukari, -1 asagi. TradingView 'Supertrend' ile ayni mantik (ATR=RMA)."""
+def supertrend(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], n: int = 10, mult: float = 3.0,
+               tol: float = 0.0):
+    """(cizgi, yon) — yon +1 yukari, -1 asagi. TradingView 'Supertrend' ile ayni mantik (ATR=RMA).
+    tol (oran, or. 0.01 = %1; kullanici 25.12.2026 "esneme payi"): kapanis cizgiye bu kadar yaklasinca da donus
+    sayilir. 0 = TradingView ile birebir (varsayilan)."""
     a = atr(highs, lows, closes, n)
     line: Series = [None] * len(closes)
     direction: List[Optional[int]] = [None] * len(closes)
@@ -254,9 +257,9 @@ def supertrend(highs: Sequence[float], lows: Sequence[float], closes: Sequence[f
             fu = bu if (bu < fu or pc > fu) else fu
             fl = bl if (bl > fl or pc < fl) else fl
             pd = direction[i - 1] or 1
-            if pd == -1 and closes[i] > fu_prev:
+            if pd == -1 and closes[i] > fu_prev * (1 - tol):
                 dr = 1
-            elif pd == 1 and closes[i] < fl_prev:
+            elif pd == 1 and closes[i] < fl_prev * (1 + tol):
                 dr = -1
             else:
                 dr = pd

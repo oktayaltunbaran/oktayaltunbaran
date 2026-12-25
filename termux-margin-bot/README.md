@@ -802,7 +802,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-812 test (ağ gerektirmez):
+816 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

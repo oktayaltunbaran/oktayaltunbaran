@@ -148,6 +148,10 @@ class Settings:
     strategy: str = "supertrend"
     st_len: int = 10
     st_mult: float = 3.0
+    # Esneme payi (kullanici 25.12.2026): 2s kapanis cizgiye bu % kadar yaklasinca da donus sayilir. 0 = kapali
+    # (TradingView ile birebir). YALNIZ arastirma (orion esneme); E043 FAILED oldugu icin .env'den AYARLANAMAZ
+    # (ROADMAP §52). Canlida her zaman 0.
+    st_tol_pct: float = 0.0
     st_stop_atr: float = 1.0  # borsadaki felaket stopu = Supertrend cizgisi -/+ bu kadar ATR
     ema_fast: int = 21
     ema_mid: int = 50
@@ -224,6 +228,11 @@ class Settings:
         return sl, tp
 
     @property
+    def st_tol(self) -> float:
+        """Esneme payi orani; canlida her zaman 0 (paper dogrulanmadan canliya gecmez)."""
+        return 0.0 if self.is_live else self.st_tol_pct / 100
+
+    @property
     def is_live(self) -> bool:
         return self.mode == "live"
 
@@ -250,6 +259,8 @@ class Settings:
             errs.append("Capraz dogrulama icin DATA_EXCHANGES en az 2 borsa icermeli")
         if self.strategy not in ("supertrend", "pullback"):
             errs.append("STRATEGY supertrend veya pullback olmali")
+        if not (0 <= self.st_tol_pct <= 2):
+            errs.append("ST_TOL_PCT 0..2 olmali")
         if self.st_len < 2 or self.st_mult <= 0 or self.st_stop_atr < 0:
             errs.append("ST_LEN >= 2, ST_MULT > 0, ST_STOP_ATR >= 0 olmali")
         if self.timeframe not in TIMEFRAME_MS:

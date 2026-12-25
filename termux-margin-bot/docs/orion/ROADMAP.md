@@ -1371,3 +1371,29 @@ E035 "BTC 24s yönü" ile aynı tablo). 2026 açılmadı. İlk çalıştırma JS
 (`kapali` varsayılan | `matris` | `alt`; yalnız paper). Bot her 2s turda durumu ölçer ve kaydeder (ileriye dönük
 veri). Filtreyi açmak kullanıcının tek komutu: `python main.py ayar DOM_FILTER=matris` + `sv -w 30 restart marginbot`.
 Kanıt kapıdan geçmediği için varsayılan kapalı; açılırsa geçmişe göre beklenen etki ≈ 0 (işlemlerin ~%8'i elenir).
+
+## 52. Esneme payı E043 (25.12.2026, kullanıcı: "tetiğe yakın %1'lik fiyat esneme payı olmalı, 0.10 cent ile işleme giremeyebiliyor")
+
+Görev metni `docs/orion/ESNEME_PROMPT.md`; `python -m orion esneme [--on-kayit] [--dogrulama --kaydet]`
+(`orion/lab/esneme.py`). Ön kayıt sonuçtan önce. Kural: 2s kapanış Supertrend çizgisine %1 yaklaşınca da dönüş
+(giriş + çıkış aynı göstergeden). Botun backtest motoru, gerçek ST modu, coin başına tek pozisyon, likit ≥ 20M$.
+
+| Dönem | Taban (pay 0) | Esneme %1 | Fark (aylık blok GA %95) |
+|---|---|---|---|
+| Eğitim 2021-01..2024-06 | 2.034 işlem, +194,5R, ort +0,096R, kazanan %34 | 5.890 işlem, −320,1R, ort −0,054R, %25 | −514,6R [−857, −216] |
+| Doğrulama 2024-07..2025-12 | 820 işlem, +125,0R, ort +0,152R, %35 | 5.683 işlem, −1.356,1R, ort −0,239R, %11 | −1.481,1R [−1.954, −1.034] |
+
+**E043 FAILED** (kayıtta). (Doğrulama koşusunda eğitim satırı 2.052 / +186,7R: dönem sonuna taşan işlemler o koşuda
+kapanabildiği için; karar doğrulama satırından.)
+
+Neden (betimleme, kayıt dışı, yalnız eğitim):
+- Farkın büyük kısmı fiyatı donmuş / çöküş ve listeden çıkma dönemindeki coinlerden (FTT, SRM, COCOS, ICP, WAVES,
+  STRAX, TOMO, TLM: ek 1.097 işlemin 873'ü bu 8 coin): bant daralınca küçük pay bile her mumda dönüş üretir.
+- Çekirdek 25 likit coinde: pay %0,1 → fark +13,7R GA [−8, +38]; %0,3 → +33,4R [−65, +122]; %1 → −37,5R [−185, +94].
+  Küçük paylar hafif artıda ama anlamlı değil; %1 orada da eksi. Çizgiye çok az kala dönemeyen mum çoğu zaman
+  çizginin tuttuğu yerdir (fiyat oradan seker).
+- Bu, yeni bir deney için hipotez: küçük, oynaklığa (ATR) göre pay + donmuş coin koruması. Doğrulama dönemi bu aile
+  için görüldü; temiz kanıt yalnız ileriye dönük gölge ya da 2026 (ST modu için E031/E036'da açıldı) olmaz → gölge.
+
+Bot: `bot.indicators.supertrend(tol)` + `Strategy` + plan tetiği (`trigger = çizgi × (1 ∓ tol)`) hazır, varsayılan 0;
+`Settings.st_tol_pct` `.env`'den ayarlanamaz (FAILED). Bot davranışı değişmedi.

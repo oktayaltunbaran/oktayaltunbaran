@@ -137,7 +137,7 @@ class Strategy:
             "ts": [int(x[0]) for x in candles], "o": o, "h": h, "l": l, "c": cl,
             "ef": ta.ema(cl, c.ema_fast), "em": ta.ema(cl, c.ema_mid), "es": ta.ema(cl, c.ema_slow),
             "rsi": ta.rsi(cl, c.rsi_len), "atr": ta.atr(h, l, cl, c.atr_len), "adx": ta.adx(h, l, cl, c.adx_len),
-            **dict(zip(("stl", "std"), ta.supertrend(h, l, cl, c.st_len, c.st_mult))),
+            **dict(zip(("stl", "std"), ta.supertrend(h, l, cl, c.st_len, c.st_mult, c.st_tol))),
         }
 
     def analyze(
@@ -256,12 +256,13 @@ class Strategy:
         cur = an.bias
         nxt = "short" if cur == "long" else "long"
         d = 1 if nxt == "long" else -1
+        trig = stl * (1 - d * c.st_tol)  # esneme payi: tetik cizginin bu kadar berisinde (kapanis)
         est_line = stl - d * c.st_mult * atr
         sl = est_line - d * c.st_stop_atr * atr
         plan = TradePlan(
             side=nxt, zone_low=stl, zone_high=stl, entry=stl, sl=sl, tp=0.0,
-            invalidation=ema200, distance_pct=(stl - an.close) / an.close * 100,
-            trigger=stl, current_trend=cur,
+            invalidation=ema200, distance_pct=(trig - an.close) / an.close * 100,
+            trigger=trig, current_trend=cur,
         )
         if (nxt == "long") != (stl > ema200):
             plan.waiting_for.append(f"Fiyat EMA200'un {'ustune' if nxt == 'long' else 'altina'} gecmeli")

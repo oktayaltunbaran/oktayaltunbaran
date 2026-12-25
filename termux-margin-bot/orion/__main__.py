@@ -142,6 +142,10 @@ def main(argv=None) -> int:
     yo.add_argument("--kaydet", action="store_true", help="Y2 dogrulama sonucunu kayda yaz")
     yo.add_argument("--likidite", type=float, default=20)
     yo.add_argument("--mc", type=int, default=300)
+    es = sub.add_parser("esneme", help="E043: Supertrend esneme payi %1 (docs/orion/ESNEME_PROMPT.md)")
+    es.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E043 on kaydini yaz (bir kez)")
+    es.add_argument("--dogrulama", action="store_true", help="dogrulama donemini de ac (on kayittan sonra, bir kez)")
+    es.add_argument("--kaydet", action="store_true", help="dogrulama sonucunu kayda yaz")
     dm = sub.add_parser("dominans", help="B1-B2: BTC + BTC.D matrisi E041-E042 (docs/orion/DOMINANS_PROMPT.md)")
     dm.add_argument("--egitim", action="store_true", help="B1: yalniz egitim betimlemesi (dogrulama gosterilmez)")
     dm.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E041-E042 on kaydini yaz (bir kez)")
@@ -324,6 +328,21 @@ def main(argv=None) -> int:
         return yon_cmd(conn, a)
     if a.cmd == "dominans":
         return dom_cmd(conn, a)
+    if a.cmd == "esneme":
+        from .lab import esneme
+        reg = Registry(REGISTRY)
+        if a.on_kayit:
+            print("on kayit: " + esneme.preregister(reg))
+            return 0
+        if a.dogrulama and reg.get(esneme.EID)["status"] not in ("RESEARCHING", "TESTING"):
+            raise SystemExit(f"E043 {reg.get(esneme.EID)['status']}: dogrulama zaten kayitli")
+        out = esneme.run(conn, ("egitim", "dogrulama") if a.dogrulama else ("egitim",),
+                         progress=lambda m: print(m, flush=True))
+        print(esneme.text(out))
+        if a.dogrulama and a.kaydet:
+            st, why = esneme.record(reg, out)
+            print(f"E043: kayda yazildi -> {st} ({why})")
+        return 0
     if a.cmd == "e032":
         from .lab import e032
         reg = Registry(REGISTRY)

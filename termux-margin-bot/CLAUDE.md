@@ -250,6 +250,13 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `ENTRY_PRIORITY=hacim` kalıyor. `check` ilk satırı ALL evreninde yedek
   10 coinlik listeyi gösteriyordu → `universe_text` ile düzeltildi.
 
+- Esneme payı (kullanıcı 25.12.2026: "tetiğe yakın %1'lik esneme payı olmalı, 0.10 cent ile işleme giremeyebiliyor";
+  önce "bot tetiğe yakın coinlere bakmıyor, sürekli taramalı" — mum içi giriş G1'de zararlı, açıklandı):
+  `docs/orion/ESNEME_PROMPT.md`, ROADMAP §52, `python -m orion esneme`. E043 (%1, giriş+çıkış aynı gösterge) ön kayıtlı,
+  **FAILED**: doğrulama +125R → −1.356R. Farkın çoğu donmuş/çöken coinlerden; çekirdek 25 coinde %0,1/%0,3 hafif artı
+  (GA ∋ 0), %1 eksi. Kod: `indicators.supertrend(tol)`, `Settings.st_tol_pct` (yalnız araştırma, `.env`'den
+  ayarlanamaz, canlıda 0), plan tetiği payla kayar. Bot davranışı değişmedi.
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
