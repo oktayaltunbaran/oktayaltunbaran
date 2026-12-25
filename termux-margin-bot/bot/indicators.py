@@ -19,7 +19,7 @@ Series = List[Optional[float]]
 
 def _check_period(n: int) -> None:
     if not isinstance(n, int) or n < 1:
-        raise ValueError(f"period pozitif tam sayi olmali, gelen: {n!r}")
+        raise ValueError(f"period pozitif tam sayı olmalı, gelen: {n!r}")
 
 
 def sma(values: Sequence[float], n: int) -> Series:
@@ -84,7 +84,7 @@ def rsi(closes: Sequence[float], n: int = 14) -> Series:
 
 def true_range(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float]) -> List[float]:
     if not (len(highs) == len(lows) == len(closes)):
-        raise ValueError("high/low/close uzunluklari esit olmali")
+        raise ValueError("high/low/close uzunlukları eşit olmalı")
     tr: List[float] = []
     for i in range(len(highs)):
         if i == 0:

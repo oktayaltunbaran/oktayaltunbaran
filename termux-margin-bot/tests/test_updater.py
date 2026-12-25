@@ -19,7 +19,7 @@ class TestSmokeList(unittest.TestCase):
     def test_every_entry_resolves_to_real_tests(self):
         names = updater.read_smoke_list(SMOKE_LIST)
         self.assertGreaterEqual(len(names), 10)
-        self.assertEqual(len(names), len(set(names)), "tekrarlanan satir")
+        self.assertEqual(len(names), len(set(names)), "tekrarlanan satır")
         loader = unittest.TestLoader()
         for n in names:
             with self.subTest(n=n):
@@ -39,7 +39,7 @@ class TestSmokeList(unittest.TestCase):
     def test_parse_comments_and_blank(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "l.txt"
-            p.write_text("# baslik\n\ntests.test_a  # aciklama\n  tests.test_b.C.test_x\n", encoding="utf-8")
+            p.write_text("# başlık\n\ntests.test_a  # aciklama\n  tests.test_b.C.test_x\n", encoding="utf-8")
             self.assertEqual(updater.read_smoke_list(p), ["tests.test_a", "tests.test_b.C.test_x"])
 
 
@@ -128,7 +128,7 @@ class TestUpdater(unittest.TestCase):
         rc, lines = self.run_upd(r)
         self.assertEqual(rc, 0)
         self.assertEqual(r.kinds(), ["head", "pull", "head", "count", "smoke", "full", "sv_restart", "sv_status"])
-        self.assertEqual(lines[-1], "GUNCELLEME TAMAM: aaaaaaa -> bbbbbbb, 701 test OK, bot yeniden basladi")
+        self.assertEqual(lines[-1], "GÜNCELLEME TAMAM: aaaaaaa -> bbbbbbb, 701 test OK, bot yeniden başladı")
         text = "\n".join(lines)
         self.assertIn("3 yeni commit", text)
         self.assertIn("run: marginbot", text)
@@ -148,7 +148,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertNotIn("full", r.kinds())
         self.assertNotIn("sv_restart", r.kinds())
-        self.assertTrue(lines[-1].startswith("GUNCELLEME DURDU: duman testi"), lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME DURDU: duman testi"), lines[-1])
         self.assertIn("FAIL: test_x", "\n".join(lines))
 
     def test_full_red_keeps_old_code_running(self):
@@ -157,32 +157,32 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertNotIn("sv_restart", r.kinds())
         text = "\n".join(lines)
-        self.assertIn("eski kod calismaya devam ediyor", text)
+        self.assertIn("eski kod çalışmaya devam ediyor", text)
         self.assertIn("ERROR: test_y", text)
-        self.assertTrue(lines[-1].startswith("GUNCELLEME DURDU: tam test"), lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME DURDU: tam test"), lines[-1])
 
     def test_already_up_to_date_does_not_touch_bot(self):
         r = FakeRunner(old="ccccccc3333", new="ccccccc3333", count="0")
         rc, lines = self.run_upd(r)
         self.assertEqual(rc, 0)
         self.assertEqual(r.kinds(), ["head", "pull", "head"])
-        self.assertIn("zaten guncel, bot dokunulmadi", lines[-1])
-        self.assertTrue(lines[-1].startswith("GUNCELLEME TAMAM:"))
+        self.assertIn("zaten güncel, bot dokunulmadı", lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME TAMAM:"))
 
     def test_force_runs_full_flow_without_new_commits(self):
         r = FakeRunner(old="ccccccc3333", new="ccccccc3333", count="0")
         rc, lines = self.run_upd(r, force=True)
         self.assertEqual(rc, 0)
         self.assertIn("sv_restart", r.kinds())
-        self.assertIn("zaten guncel", "\n".join(lines))
-        self.assertEqual(lines[-1], "GUNCELLEME TAMAM: ccccccc -> ccccccc, 701 test OK, bot yeniden basladi")
+        self.assertIn("zaten güncel", "\n".join(lines))
+        self.assertEqual(lines[-1], "GÜNCELLEME TAMAM: ccccccc -> ccccccc, 701 test OK, bot yeniden başladı")
 
     def test_pull_failure_stops(self):
         r = FakeRunner(pull_rc=1)
         rc, lines = self.run_upd(r)
         self.assertEqual(rc, 1)
         self.assertEqual(r.kinds(), ["head", "pull"])
-        self.assertTrue(lines[-1].startswith("GUNCELLEME DURDU: git pull"), lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME DURDU: git pull"), lines[-1])
         self.assertIn("fast-forward", "\n".join(lines))
 
     def test_no_service_reports_manual_restart(self):
@@ -190,8 +190,8 @@ class TestUpdater(unittest.TestCase):
         rc, lines = self.run_upd(r, service=False)
         self.assertEqual(rc, 0)
         self.assertNotIn("sv_restart", r.kinds())
-        self.assertIn("servis kurulu degil", lines[-1])
-        self.assertTrue(lines[-1].startswith("GUNCELLEME TAMAM: aaaaaaa -> bbbbbbb, 701 test OK"))
+        self.assertIn("servis kurulu değil", lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME TAMAM: aaaaaaa -> bbbbbbb, 701 test OK"))
 
     def test_sv_missing_counts_as_no_service(self):
         r = FakeRunner()
@@ -199,13 +199,13 @@ class TestUpdater(unittest.TestCase):
         # git de which ile bulunur; git yoksa durmali
         self.assertEqual(rc, 1)
         self.assertEqual(r.calls, [])
-        self.assertIn("git bulunamadi", lines[-1])
+        self.assertIn("git bulunamadı", lines[-1])
 
     def test_restart_failure_is_reported(self):
         r = FakeRunner(sv_rc=1)
         rc, lines = self.run_upd(r)
         self.assertEqual(rc, 1)
-        self.assertTrue(lines[-1].startswith("GUNCELLEME DURDU: servis yeniden baslatilamadi"), lines[-1])
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME DURDU: servis yeniden başlatılamadı"), lines[-1])
 
     def test_uses_venv_python_when_present(self):
         r = FakeRunner()
@@ -238,7 +238,7 @@ class TestUpdater(unittest.TestCase):
         rc, lines = self.run_upd(spy)
         self.assertEqual(rc, 1)
         self.assertFalse([c for c in calls if "restart" in c])
-        self.assertTrue(lines[-1].startswith("GUNCELLEME DURDU:"))
+        self.assertTrue(lines[-1].startswith("GÜNCELLEME DURDU:"))
 
 
 class TestSmokeOnly(unittest.TestCase):

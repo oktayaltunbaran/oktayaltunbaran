@@ -141,20 +141,20 @@ def lock_page(pin_set: bool, msg: str = "") -> bytes:
         pin = ("<form method=post action='/login'>"
                "<input name=pin type=password inputmode=numeric pattern='[0-9]*' autocomplete=current-password "
                "maxlength=8 placeholder='PIN' autofocus required>"
-               "<button type=submit>Giris</button></form>"
-               "<p class=m>Bu cihaz 1 yil hatirlanir. PIN'i unuttuysaniz Termux'ta: "
+               "<button type=submit>Giriş</button></form>"
+               "<p class=m>Bu cihaz 1 yıl hatırlanır. PIN'i unuttuysanız Termux'ta: "
                "<code>python main.py panel-pin</code></p>")
     else:
-        pin = ("<p class=m>Kalici giris icin Termux'ta bir kez PIN belirleyin: "
+        pin = ("<p class=m>Kalıcı giriş için Termux'ta bir kez PIN belirleyin: "
                "<code>python main.py panel-pin</code></p>")
-    link = ("<details" + ("" if pin_set else " open") + "><summary>Telegram baglantisiyla giris</summary>"
-            "<p>1) Telegram'da botunuza <b>/panel</b> yazin.</p>"
-            "<p>2) Gelen baglantiya <b>basili tutun &rarr; Kopyala</b>.</p>"
-            "<p>3) Asagiya yapistirip <b>Giris</b>'e basin.</p>"
+    link = ("<details" + ("" if pin_set else " open") + "><summary>Telegram bağlantısıyla giriş</summary>"
+            "<p>1) Telegram'da botunuza <b>/panel</b> yazın.</p>"
+            "<p>2) Gelen bağlantıya <b>basılı tutun &rarr; Kopyala</b>.</p>"
+            "<p>3) Aşağıya yapıştırıp <b>Giriş</b>'e başın.</p>"
             "<form method=get action='/'>"
             "<input name=t autocomplete=off autocapitalize=off spellcheck=false "
             "placeholder='http://127.0.0.1:8000/?t=...'>"
-            "<button type=submit>Giris</button></form></details>")
+            "<button type=submit>Giriş</button></form></details>")
     return (head + err + pin + link).encode()
 
 
@@ -224,7 +224,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
         # ------------------------------------------------------------ GET
         def do_GET(self):  # noqa: N802
             if self.headers.get("Host", "") not in allowed_hosts:
-                return self._json(421, {"error": "gecersiz host"})
+                return self._json(421, {"error": "geçersiz host"})
             url = urlparse(self.path)
             qs = parse_qs(url.query)
             if url.path in PUBLIC_PATHS or (url.path.startswith("/icons/") and url.path.endswith(".png")):
@@ -234,7 +234,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 if url.path.startswith("/api/"):
                     return self._json(401, {"error": "yetkisiz"})
                 body = lock_page(bool(pins and pins.is_set()),
-                                 "Baglanti gecersiz. Telegram'dan yeni /panel baglantisi alin." if "t" in qs else "")
+                                 "Bağlantı geçersiz. Telegram'dan yeni /panel bağlantısı alın." if "t" in qs else "")
                 self._headers(401, "text/html; charset=utf-8", {"Content-Length": str(len(body))})
                 self.end_headers()
                 self.wfile.write(body)
@@ -280,71 +280,71 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
             same = origin in allowed_origins or (origin == "null"
                                                  and self.headers.get("Sec-Fetch-Site", "") == "same-origin")
             if not same:
-                return self._json(403, {"error": "gecersiz kaynak (Origin)"})
+                return self._json(403, {"error": "geçersiz kaynak (Origin)"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 n = -1
             if not (0 < n <= LOGIN_MAX_BODY):
-                return self._json(413, {"error": "gecersiz govde boyutu"})
+                return self._json(413, {"error": "geçersiz gövde boyutu"})
             pin = (parse_qs(self.rfile.read(n).decode("ascii", "replace")).get("pin") or [""])[0]
             if pins is None or not pins.is_set():
-                return self._lock(401, "PIN ayarli degil.")
+                return self._lock(401, "PIN ayarlı değil.")
             ok, wait, fails = pins.verify(pin)
             if ok:
-                self._say("🔐 Panele PIN ile giris yapildi (bu cihaz 1 yil hatirlanacak).")
+                self._say("🔐 Panele PIN ile giriş yapıldı (bu cihaz 1 yıl hatırlanacak).")
                 self._headers(303, "text/plain", {"Location": "/", "Set-Cookie": COOKIE_HEADER.format(name=COOKIE, token=token)})
                 self.end_headers()
                 return
             if fails in (3, 5, 10, 20):
-                self._say(f"🔐 Panele {fails} kez hatali PIN girildi. Siz degilseniz telefonu kontrol edin.")
+                self._say(f"🔐 Panele {fails} kez hatalı PIN girildi. Siz değilseniz telefonu kontrol edin.")
             if wait:
-                return self._lock(429, f"Cok fazla hatali deneme. {wait} sn sonra tekrar deneyin.")
-            return self._lock(401, "PIN yanlis.")
+                return self._lock(429, f"Çok fazla hatalı deneme. {wait} sn sonra tekrar deneyin.")
+            return self._lock(401, "PIN yanlış.")
 
         def do_POST(self):  # noqa: N802
             if self.headers.get("Host", "") not in allowed_hosts:
-                return self._json(421, {"error": "gecersiz host"})
+                return self._json(421, {"error": "geçersiz host"})
             if urlparse(self.path).path == "/login":
                 return self._login()
             c = SimpleCookie(self.headers.get("Cookie", ""))
             if COOKIE not in c or not hmac.compare_digest(c[COOKIE].value, token):
                 return self._json(401, {"error": "yetkisiz"})  # islemler icin URL anahtari KABUL EDILMEZ
             if self.headers.get("Origin", "") not in allowed_origins:
-                return self._json(403, {"error": "gecersiz kaynak (Origin)"})
+                return self._json(403, {"error": "geçersiz kaynak (Origin)"})
             if not hmac.compare_digest(self.headers.get("X-CSRF-Token", ""), csrf):
-                return self._json(403, {"error": "CSRF dogrulamasi basarisiz; sayfayi yenileyin"})
+                return self._json(403, {"error": "CSRF doğrulaması başarısız; sayfayı yenileyin"})
             if not (self.headers.get("Content-Type", "").startswith("application/json")):
                 return self._json(415, {"error": "JSON bekleniyor"})
             if urlparse(self.path).path == "/api/clientlog":
                 return self._clientlog()
             if urlparse(self.path).path != "/api/action":
-                return self._json(404, {"error": "bulunamadi"})
+                return self._json(404, {"error": "bulunamadı"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 n = -1
             if not (0 < n <= 2048):
-                return self._json(413, {"error": "gecersiz govde boyutu"})
+                return self._json(413, {"error": "geçersiz gövde boyutu"})
             try:
                 body = json.loads(self.rfile.read(n))
             except ValueError:
-                return self._json(400, {"error": "gecersiz JSON"})
+                return self._json(400, {"error": "geçersiz JSON"})
             if not isinstance(body, dict):
-                return self._json(400, {"error": "gecersiz istek"})
+                return self._json(400, {"error": "geçersiz istek"})
             action, args, nonce = body.get("action"), body.get("args") or {}, str(body.get("nonce", ""))
             rules = ACTION_RULES.get(action)
             if rules is None or not isinstance(args, dict) or set(args) - set(rules):
-                return self._json(400, {"error": "izin verilmeyen islem veya arguman"})
+                return self._json(400, {"error": "izin verilmeyen işlem veya argüman"})
             clean = {}
             for k, rx in rules.items():
                 if k == "passphrase" and not isinstance(args.get(k), str):
-                    return self._json(400, {"error": "gecersiz arguman: passphrase"})
+                    return self._json(400, {"error": "geçersiz argüman: passphrase"})
                 v = str(args.get(k, "")).lower() if k == "close_all" else str(args.get(k, ""))
                 if k == "close_all" and k not in args:
                     v = "false"
                 if not rx.match(v):
-                    return self._json(400, {"error": f"gecersiz arguman: {k}"})
+                    return self._json(400, {"error": f"geçersiz argüman: {k}"})
                 clean[k] = (v == "true") if k == "close_all" else (int(v) if k == "trade_id" else v)
             if not re.match(r"^[A-Za-z0-9_-]{8,64}$", nonce):
                 return self._json(400, {"error": "nonce gerekli"})
@@ -353,10 +353,10 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 for k in [k for k, t in seen_nonces.items() if now - t > 600]:
                     seen_nonces.pop(k, None)
                 if nonce in seen_nonces:
-                    return self._json(409, {"error": "bu islem zaten gonderildi"})
+                    return self._json(409, {"error": "bu işlem zaten gönderildi"})
                 seen_nonces[nonce] = now
             if not limiter.allow():
-                return self._json(429, {"error": "cok fazla islem; 1 dk bekleyin"})
+                return self._json(429, {"error": "çok fazla işlem; 1 dk bekleyin"})
             try:
                 return self._json(200, api.action(action, clean))
             except Exception as e:  # noqa: BLE001
@@ -370,16 +370,16 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
             except ValueError:
                 n = -1
             if not (0 < n <= CLIENTLOG_MAX_BODY):
-                return self._json(413, {"error": "gecersiz govde boyutu"})
+                return self._json(413, {"error": "geçersiz gövde boyutu"})
             try:
                 body = json.loads(self.rfile.read(n))
             except ValueError:
-                return self._json(400, {"error": "gecersiz JSON"})
+                return self._json(400, {"error": "geçersiz JSON"})
             if (not isinstance(body, dict) or set(body) - {"msg", "src", "line"} or not isinstance(body.get("msg"), str)
                     or not isinstance(body.get("src", ""), str) or not isinstance(body.get("line", 0), int)):
-                return self._json(400, {"error": "gecersiz istek"})
+                return self._json(400, {"error": "geçersiz istek"})
             if not log_limiter.allow():
-                return self._json(429, {"error": "cok fazla hata kaydi"})
+                return self._json(429, {"error": "çok fazla hata kaydı"})
             src = urlparse(body.get("src") or "").path.rsplit("/", 1)[-1]
             src = src if re.match(r"^[A-Za-z0-9_.-]{1,40}$", src) else "?"
             e = {"ts": int(time.time() * 1000), "msg": scrub(body["msg"]), "src": src,
@@ -425,7 +425,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 return self._stream(q)
             fn = routes.get(name)
             if fn is None:
-                return self._json(404, {"error": "bilinmeyen uc nokta"})
+                return self._json(404, {"error": "bilinmeyen uç nokta"})
             t0 = time.perf_counter()
             out = fn()
             ms = round((time.perf_counter() - t0) * 1000, 1)
@@ -440,11 +440,11 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
             Yalniz okur. En fazla STREAM_MAX baglanti; STREAM_LIFE sn sonra kapanir (istemci yeniden baglanir)."""
             w = q.get("w", "")
             if w and not re.match(r"^[A-Z0-9]{1,20}(,[A-Z0-9]{1,20}){0,39}$", w):
-                return self._json(400, {"error": "gecersiz izleme listesi"})
+                return self._json(400, {"error": "geçersiz izleme listesi"})
             watch = [x for x in w.split(",") if x]
             with streams_lock:
                 if streams[0] >= STREAM_MAX:
-                    return self._json(429, {"error": "cok fazla canli baglanti"})
+                    return self._json(429, {"error": "çok fazla canlı bağlantı"})
                 streams[0] += 1
             feed = getattr(api, "feed", None)
             sid = feed.subscribe(watch) if feed is not None else None
@@ -477,7 +477,7 @@ def make_handler(api: DashboardAPI, token: str, port: int, pins: Optional[PinSto
                 path = "/index.html"
             target = (STATIC / path.lstrip("/")).resolve()
             if STATIC not in target.parents or not target.is_file():  # dizin disina cikma engeli
-                return self._json(404, {"error": "bulunamadi"})
+                return self._json(404, {"error": "bulunamadı"})
             data = target.read_bytes()
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype.endswith("javascript"):

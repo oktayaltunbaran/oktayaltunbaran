@@ -40,7 +40,16 @@ function el(tag, attrs, ...kids) {
     if (c === null || c === undefined || c === false) continue;
     e.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
   }
+  if (attrs && attrs.onclick && tag === "div") asButton(e);
   return e;
+}
+/* Dokunulan satir ekran okuyucu ve klavyede de dugmedir. Icinde baska dugme (yildiz) varsa dugme olan, satirin metin kismidir. */
+function asButton(row) {
+  const b = row.querySelector("button") ? row.querySelector(".grow") : row;
+  if (!b) return;
+  b.setAttribute("role", "button");
+  b.setAttribute("tabindex", "0");
+  b.addEventListener("keydown", (e) => { if (e.target === b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); b.click(); } });
 }
 /* Simgeler index.html'deki kendi cizdigimiz sembollerden; emoji yalniz Telegram'da. */
 function icon(name) {
@@ -149,7 +158,7 @@ function setOnline(ok, why) {
     locked ? null : el("div", { class: "small" }, "Düzelmezse Termux'a yazın: ", el("code", null, "sv up marginbot")), retry);
 }
 /* Yeni surum: sunucudaki kabuk surumu bu sayfaninkinden farkliysa "Yenile" seridi cikar (kendiliginden yenilenmez). */
-const APP_SHELL = "shell-v26";      // sw.js VERSION ile ayni (testli)
+const APP_SHELL = "shell-v27";      // sw.js VERSION ile ayni (testli)
 async function checkVersion() {
   try {
     const m = /VERSION = "(shell-v\d+)"/.exec(await (await fetch("/sw.js", { cache: "no-store" })).text());
@@ -330,6 +339,7 @@ const SHEETS = { health: openHealth,
   vault: () => go("settings", "vault"),
   backup: () => infoSheet("Yedek", ["Telefon bozulursa kayıtlarınıza yalnız yedekle ulaşırsınız.",
     el("p", null, "Kurmak için Termux'ta: ", el("code", null, "python main.py yedek kur")), el("p", null, "Durumu görmek için: ", el("code", null, "python main.py yedek durum")),
+    el("p", null, "Yedeğin açıldığını denemek için: ", el("code", null, "python main.py yedek prova"), " (geçici klasörde açar, hiçbir kaydı değiştirmez)."),
     el("p", null, "Yedekten geri dönmek için: ", el("code", null, "python main.py yedek-ac DOSYA"), " (eski kayıtlar silinmez, yeniden adlandırılır)."),
     "Yedek şifreniz yalnız sizde kalır; sohbete ya da Telegram'a yazmayın. Dosyayı arada bir Google Drive'a yükleyin."]),
   shadow: () => infoSheet("Gölge test hazır", ["Bot, bu kuralı gerçek işlemlere dokunmadan izledi ve yeterli kayıt toplandı.",
@@ -494,7 +504,7 @@ function watchTick(d) {
 }
 document.querySelectorAll(".more[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go, b.dataset.anchor)));
 $("home-bal").addEventListener("click", openBalance);
-$("home-bal").addEventListener("keydown", (e) => { if (e.key === "Enter") openBalance(); });
+$("home-bal").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openBalance(); } });
 $("health-btn").addEventListener("click", openHealth);
 
 /* ------------------------------------------------------------ piyasalar: arama, filtre, siralama, favoriler */
@@ -734,6 +744,13 @@ function chartTheme() {
       tickMarkFormatter: (t, type) => (type >= 3 ? TRF.clock(t * 1000) : TRF.ts(t * 1000).slice(0, 5)) },  // 3-4 = saat, 0-2 = gun
   };
 }
+/* Fiyat ekseninin adimi coinin fiyatina gore: 0,00001234 $'lik coinde eksen 0,01 adimla "0,00" yazmasin. */
+function priceStep(C, cs) {
+  const px = cs.length ? cs[cs.length - 1].c : 0;
+  if (!(px > 0)) return;
+  const precision = Math.min(12, Math.max(2, 4 - Math.floor(Math.log10(px))));
+  C.s.candle.applyOptions({ priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) } });
+}
 function makeChart(node) {
   const LW = window.LightweightCharts;
   const chart = LW.createChart(node, { ...chartTheme(), crosshair: { mode: 0 } });
@@ -810,6 +827,7 @@ async function loadChart() {
     state.coinOpen = d.open;
     const C = ensureChart();
     const cs = d.candles;
+    priceStep(C, cs);
     C.s.candle.setData(cs.map((c) => ({ time: c.t / 1000, open: c.o, high: c.h, low: c.l, close: c.c })));
     const lc = cs[cs.length - 1];  // H1: son mum canli fiyatla guncellenir (yalniz bu sembol)
     state.lastCandle = lc ? { sym: d.symbol, time: lc.t / 1000, open: lc.o, high: lc.h, low: lc.l, close: lc.c } : null;
@@ -999,9 +1017,12 @@ function confirmSheet({ title, body, okText, danger, requireText, requireAmount,
     ok.className = "btn " + (danger ? "danger" : "primary");
     // Pencere bir gecmis kaydi tutar: Android geri tusu uygulamadan cikmak yerine pencereyi kapatir (= Vazgec)
     let result = false;
+    const from = document.activeElement;
     const finish = () => {
       if (state.modalPop !== finish) return;
       state.modalPop = null;
+      setBehind(false);
+      if (from && from.isConnected) from.focus({ preventScroll: true });     // odak, pencereyi acan dugmeye doner
       $("modal").classList.add("hidden"); ok.onclick = null; $("modal-cancel").onclick = null; resolve(result);
     };
     const close = (v) => { result = v; ok.onclick = null; $("modal-cancel").onclick = null; $("modal").classList.add("hidden"); history.back(); };
@@ -1018,8 +1039,16 @@ function confirmSheet({ title, body, okText, danger, requireText, requireAmount,
     };
     $("modal-cancel").onclick = () => close(false);
     $("modal").classList.remove("hidden");
+    setBehind(true);
+    $("modal-sheet").focus({ preventScroll: true });      // onay dugmesi kendiliginden odaklanmaz: yanlislikla Enter ile onaylanmasin
+    $("modal-sheet").scrollTop = 0;
   });
 }
+/* Pencere acikken arkadaki sayfa odak ve ekran okuyucuya kapalidir. */
+function setBehind(on) { document.querySelectorAll("header, main, nav, #lockbar, #offline, #update").forEach((n) => { n.inert = on; }); }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.modalPop && !$("modal").classList.contains("hidden")) ($("modal-cancel").onclick || (() => {}))();
+});
 /* "?" dugmesi: karttaki uzun aciklama (p.help) alt pencerede okunur, metin tek yerde (index.html) kalir. */
 function infoSheet(title, nodes) { return confirmSheet({ title, body: nodes, okText: "Tamam", info: true }); }
 function buildHelp() {
@@ -1027,8 +1056,10 @@ function buildHelp() {
     const ps = [...card.querySelectorAll("p.help")], h = card.querySelector("h2");
     if (!ps.length || !h) return;
     const title = h.textContent;
-    h.after(el("button", { class: "help-btn", "aria-label": title + ": açıklama",
-      onclick: (e) => { e.preventDefault(); infoSheet(title, ps.map((p) => el("p", null, p.textContent.replace(/\s+/g, " ").trim()))); } }, el("b", null, "?")));
+    const q = el("button", { class: "help-btn", "aria-label": title + ": açıklama",
+      onclick: (e) => { e.preventDefault(); infoSheet(title, ps.map((p) => el("p", null, p.textContent.replace(/\s+/g, " ").trim()))); } }, el("b", null, "?"));
+    const sum = card.querySelector("summary");      // katli kartin basligi zaten dugme: "?" acilinca, govdenin saginda durur
+    (sum && sum.contains(h) ? sum : h).after(q);
   });
 }
 buildHelp();
@@ -1192,7 +1223,7 @@ async function loadShadows() {
 }
 
 /* ------------------------------------------------------------ bulgu karnesi */
-const SC_NAMES = { "Tumu (+)": "Tümü", "yukselis yonlu": "▲ Yükseliş yönlü", "dusus yonlu": "▼ Düşüş yönlü" };  // anahtar: noEmoji(sunucu adi)
+const SC_NAMES = { "Tümü (+)": "Tümü", "yükseliş yönlü": "▲ Yükseliş yönlü", "düşüş yönlü": "▼ Düşüş yönlü" };  // anahtar: noEmoji(sunucu adi)
 async function loadScorecard() {
   try {
     const r = await api("scorecard");
@@ -1219,8 +1250,8 @@ async function loadScorecard() {
   } catch (e) { failed(["scorecard"], e); }
 }
 
-const EX_NAMES = { "Sizin sema (gercek paper)": "Sizin şemanız (gerçek simülasyon)", "Supertrend (golge)": "Supertrend (gölge)",
-  "Botun gercek Supertrend modu (golge, stop <= max)": "Botun gerçek Supertrend modu (gölge, stop ≤ %6)" };
+const EX_NAMES = { "Sizin şema (gerçek paper)": "Sizin şemanız (gerçek simülasyon)", "Supertrend (gölge)": "Supertrend (gölge)",
+  "Botun gerçek Supertrend modu (gölge, stop <= max)": "Botun gerçek Supertrend modu (gölge, stop ≤ %6)" };
 const R5_VERDICT = { dustu: "aday düştü (fark ≤ 0)", aday_insana: "fark > 0: karar sizin (ayar değişmez)", yetersiz: "180 günde yeterli işlem yok" };
 async function loadExperiment() {
   const box = $("experiment");
@@ -1508,6 +1539,7 @@ async function loadTradeChart(id) {
       if (a && a.priceRange) { a.priceRange.minValue = Math.min(a.priceRange.minValue, ...lv); a.priceRange.maxValue = Math.max(a.priceRange.maxValue, ...lv); }
       return a;
     } });
+    priceStep(C, cs);
     C.s.candle.setData(cs.map((c) => ({ time: c.t / 1000, open: c.o, high: c.h, low: c.l, close: c.c })));
     C.s.stUp.setData(lineData(cs, r.data.ind.st_line, (i) => r.data.ind.st_dir[i] === 1));
     C.s.stDn.setData(lineData(cs, r.data.ind.st_line, (i) => r.data.ind.st_dir[i] === -1));
@@ -1656,7 +1688,7 @@ function loadScannerTab() { loadWatch(); loadSignals(); loadScanner(); loadShado
 [["mk-ov-card", loadMkFolds], ["mk-mov-card", loadMkFolds], ["mk-deriv-card", loadMkFolds], ["mk-hl-card", loadMkFolds], ["mk-whale-card", loadMkFolds],
   ["sc-card", loadScorecard], ["ex-card", loadExperiment], ["adv-card", loadDiag]].forEach(([id, load]) => $(id).addEventListener("toggle", () => { if ($(id).open) load(); }));
 /* ------------------------------------------------------------ demo hesap (yalnizca simulasyon) */
-const DEMO_REASON = { manual: "elle", sl: "stop", tp: "hedef", liq: "LİKİDASYON" };
+const DEMO_REASON = { manual: "elle", sl: "stop", tp: "hedef", liq: "likidasyon" };
 const LEVS = [1, 2, 3, 5, 10, 15, 20];
 state.dt = { side: "long" };
 function usd(v, d = 2) { return v === null || v === undefined ? "—" : TRF.num(Number(v), d) + " $"; }
@@ -1688,7 +1720,7 @@ async function loadDemo() {
         el("div", { class: "grow click", onclick: () => openChart(p.symbol) },
           el("div", { class: "sym" }, base(p.symbol) + " ", el("span", { class: "pill " + p.side }, p.side.toUpperCase() + " " + p.leverage + "x")),
           el("div", { class: "sub wrap" }, "giriş " + fmtPx(p.entry) + " · şimdi " + (p.price ? fmtPx(p.price) : "—") + " · marjin " + usd(p.margin, 0) + " · nominal " + usd(p.notional, 0)),
-          el("div", { class: "sub wrap" + (warn ? " down" : "") }, "liq ~" + fmtPx(p.liq) + (p.liq_dist_pct === null ? "" : " (%" + TRF.num(p.liq_dist_pct, 1) + " uzakta)") +
+          el("div", { class: "sub wrap" + (warn ? " down" : "") }, "likidasyon ≈ " + fmtPx(p.liq) + (p.liq_dist_pct === null ? "" : " (%" + TRF.num(p.liq_dist_pct, 1) + " uzakta)") +
             (p.sl ? " · stop " + fmtPx(p.sl) : "") + (p.tp ? " · hedef " + fmtPx(p.tp) : ""))),
         el("div", { class: "right" },
           el("div", { class: "num " + cls(p.pnl) }, fmtUsd(p.pnl)),
@@ -1921,7 +1953,7 @@ function showTab(tab) {  // yalniz cizer; gecmisi switchTab / openChart / popsta
   state.tab = tab;
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + tab));
   const navTab = DETAIL.has(tab) ? state.prevTab : tab;
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === navTab));
+  document.querySelectorAll(".tabs button").forEach((b) => { const on = b.dataset.tab === navTab; b.classList.toggle("active", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   $("back").classList.toggle("hidden", !DETAIL.has(tab));
   $("title").textContent = tab === "coin" ? base(state.sym || "") : TITLES[tab];
   window.scrollTo(0, 0);

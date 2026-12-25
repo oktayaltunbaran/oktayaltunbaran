@@ -104,7 +104,7 @@ class TestDemo(unittest.TestCase):
         clock.t = (start + 30_000) / 1000
         events = acc.tick()
         self.assertEqual(len(events), 1)
-        self.assertIn("LIKIDASYON", events[0])
+        self.assertIn("LİKİDASYON", events[0])
         self.assertTrue(notes and "💥" in notes[0])
         s = acc.snapshot()
         self.assertEqual(s["stats"]["liquidations"], 1)

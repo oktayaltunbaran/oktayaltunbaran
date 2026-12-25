@@ -22,7 +22,7 @@ def server_frame(op, payload, fin=True):
 def read_client_frame(conn):
     h = conn.recv(2)
     n = h[1] & 0x7F
-    assert h[1] & 0x80, "istemci cercevesi maskeli olmali"
+    assert h[1] & 0x80, "istemci çerçevesi maskeli olmalı"
     if n == 126:
         n = struct.unpack("!H", conn.recv(2))[0]
     elif n == 127:
@@ -157,7 +157,7 @@ class TestClient(unittest.TestCase):
             time.sleep(0.5)
         ws = WebSocket.connect(self.run_script(big).url(), timeout=5)
         ws.settimeout(2)
-        with self.assertRaisesRegex(WSError, "buyuk"):
+        with self.assertRaisesRegex(WSError, "büyük"):
             ws.recv()
         ws.close()
 

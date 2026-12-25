@@ -26,7 +26,7 @@ def api_with(analyses, **kw):
 class TestWatch(unittest.TestCase):
     def test_ready_rows_sorted_by_distance(self):
         rows = [an("A/USDT", 100, 103, 99), an("B/USDT", 100, 101, 99.5),
-                an("C/USDT", 100, 100.5, 99, waiting=["Fiyat EMA200'un ustune gecmeli"]),     # EMA200 bekliyor
+                an("C/USDT", 100, 100.5, 99, waiting=["Fiyat EMA200'ün ustune geçmeli"]),     # EMA200 bekliyor
                 an("D/USDT", 100, 100.2, 80),                                                # stop %20 > 6
                 an("E/USDT", 100, 99, 101, signal={"side": "long"}),                         # zaten sinyal
                 an("F/USDT", 100, 98, 101, side="short")]

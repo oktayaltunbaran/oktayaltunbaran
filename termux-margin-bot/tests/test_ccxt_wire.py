@@ -210,6 +210,6 @@ class TestWithdrawPermissionWire(unittest.TestCase):
         ex, _ = patched("binance")
 
         def boom(*a, **k):
-            raise RuntimeError("ag hatasi")
+            raise RuntimeError("ağ hatası")
         ex.fetch = boom
         self.assertIsNone(broker_with(ex, "binance").withdraw_enabled())

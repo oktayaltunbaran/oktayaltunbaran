@@ -48,38 +48,38 @@ class UpkeepMixin:
     def _warn_withdraw(self, lines: List[str]) -> None:
         perm = self.broker.withdraw_enabled()
         if perm is None:
-            lines.append("⚠️ Anahtarin cekim izni dogrulanamadi; borsada cekim izninin KAPALI oldugunu kontrol edin.")
+            lines.append("⚠️ Anahtarın çekim izni doğrulanamadı; borsada çekim izninin KAPALI olduğunu kontrol edin.")
         elif perm:
-            lines.append("🚨 <b>Anahtarda CEKIM izni ACIK</b>. Bot cekim yapmaz ama anahtar calinirsa bakiye "
-                         "bosaltilabilir. Borsada cekim izni kapali yeni anahtar olusturun.")
+            lines.append("🚨 <b>Anahtarda ÇEKİM izni AÇIK</b>. Bot çekim yapmaz ama anahtar çalınırsa bakiye "
+                         "boşaltılabilir. Borsada çekim izni kapalı yeni anahtar oluşturun.")
 
     def unlock(self, passphrase: str) -> tuple:
         from .logger import register_secrets
         from .vault import VaultError, WrongPassphrase, load
 
         if not self.cfg.is_live:
-            return False, "Paper modda kasa gerekmez (anahtar kullanilmaz)."
+            return False, "Paper modda kasa gerekmez (anahtar kullanılmaz)."
         if not self.locked:
-            return True, "Kasa zaten acik."
+            return True, "Kasa zaten açık."
         wait = self.vault_guard.wait_seconds()
         if wait:
-            return False, f"Cok fazla hatali deneme. {wait} sn sonra tekrar deneyin."
+            return False, f"Çok fazla hatalı deneme. {wait} sn sonra tekrar deneyin."
         try:
             keys = load(self.cfg.vault_file, passphrase)
         except WrongPassphrase:
             self.vault_guard.fail()
             log.warning("Kasa: hatali parola denemesi (%d)", self.vault_guard.failures)
             if self.vault_guard.failures in (3, 6, 10):
-                self.notify(f"🔐 Kasaya {self.vault_guard.failures} kez hatali parola girildi.")
-            return False, "Parola yanlis."
+                self.notify(f"🔐 Kasaya {self.vault_guard.failures} kez hatalı parola girildi.")
+            return False, "Parola yanlış."
         except VaultError as e:
             return False, str(e)
         ex = self.cfg.exec_exchange
         k = keys.get(ex)
         if k is None or not k.present:
-            return False, f"Kasada {ex.upper()} anahtari yok (python main.py kasa ekle {ex})."
+            return False, f"Kasada {ex.upper()} anahtarı yok (python main.py kasa ekle {ex})."
         if ex == "okx" and not k.password:
-            return False, "Kasadaki OKX anahtarinda passphrase eksik."
+            return False, "Kasadaki OKX anahtarında passphrase eksik."
         register_secrets([v for kk in keys.values() for v in (kk.api_key, kk.secret, kk.password)])
         self.cfg.keys[ex] = k
         try:
@@ -88,35 +88,35 @@ class UpkeepMixin:
         except Exception as e:  # noqa: BLE001
             self.cfg.keys[ex] = ExchangeKeys()
             log.warning("Kasa acildi ama borsa testi basarisiz: %s", e)
-            return False, f"Parola dogru ama borsa baglantisi basarisiz: {type(e).__name__}: {str(e)[:150]}"
+            return False, f"Parola doğru ama borsa bağlantısı başarısız: {type(e).__name__}: {str(e)[:150]}"
         if broker.withdraw_enabled():
             self.cfg.keys[ex] = ExchangeKeys()
-            self.notify("🚨 <b>Kasa acilmadi</b>: API anahtarinda CEKIM izni acik. Bot cekim izni olan anahtarla "
-                        "calismaz. Borsada yalnizca okuma + vadeli islem izinli yeni anahtar olusturup "
+            self.notify("🚨 <b>Kasa açılmadı</b>: API anahtarında ÇEKİM izni açık. Bot çekim izni olan anahtarla "
+                        "çalışmaz. Borsada yalnızca okuma + vadeli işlem izinli yeni anahtar oluşturup "
                         "<code>python main.py kasa ekle</code> ile kaydedin.")
-            return False, "Anahtarda cekim izni acik — guvenlik icin reddedildi."
+            return False, "Anahtarda çekim izni açık — güvenlik için reddedildi."
         self.vault_guard.ok()
         self.broker = broker
         self.reconciled = False
         self._last_reconcile_try = 0.0  # ana dongu hemen uzlastirma yapar (fail-closed)
         self.last_monitor = 0.0
-        lines = [f"🔓 <b>Kasa acildi</b> · {esc(test)}"]
+        lines = [f"🔓 <b>Kasa açıldı</b> · {esc(test)}"]
         self._warn_withdraw(lines)
-        lines.append("Anahtarlar yalnizca bellekte. Uzlastirma basliyor; ardindan islemler normal devam eder.")
+        lines.append("Anahtarlar yalnızca bellekte. Uzlaştırma başlıyor; ardından işlemler normal devam eder.")
         self.notify("\n".join(lines))
-        return True, "Kasa acildi."
+        return True, "Kasa açıldı."
 
     def lock(self) -> tuple:
         if not self.cfg.is_live or not self.cfg.vault_file.exists():
-            return False, "Kilitlenecek kasa yok (yalnizca canli modda, kasa varken)."
+            return False, "Kilitlenecek kasa yok (yalnızca canlı modda, kasa varken)."
         if self.locked:
             return True, "Kasa zaten kilitli."
         self.broker = LockedBroker(self.cfg)
         self.cfg.keys[self.cfg.exec_exchange] = ExchangeKeys()
         self.pending.clear()
         self.publish_pending()
-        self.notify("🔒 <b>Kasa kilitlendi</b>: anahtarlar bellekten silindi. Yeni islem, stop bekcisi ve "
-                    "uzlastirma durdu; acik pozisyonlarin stoplari borsada duruyor.")
+        self.notify("🔒 <b>Kasa kilitlendi</b>: anahtarlar bellekten silindi. Yeni işlem, stop bekçisi ve "
+                    "uzlaştırma durdu; açık pozisyonların stopları borsada duruyor.")
         return True, "Kasa kilitlendi."
 
     def drain_scanner_alerts(self) -> None:
@@ -150,10 +150,10 @@ class UpkeepMixin:
             day, r = res
             self.storage.set("backup:last_day", day)
             if isinstance(r, Exception):
-                self.notify(f"⚠️ Gunluk yedek alinamadi: {esc(r)} (yarin yeniden denenecek)", silent=True)
+                self.notify(f"⚠️ Günlük yedek alınamadı: {esc(r)} (yarın yeniden denenecek)", silent=True)
             else:
-                self.notify(f"💾 Gunluk yedek alindi: {esc(r['path'].rsplit('/', 1)[-1])} ({r['bytes'] // 1024} KB). "
-                            "Arada bir Google Drive'a yukleyin.", silent=True)
+                self.notify(f"💾 Günlük yedek alındı: {esc(r['path'].rsplit('/', 1)[-1])} ({r['bytes'] // 1024} KB). "
+                            "Arada bir Google Drive'a yükleyin.", silent=True)
             return
         th = getattr(self, "_backup_th", None)
         if th is not None and th.is_alive():
@@ -252,9 +252,9 @@ class UpkeepMixin:
             eq = None
         ot = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         self.notify(
-            f"💓 Bot calisiyor · {self.broker.mode.upper()} · bakiye "
+            f"💓 Bot çalışıyor · {self.broker.mode.upper()} · bakiye "
             + (fmt.money(eq) if eq is not None else "?")
-            + f" USDT · acik pozisyon {len(ot)} · dun {len(prev)} islem, "
+            + f" USDT · açık pozisyon {len(ot)} · dün {len(prev)} işlem, "
             f"{fmt.usd(views.day_pnl(prev))} USDT",
             silent=True,
         )

@@ -112,9 +112,9 @@ class TestBacktest(unittest.TestCase):
         # pozisyonlar ust uste binmez
         for a, b in zip(trades, trades[1:]):
             self.assertGreaterEqual(b.entry_ts, a.exit_ts - TF)
-        self.assertIn("Islem", summarize(trades, cfg.paper_start_equity, end))
+        self.assertIn("İşlem", summarize(trades, cfg.paper_start_equity, end))
         rep = "\n".join(report_lines(res, cfg.paper_start_equity, "X/USDT", "2h"))
-        for key in ("Sermaye", "Isabet", "Kar fakt.", "Maks. dusus", "Son ", "Al-tut"):
+        for key in ("Sermaye", "İsabet", "Kâr fakt.", "Maks. düşüş", "Son ", "Al-tut"):
             self.assertIn(key, rep)
 
     def test_min_cost_rejections_counted(self):
@@ -124,7 +124,7 @@ class TestBacktest(unittest.TestCase):
         res = run_backtest(cfg, rows, "X", min_cost=10_000)  # hicbir islem acilamaz
         self.assertEqual(res.trades, [])
         self.assertGreater(res.rejected, 0)
-        self.assertIn("acilamayan", "\n".join(report_lines(res, 30, "X/USDT", "2h")))
+        self.assertIn("açılamayan", "\n".join(report_lines(res, 30, "X/USDT", "2h")))
 
 
 if __name__ == "__main__":

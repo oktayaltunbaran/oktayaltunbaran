@@ -32,7 +32,7 @@ class TestFormatParity(unittest.TestCase):
     def test_python_equals_js(self):
         node = shutil.which("node")
         if not node:
-            self.skipTest("node yok (telefonda normal); kural metni iki dosyada da ayni")
+            self.skipTest("node yok (telefonda normal); kural metni iki dosyada da aynı")
         vs = values()
         js = ("const F=require(%s);const vs=%s;const o=[];for(const v of vs){o.push([F.px(v),F.usd(v),F.money(v),"
               "F.pct(v),F.pct(v,1,false),F.num(v,0),F.num(v,4,true),F.g(v),F.big(v),F.big(v*1e6)]);}"
@@ -115,7 +115,7 @@ class TestDataParity(unittest.TestCase):
         txt = self.e.tg("/pozisyon")
         self.assertNotIn("Z/USDT", txt.split("ℹ️")[0])
         self.assertIn("live", txt)
-        self.assertIn("Acik pozisyon: 3", self.e.tg("/durum"))
+        self.assertIn("Açık pozisyon: 3", self.e.tg("/durum"))
         self.assertEqual(self.e.api.portfolio()["data"]["open_positions"], 3)
 
     def _close_all(self, pnls):
@@ -135,7 +135,7 @@ class TestDataParity(unittest.TestCase):
     def test_profit_factor_without_losses(self):
         """F5: kayip yokken iki taraf da '— (kayip yok)'; inf yok."""
         self._close_all([1.0, 2.0, 3.0])
-        self.assertIn("— (kayip yok)", self.e.tg("/rapor"))
+        self.assertIn("— (kayıp yok)", self.e.tg("/rapor"))
         self.assertIsNone(self.e.api.history()["data"]["stats"]["profit_factor"])
 
     def test_history_not_capped(self):
@@ -147,7 +147,7 @@ class TestDataParity(unittest.TestCase):
                          "exit_price": t0.entry_price, "exit_reason": "TP"})
             self.e.h.st.insert_trade(t)
         self.assertEqual(self.e.api.history()["data"]["stats"]["trades"], 1100)
-        self.assertIn("Islem 1100", self.e.tg("/rapor"))
+        self.assertIn("İşlem 1100", self.e.tg("/rapor"))
 
     def test_risk_streak_same_as_engine(self):
         """F4: panel risk sayaci = risk motorunun sayaci (ayni fonksiyon, mod suzgeci SQL'de)."""

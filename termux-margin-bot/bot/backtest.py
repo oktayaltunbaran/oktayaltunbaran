@@ -218,14 +218,14 @@ def report_lines(res: BTResult, start_equity: float, symbol: str, timeframe: str
     days = (c[-1][0] - c[0][0]) / 86_400_000
     bh = (c[-1][4] - c[0][4]) / c[0][4] * 100
     out = [
-        f"{symbol} {timeframe} | {_d(c[0][0])} - {_d(c[-1][0])} ({days:.0f} gun, {len(c)} mum)",
+        f"{symbol} {timeframe} | {_d(c[0][0])} - {_d(c[-1][0])} ({days:.0f} gün, {len(c)} mum)",
     ]
     tr = res.trades
     if not tr:
-        out.append("Bu donemde kurallara uyan islem olmadi.")
+        out.append("Bu dönemde kurallara uyan işlem olmadı.")
         if res.rejected:
-            out.append(f"Asgari tutar/risk nedeniyle acilamayan sinyal: {res.rejected}")
-        out.append(f"Al-tut (fiyat degisimi): %{bh:+.1f}")
+            out.append(f"Asgari tutar/risk nedeniyle açılamayan sinyal: {res.rejected}")
+        out.append(f"Al-tut (fiyat değişimi): %{bh:+.1f}")
         return out
     st = _stats(tr, start_equity)
     ret = (res.end_equity - start_equity) / start_equity * 100
@@ -233,25 +233,25 @@ def report_lines(res: BTResult, start_equity: float, symbol: str, timeframe: str
     hold_h = sum((t.exit_ts - t.entry_ts) for t in tr) / len(tr) / 3_600_000
     out += [
         f"Sermaye   {start_equity:.2f} -> {res.end_equity:.2f} USDT ({ret:+.1f}%)",
-        f"Islem     {st['n']} (ayda ~{st['n'] / max(days / 30, 1e-9):.1f}) | Isabet %{st['win']:.1f}",
-        f"Kar fakt. {pf} | Maks. dusus %{st['mdd']:.1f}",
-        f"Ort.kazanc {st['avg_win']:+.2f} | Ort.kayip {st['avg_loss']:+.2f} | Ort.sure {hold_h:.0f} sa",
-        f"Islem basi {sum(t.r_mult for t in tr) / len(tr):+.2f}R (R = stopta riske edilen tutar)",
+        f"İşlem     {st['n']} (ayda ~{st['n'] / max(days / 30, 1e-9):.1f}) | İsabet %{st['win']:.1f}",
+        f"Kâr fakt. {pf} | Maks. düşüş %{st['mdd']:.1f}",
+        f"Ort.kazanç {st['avg_win']:+.2f} | Ort.kayıp {st['avg_loss']:+.2f} | Ort.süre {hold_h:.0f} sa",
+        f"İşlem başı {sum(t.r_mult for t in tr) / len(tr):+.2f}R (R = stopta riske edilen tutar)",
     ]
     for side in ("long", "short"):
         sub = [t for t in tr if t.side == side]
         if sub:
             ss = _stats(sub, start_equity)
-            out.append(f"{side.upper():<5}     {ss['n']} islem | isabet %{ss['win']:.0f} | net {ss['net']:+.2f}")
+            out.append(f"{side.upper():<5}     {ss['n']} işlem | isabet %{ss['win']:.0f} | net {ss['net']:+.2f}")
     by: dict = {}
     for t in tr:
         by[t.reason] = by.get(t.reason, 0) + 1
-    out.append("Cikis     " + ", ".join(f"{k} {v}" for k, v in sorted(by.items())))
+    out.append("Çıkış     " + ", ".join(f"{k} {v}" for k, v in sorted(by.items())))
     if res.rejected:
-        out.append(f"Acilamayan sinyal (asgari tutar/risk): {res.rejected}")
+        out.append(f"Açılamayan sinyal (asgari tutar/risk): {res.rejected}")
     out.append(f"Al-tut    fiyat %{bh:+.1f}")
     out.append("")
-    out.append(f"Son {min(last_n, len(tr))} islem (giris -> cikis):")
+    out.append(f"Son {min(last_n, len(tr))} işlem (giriş -> çıkış):")
     for t in tr[-last_n:]:
         out.append(f"{_d(t.entry_ts)} {t.side[0].upper()} {t.entry:.6g} -> {t.exit:.6g} {t.reason:<5} {t.pnl:+.2f}")
     return out
@@ -259,12 +259,12 @@ def report_lines(res: BTResult, start_equity: float, symbol: str, timeframe: str
 
 def summarize(trades: List[BTTrade], start_equity: float, end_equity: float) -> str:
     if not trades:
-        return "Islem yok."
+        return "İşlem yok."
     st = _stats(trades, start_equity)
     return (
-        f"Islem: {st['n']}  Isabet: %{st['win']:.1f}  Kar faktoru: {st['pf']:.2f}\n"
-        f"Net: {st['net']:+.2f} USDT  Baslangic {start_equity:.2f} -> Bitis {end_equity:.2f}\n"
-        f"Maks. dusus: %{st['mdd']:.1f}"
+        f"İşlem: {st['n']}  İsabet: %{st['win']:.1f}  Kâr faktörü: {st['pf']:.2f}\n"
+        f"Net: {st['net']:+.2f} USDT  Başlangıç {start_equity:.2f} -> Bitiş {end_equity:.2f}\n"
+        f"Maks. düşüş: %{st['mdd']:.1f}"
     )
 
 

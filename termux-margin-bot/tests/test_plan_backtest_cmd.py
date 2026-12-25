@@ -66,14 +66,14 @@ class TestBacktestCommand(unittest.TestCase):
         texts = h.tg.texts()
         self.assertIn("Backtest · ETH/USDT", texts)
         self.assertIn("Sermaye", texts)
-        self.assertIn("200 gun", texts)  # istenen gun sayisi baslikta
+        self.assertIn("200 gün", texts)  # istenen gun sayisi baslikta
 
     def test_analiz_shows_plan(self):
         h = Harness()
         h.candles[:] = make_candles(+1, signal_bar=False, start_ts=h.candles[0][0])
         h.cmd("/analiz")
-        self.assertIn("Islem plani", h.tg.texts())
-        self.assertIn("Giris bolgesi", h.tg.texts())
+        self.assertIn("İşlem planı", h.tg.texts())
+        self.assertIn("Giriş bölgesi", h.tg.texts())
 
 
 if __name__ == "__main__":

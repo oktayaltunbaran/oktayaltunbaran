@@ -64,11 +64,11 @@ def _aad(header: Dict) -> bytes:
 def passphrase_problem(p: str) -> Optional[str]:
     """Zayif parola icin Turkce aciklama; uygunsa None."""
     if len(p) < MIN_PASSPHRASE:
-        return f"Parola en az {MIN_PASSPHRASE} karakter olmali"
+        return f"Parola en az {MIN_PASSPHRASE} karakter olmalı"
     if len(set(p)) < 5:
-        return "Parola cok tekduze (en az 5 farkli karakter)"
+        return "Parola çok tekdüze (en az 5 farklı karakter)"
     if p.strip() != p:
-        return "Parola bosluk ile baslayamaz/bitemez"
+        return "Parola boşluk ile başlayamaz/bitemez"
     return None
 
 
@@ -92,24 +92,24 @@ def decrypt(blob: Dict, passphrase: str) -> Dict[str, ExchangeKeys]:
 
     try:
         if blob.get("format") != FORMAT or blob.get("v") != VERSION:
-            raise VaultError("Kasa dosyasi bicimi taninmiyor")
+            raise VaultError("Kasa dosyası biçimi tanınmıyor")
         kdf = blob["kdf"]
         if kdf.get("name") != "scrypt":
             raise VaultError("Bilinmeyen KDF")
         n, r, p = int(kdf["n"]), int(kdf["r"]), int(kdf["p"])
         if n < MIN_N or n & (n - 1) or not (8 <= r <= 32) or not (1 <= p <= 4):
-            raise VaultError("Kasa parametreleri guvensiz; dosya degistirilmis olabilir")
+            raise VaultError("Kasa parametreleri güvensiz; dosya değiştirilmiş olabilir")
         salt, nonce, ct = _unb64(kdf["salt"]), _unb64(blob["nonce"]), _unb64(blob["ct"])
         if len(salt) < 16 or len(nonce) != 12:
-            raise VaultError("Kasa dosyasi bozuk")
+            raise VaultError("Kasa dosyası bozuk")
         header = {"format": blob["format"], "v": blob["v"], "kdf": kdf}
     except (KeyError, TypeError, ValueError) as e:
-        raise VaultError(f"Kasa dosyasi bozuk: {type(e).__name__}") from e
+        raise VaultError(f"Kasa dosyası bozuk: {type(e).__name__}") from e
     key = _kdf(passphrase, salt, n, r, p)
     try:
         plain = AESGCM(key).decrypt(nonce, ct, _aad(header))
     except InvalidTag:
-        raise WrongPassphrase("Parola yanlis (veya kasa dosyasi degistirilmis)") from None
+        raise WrongPassphrase("Parola yanlış (veya kasa dosyası değiştirilmiş)") from None
     body = json.loads(plain)
     out: Dict[str, ExchangeKeys] = {}
     for ex, k in (body.get("keys") or {}).items():
@@ -143,11 +143,11 @@ def load(path: Path, passphrase: str) -> Dict[str, ExchangeKeys]:
     try:
         blob = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise VaultError("Kasa dosyasi yok (python main.py kasa olustur)") from None
+        raise VaultError("Kasa dosyası yok (python main.py kasa olustur)") from None
     except (OSError, ValueError) as e:
-        raise VaultError(f"Kasa dosyasi okunamadi: {type(e).__name__}") from e
+        raise VaultError(f"Kasa dosyası okunamadı: {type(e).__name__}") from e
     if not isinstance(blob, dict):
-        raise VaultError("Kasa dosyasi bozuk")
+        raise VaultError("Kasa dosyası bozuk")
     return decrypt(blob, passphrase)
 
 

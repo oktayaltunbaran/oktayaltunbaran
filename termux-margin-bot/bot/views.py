@@ -185,7 +185,7 @@ def closed_page(trades: Iterable[Trade], *, result: str = "", coin: str = "", da
     """Suzulmus gecmis, yeniden eskiye. Gun = botun gunu (UTC; Turkiye 03:00'te baslar), "Bugun" sayisiyla ayni.
     Gun toplami sayfadaki satirlardan degil, suzgece uyan BUTUN islemlerden."""
     if result not in ("", "win", "loss") or days < 0 or offset < 0:
-        raise ValueError("gecersiz suzgec")
+        raise ValueError("geçersiz süzgeç")
     now = _now_ms() if now_ms is None else now_ms
     c = coin.strip().upper()
     sel = [t for t in reversed(_by_close(trades))
@@ -261,7 +261,7 @@ def active_settings(cfg) -> Dict[str, Any]:
           else "Trend yönünde geri çekilme bitince sinyal çıkar.")],
         ["Taranan coinler", universe_line(c), "Fiyat, " + ", ".join({"okx": "OKX"}.get(x, x.capitalize()) for x in c.data_exchanges) + " verisinden okunur."],
         ["İşlem büyüklüğü", size, "Stop uzaksa bot daha küçük işlem açar." if not c.fixed else "Her işlem aynı büyüklükte açılır."],
-        ["İşlem başı risk", f"≈ {g(risk)} $", "Stop çalışırsa beklenen zarar; ani hareketlerde biraz fazla olabilir."],
+        ["İşlem başı risk", f"≈ {g(risk)} $", "Stop çalışırsa beklenen zarar; anı hareketlerde biraz fazla olabilir."],
         ["Çıkış", out, "Stop her zaman konur."],
         ["En geniş stop", f"%{g(c.max_sl_pct)}", "Stopu bundan uzakta kalan sinyal açılmaz."],
         ["Aynı anda işlem", f"en çok {c.max_open_positions}", "Yer doluysa yeni sinyal atlanır."],
@@ -302,7 +302,7 @@ def shadow_tests(conn, cfg, now_ms: Optional[int] = None) -> List[Dict[str, Any]
     now = _now_ms() if now_ms is None else now_ms
     out: List[Dict[str, Any]] = []
     for key, name, question, unit, mod in (
-            ("E044", "Esneme payı", "Mum tetiğin hemen yakınında kapanınca da girilse sonuç değişir mi?", "işlem", tol_shadow),
+            ("E044", "Esneme payı", "Mum tetiğin hemen yakınında kapanınca da girilse sonuç değişir mı?", "işlem", tol_shadow),
             ("E040", "Kârda ek alım", "İşlem iyi gidince ikinci bir parça eklemek işe yarar mı?", "ek alım", addon_shadow)):
         blank = {"n": 0, "need_n": mod.READY_N, "start": None, "days": 0, "need_days": mod.READY_DAYS}
         p = mod.progress(conn, now) if conn is not None else blank
@@ -319,7 +319,7 @@ def shadow_tests(conn, cfg, now_ms: Optional[int] = None) -> List[Dict[str, Any]
 
 
 DAY_MS = 86_400_000
-WEEKLY_NOTE = "Gecmis haftalar kar garantisi degildir; ~1.700 islem olmadan kesin sonuc yok."
+WEEKLY_NOTE = "Geçmiş haftalar kâr garantisi değildir; ~1.700 işlem olmadan kesin sonuç yok."
 
 
 def weekly_report(trades: Iterable[Trade], start_ms: int, end_ms: int, risk_per_trade: Optional[float] = None,
@@ -376,34 +376,34 @@ def weekly_text(r: Dict[str, Any], extra_sections: Optional[Iterable[Optional[st
         return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime(f)
 
     mode = f" · {esc(r['mode'].upper())}" if r.get("mode") else ""
-    L = [f"📅 <b>Haftalik rapor</b>{mode} · {day(r['start_ms'])}–{day(r['end_ms'] - 1)} (son 7 gun, UTC)"]
+    L = [f"📅 <b>Haftalık rapor</b>{mode} · {day(r['start_ms'])}–{day(r['end_ms'] - 1)} (son 7 gün, UTC)"]
     rr = f" ({num(r['net_r'], 2, sign=True)}R)" if r.get("net_r") is not None else ""
     wr = "—" if r["win_rate"] is None else "%" + num(r["win_rate"], 0)
-    L.append(f"Kapanan islem {r['trades']} · kazanan {wr} · net <b>{usd(r['net'])} USDT</b>{rr}")
+    L.append(f"Kapanan işlem {r['trades']} · kazanan {wr} · net <b>{usd(r['net'])} USDT</b>{rr}")
 
     def tr(x):
         return "—" if not x else f"{esc(x['symbol'])} {usd(x['pnl'])}"
-    L.append(f"En iyi: {tr(r['best'])} · En kotu: {tr(r['worst'])}")
-    L.append("Haftalik en buyuk dusus: " + ("—" if r["max_dd"] is None else money(r["max_dd"]) + " USDT"))
+    L.append(f"En iyi: {tr(r['best'])} · En kötü: {tr(r['worst'])}")
+    L.append("Haftalık en büyük düşüş: " + ("—" if r["max_dd"] is None else money(r["max_dd"]) + " USDT"))
     eb, ee = r["equity_start"], r["equity_end"]
     ap = "~" if r.get("mode") == "live" else ""   # canli: funding/transfer dahil degil (gerceklesen K/Z'den geri hesap)
     L.append(f"Bakiye: {'—' if eb is None else ap + money(eb)} → {'—' if ee is None else ap + money(ee)} USDT")
-    L.append(f"Onceki haftaya gore: islem {r['diff_trades']:+d} · net {usd(r['diff_net'])} USDT "
-             f"(onceki: {r['prev_trades']} islem, {usd(r['prev_net'])})")
+    L.append(f"Önceki haftaya göre: işlem {r['diff_trades']:+d} · net {usd(r['diff_net'])} USDT "
+             f"(önceki: {r['prev_trades']} işlem, {usd(r['prev_net'])})")
     if r.get("daily_limit_days") is not None:
-        L.append(f"Gunluk kayip limitine ulasilan gun: {r['daily_limit_days']} (kapanislardan hesap)")
+        L.append(f"Günlük kayıp limitine ulaşılan gün: {r['daily_limit_days']} (kapanışlardan hesap)")
     d = r.get("drift")
     if d is None:
-        L.append("🧭 Sapma bekcisi: yalniz Supertrend modunda")
+        L.append("🧭 Sapma bekçisi: yalnız Supertrend modunda")
     elif r.get("drift_warn"):
-        L.append("🧭 Sapma bekcisi: ⚠️ referans pozisyon sayisi farkli, karsilastirma gecersiz (/sapma)")
+        L.append("🧭 Sapma bekçisi: ⚠️ referans pozisyon sayısı farklı, karşılaştırma geçersiz (/sapma)")
     else:
-        L.append(f"🧭 Sapma bekcisi: {LABEL.get(d.get('status'), esc(str(d.get('status'))))} "
-                 f"(ST islem {d.get('n', 0)}) · ayrinti /sapma")
+        L.append(f"🧭 Sapma bekçisi: {LABEL.get(d.get('status'), esc(str(d.get('status'))))} "
+                 f"(ST işlem {d.get('n', 0)}) · ayrıntı /sapma")
     if r.get("backup_on"):
         last = r.get("backup_last_day")
         L.append(f"💾 Son yedek: {'—' if last is None else day(int(last), '%d.%m.%Y')} · "
-                 "Bu hafta en yeni .orionbak dosyasini Google Drive'a yukleyin.")
+                 "Bu hafta en yeni .orionbak dosyasını Google Drive'a yükleyin.")
     for s in extra_sections or ():
         if s:
             L.append("")
@@ -535,10 +535,10 @@ def _ago(m: Optional[int]) -> str:
     if m is None:
         return "—"
     if m < 60:
-        return f"{m} dk once"
+        return f"{m} dk önce"
     if m < 48 * 60:
-        return f"{m // 60} sa once"
-    return f"{m // 1440} gun once"
+        return f"{m // 60} sa önce"
+    return f"{m // 1440} gün önce"
 
 
 def health_text(h: Dict[str, Any], esc: Callable[[Any], str] = None) -> str:
@@ -549,34 +549,34 @@ def health_text(h: Dict[str, Any], esc: Callable[[Any], str] = None) -> str:
     if esc is None:
         from .telegram_api import esc
     dash = "—"
-    L = ["🩺 <b>Saglik</b>",
-         f"Mod: <b>{esc(str(h['mode']).upper())}</b> · Oto islem: {'ACIK' if h['auto'] else 'KAPALI'} · "
+    L = ["🩺 <b>Sağlık</b>",
+         f"Mod: <b>{esc(str(h['mode']).upper())}</b> · Oto işlem: {'AÇIK' if h['auto'] else 'KAPALI'} · "
          + ("⏸ DURAKLATILDI" if h["paused"] else "▶️ aktif")]
-    L.append("Yasam isareti: " + (f"{ts_str(h['alive_ms'])} ({_ago(h['alive_age_min'])})" if h["alive_ms"] else dash))
+    L.append("Yaşam işareti: " + (f"{ts_str(h['alive_ms'])} ({_ago(h['alive_age_min'])})" if h["alive_ms"] else dash))
     if h["last_cycle_ms"]:
         sec = f", {num(h['cycle_seconds'], 0)} sn" if h["cycle_seconds"] is not None else ""
         cyc = f"{ts_str(h['last_cycle_ms'])} ({_ago(h['cycle_age_min'])}{sec})"
     else:
         cyc = dash
-    L.append(f"Son tur: {cyc} · siradaki {ts_str(h['next_cycle_ms']) if h['next_cycle_ms'] else dash}")
+    L.append(f"Son tur: {cyc} · sıradaki {ts_str(h['next_cycle_ms']) if h['next_cycle_ms'] else dash}")
     L.append(f"Pozisyon: {h['open_count']}/{h['max_open']}")
-    L.append(f"Bugun K/Z: {usd(h['day_pnl'])} / limit -{g(h['max_daily_loss'])} USDT")
-    L.append(f"Kayip serisi: {h['loss_streak']}/{h['max_streak']}")
+    L.append(f"Bugün K/Z: {usd(h['day_pnl'])} / limit -{g(h['max_daily_loss'])} USDT")
+    L.append(f"Kayıp serisi: {h['loss_streak']}/{h['max_streak']}")
     L.append("Bakiye: " + (f"{money(h['equity'])} USDT" if h["equity"] is not None else dash)
              + f" (min {money(h['min_equity'])})")
     dl = (f"{drift.LABEL.get(h['drift_status'], esc(h['drift_status']))} (n={h['drift_n']})"
           if h["drift_status"] else dash)
-    L.append(f"Sapma bekcisi: {dl} · Hizli giris: " + (f"ACIK (N={h['fast_entry_n']})" if h["fast_entry"] else "KAPALI"))
-    key = {True: "kurulu", False: "kurulu degil", None: dash}[h["backup_key"]]
+    L.append(f"Sapma bekçisi: {dl} · Hızlı giriş: " + (f"AÇIK (N={h['fast_entry_n']})" if h["fast_entry"] else "KAPALI"))
+    key = {True: "kurulu", False: "kurulu değil", None: dash}[h["backup_key"]]
     if h["backup_newest"]:
-        last = f"{esc(h['backup_newest'])} ({h['backup_age_days'] if h['backup_age_days'] is not None else dash} gun once)"
+        last = f"{esc(h['backup_newest'])} ({h['backup_age_days'] if h['backup_age_days'] is not None else dash} gün önce)"
     else:
         last = dash
     day = (dt.datetime.fromtimestamp(h["backup_last_day"] / 1000, tz=dt.timezone.utc).strftime("%d.%m")
            if h["backup_last_day"] else dash)
-    L.append(f"Yedek: anahtar {key} · son {last} · son deneme gunu {day}")
+    L.append(f"Yedek: anahtar {key} · son {last} · son deneme günü {day}")
     if h["backup_error"]:
-        L.append(f"Yedek hatasi: <code>{esc(h['backup_error'])}</code>")
+        L.append(f"Yedek hatası: <code>{esc(h['backup_error'])}</code>")
     L.append("Durum: ✅ iyi" if h["ok"] else "Durum: ⚠️ dikkat: " + esc(", ".join(h["warnings"])))
     return "\n".join(L)
 
@@ -686,7 +686,7 @@ def why_no_trade(conn, cfg, period: str = "24h", now_ms: Optional[int] = None) -
     import sqlite3
     from .fmt import ACTION_TEXT
     if period not in WHY_PERIODS:
-        raise ValueError("gecersiz sure")
+        raise ValueError("geçersiz süre")
     now = _now_ms() if now_ms is None else now_ms
     tf = cfg.timeframe_ms
     cur = now // tf

@@ -109,8 +109,8 @@ class TestEngineIntegration(unittest.TestCase):
         from tests.test_engine import Harness
         h = Harness()
         h.cmd("/sapma")
-        self.assertIn("Sapma bekcisi", h.tg.texts())
-        self.assertIn("henuz az islem", h.tg.texts())
+        self.assertIn("Sapma bekçisi", h.tg.texts())
+        self.assertIn("henüz az işlem", h.tg.texts())
         h.eng.run_cycle()
         pid = list(h.eng.pending)[0]
         h.press(f"open:{pid}")
@@ -124,4 +124,4 @@ class TestEngineIntegration(unittest.TestCase):
         from tests.test_engine import Harness
         h = Harness(risk_mode="fixed")
         h.cmd("/sapma")
-        self.assertIn("yalniz Supertrend", h.tg.texts())
+        self.assertIn("yalnız Supertrend", h.tg.texts())

@@ -699,6 +699,7 @@ sv-enable marginbot && sv up marginbot
 termux-setup-storage                 # bir kez: Indirilenler klasorune erisim
 python main.py yedek kur             # yedek parolasi belirle + ilk yedek
 python main.py yedek durum           # son yedekler
+python main.py yedek prova           # en yeni yedeği geçici klasörde açıp denetler; kayıtlara dokunmaz
 ```
 
 - Bot her UTC gününde bir kez `Indirilenler/ORION-yedek/orion-yedek-TARIH.orionbak` yazar (son 7 tutulur), Telegram'a
@@ -810,7 +811,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-939 test (ağ gerektirmez):
+952 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

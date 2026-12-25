@@ -145,7 +145,7 @@ def market_block(snap: Optional[MarketSnapshot], oi_change: Optional[float]) -> 
 
 
 def analysis_text(an: Analysis, snap: Optional[MarketSnapshot], oi_change: Optional[float], tf: str) -> str:
-    bias = {"long": "Yukari trend", "short": "Asagi trend", "none": "Kararsiz"}[an.bias]
+    bias = {"long": "Yukarı trend", "short": "Aşağı trend", "none": "Kararsız"}[an.bias]
     lines = [
         f"<b>{esc(an.symbol)}</b> · {tf} · {ts_str(an.bar_ts)} mumu",
         f"Fiyat <code>{px(an.close)}</code> · {bias}",
@@ -163,14 +163,14 @@ def analysis_text(an: Analysis, snap: Optional[MarketSnapshot], oi_change: Optio
     lines += market_block(snap, oi_change)
     if an.signal:
         sg = an.signal
-        lines.append(f"\n<b>Sonuc:</b> {side_label(sg.side)} SINYALI")
-        lines.append(f"Giris <code>{px(sg.entry_ref)}</code> · Stop <code>{px(sg.sl)}</code> · "
-                     + (f"Hedef <code>{px(sg.tp)}</code>" if sg.tp > 0 else "Cikis: Supertrend donusu"))
+        lines.append(f"\n<b>Sonuç:</b> {side_label(sg.side)} SİNYALİ")
+        lines.append(f"Giriş <code>{px(sg.entry_ref)}</code> · Stop <code>{px(sg.sl)}</code> · "
+                     + (f"Hedef <code>{px(sg.tp)}</code>" if sg.tp > 0 else "Çıkış: Supertrend dönüşü"))
     elif an.plan:
         lines.append("")
         lines += plan_block(an.plan)
     else:
-        lines.append("\n<b>Sonuc:</b> sinyal yok · trend net degil, islem plani yok")
+        lines.append("\n<b>Sonuç:</b> sinyal yok · trend net değil, işlem planı yok")
     return "\n".join(lines)
 
 
@@ -180,19 +180,19 @@ def plan_block(pl) -> list:
     d = 1 if pl.side == "long" else -1
     sl_pct = (pl.sl - pl.entry) / pl.entry * 100
     tp_pct = (pl.tp - pl.entry) / pl.entry * 100
-    where = "asagida" if pl.distance_pct < 0 else "yukarida"
-    inv = "altinda" if d == 1 else "ustunde"
+    where = "aşağıda" if pl.distance_pct < 0 else "yukarıda"
+    inv = "altında" if d == 1 else "üstünde"
     lines = [
-        f"📍 <b>Islem plani (tahmini)</b> · {side_label(pl.side)}",
-        f"Giris bolgesi <code>{px(pl.zone_low)} – {px(pl.zone_high)}</code>",
-        f"  (simdiki fiyatin %{num(abs(pl.distance_pct))} {where})",
+        f"📍 <b>İşlem planı (tahmini)</b> · {side_label(pl.side)}",
+        f"Giriş bölgesi <code>{px(pl.zone_low)} – {px(pl.zone_high)}</code>",
+        f"  (şimdiki fiyatın %{num(abs(pl.distance_pct))} {where})",
         f"Stop  <code>{px(pl.sl)}</code> ({pct(sl_pct)})",
         f"Hedef <code>{px(pl.tp)}</code> ({pct(tp_pct)})",
-        f"Iptal: 2s kapanis EMA200 ({px(pl.invalidation)}) {inv}",
+        f"İptal: 2s kapanış EMA200 ({px(pl.invalidation)}) {inv}",
     ]
     if pl.waiting_for:
         lines.append("Beklenen: " + "; ".join(esc(w) for w in pl.waiting_for))
-    lines.append("<i>Kosullar olusunca bot sinyal verir; oto modda kendisi girer, "
+    lines.append("<i>Koşullar oluşunca bot sinyal verir; oto modda kendisi girer, "
                  "stop/hedef borsaya konur.</i>")
     return lines
 
@@ -210,28 +210,28 @@ def signal_text(
         f"{side_label(s.side)} · <b>{esc(s.symbol)}</b> · {cfg.timeframe}",
         f"<i>{esc(broker_name)}</i>",
         "",
-        f"Giris  <code>{px(plan.entry)}</code>",
+        f"Giriş  <code>{px(plan.entry)}</code>",
         f"Stop   <code>{px(plan.sl)}</code>  ({pct(sl_pct)})",
     ]
     if plan.tp > 0:
         rr = abs(plan.tp - plan.entry) / abs(plan.entry - plan.sl)
         lines.append(f"Hedef  <code>{px(plan.tp)}</code>  ({pct(tp_pct)})  R:R 1:{rr:.1f}")
         if cfg.fixed:
-            lines.append(f"Sabit sema: hedefte +%{cfg.tp_roi_pct:g} ROI · stopta -{cfg.sl_loss_usdt:g}$ (net)")
+            lines.append(f"Sabit şema: hedefte +%{cfg.tp_roi_pct:g} ROI · stopta -{cfg.sl_loss_usdt:g}$ (net)")
     else:
         lines += [
-            "Stop takibi: her 2s kapanista Supertrend cizgisine (lehte) tasinir",
-            "Cikis  : 2s mum Supertrend'in ters tarafinda kapaninca",
+            "Stop takibi: her 2s kapanışta Supertrend çizgisine (lehte) taşınır",
+            "Çıkış  : 2s mum Supertrend'in ters tarafında kapanınca",
         ]
     lines += [
         f"Likid. ≈ <code>{px(plan.liq_est)}</code>",
         "",
         f"Nominal {money(plan.notional)} USDT · Marjin {money(plan.margin)} USDT ({cfg.leverage}x izole)",
-        f"Stopta kayip ≈ <b>{money(plan.loss_at_sl)} USDT</b>"
-        + (f" · Hedefte kar ≈ {money(plan.notional * (abs(tp_pct) / 100 - 2 * cfg.fee_rate))} USDT" if plan.tp > 0 else ""),
+        f"Stopta kayıp ≈ <b>{money(plan.loss_at_sl)} USDT</b>"
+        + (f" · Hedefte kâr ≈ {money(plan.notional * (abs(tp_pct) / 100 - 2 * cfg.fee_rate))} USDT" if plan.tp > 0 else ""),
     ]
     if plan.capped_by_leverage:
-        lines.append("<i>Nominal, kaldirac/bakiye tavanina gore sinirlandi.</i>")
+        lines.append("<i>Nominal, kaldıraç/bakiye tavanına göre sınırlandı.</i>")
     lines.append(f"RSI {an.rsi:.1f} · ADX {an.adx:.1f} · ATR {pct(an.atr_pct, 2, False)}")
     lines.append("")
     lines += market_block(snap, oi_change)
@@ -239,7 +239,7 @@ def signal_text(
         lines.append(f"ℹ️ {esc(n)}")
     if expires_min:
         lines.append(
-            f"\n⏳ Onay suresi {expires_min} dk. Fiyat girisden 0.5R'den fazla uzaklasirsa sinyal gecersiz olur."
+            f"\n⏳ Onay süresi {expires_min} dk. Fiyat girişten 0.5R'den fazla uzaklaşırsa sinyal geçersiz olur."
         )
     return "\n".join(lines)
 
@@ -247,13 +247,13 @@ def signal_text(
 def trade_open_text(t: Trade, broker_name: str) -> str:
     return "\n".join(
         [
-            f"✅ <b>Pozisyon acildi</b> · {side_label(t.side)} {esc(t.symbol)}",
+            f"✅ <b>Pozisyon açıldı</b> · {side_label(t.side)} {esc(t.symbol)}",
             f"<i>{esc(broker_name)}</i>",
-            f"Giris <code>{px(t.entry_price)}</code> · Miktar {t.base_qty:g}",
+            f"Giriş <code>{px(t.entry_price)}</code> · Miktar {t.base_qty:g}",
             f"Stop <code>{px(t.sl)}</code> · "
-            + (f"Hedef <code>{px(t.tp)}</code>" if t.tp > 0 else "Cikis: Supertrend donusu (iz suren stop)"),
+            + (f"Hedef <code>{px(t.tp)}</code>" if t.tp > 0 else "Çıkış: Supertrend dönüşü (iz süren stop)"),
             f"Likid. <code>{px(t.liq_price)}</code> · Nominal {money(t.notional_usdt)} USDT",
-            "Stop borsada (sunucu tarafli) tanimli.",
+            "Stop borsada (sunucu taraflı) tanımlı.",
         ]
     )
 
@@ -298,8 +298,8 @@ def trade_close_text(t: Trade) -> str:
         r_mult = t.pnl_usdt / risk
     return "\n".join(
         [
-            f"{icon} <b>Pozisyon kapandi</b> · {esc(exit_text(t.exit_reason))} · {side_label(t.side)} {esc(t.symbol)}",
-            f"Giris {px(t.entry_price)} → Cikis {px(t.exit_price)}",
+            f"{icon} <b>Pozisyon kapandı</b> · {esc(exit_text(t.exit_reason))} · {side_label(t.side)} {esc(t.symbol)}",
+            f"Giriş {px(t.entry_price)} → Çıkış {px(t.exit_price)}",
             f"Net K/Z <b>{usd(t.pnl_usdt)} USDT</b>"
             + (f" ({num(r_mult, 2, True)}R)" if r_mult is not None else "")
             + f" · Komisyon ≈ {money(t.fees_usdt or 0)}",
@@ -311,15 +311,15 @@ def stats_text(trades: Iterable[Trade], title: str) -> str:
     from .views import stats  # panel ile ayni hesap
     st = stats(list(trades))
     if not st["trades"]:
-        return f"<b>{esc(title)}</b>\nKapanmis islem yok."
-    pf = "— (kayip yok)" if st["profit_factor"] is None else num(st["profit_factor"])
+        return f"<b>{esc(title)}</b>\nKapanmış işlem yok."
+    pf = "— (kayıp yok)" if st["profit_factor"] is None else num(st["profit_factor"])
     return "\n".join(
         [
             f"<b>{esc(title)}</b>",
-            f"Islem {st['trades']} · Kazanan {st['wins']} · Kaybeden {st['losses']} · Isabet %{num(st['win_rate'], 0)}",
-            f"Net K/Z <b>{usd(st['net'])} USDT</b> · Kar faktoru {pf}",
-            f"Ort. kazanc {money(st['avg_win'] or 0)} · Ort. kayip {num(st['avg_loss'] or 0)}",
-            f"Maks. dusus {money(st['max_dd'])} USDT · Ort. {num(st['avg_r'], 2, True)}R",
+            f"İşlem {st['trades']} · Kazanan {st['wins']} · Kaybeden {st['losses']} · İsabet %{num(st['win_rate'], 0)}",
+            f"Net K/Z <b>{usd(st['net'])} USDT</b> · Kâr faktörü {pf}",
+            f"Ort. kazanç {money(st['avg_win'] or 0)} · Ort. kayıp {num(st['avg_loss'] or 0)}",
+            f"Maks. düşüş {money(st['max_dd'])} USDT · Ort. {num(st['avg_r'], 2, True)}R",
         ]
     )
 
@@ -327,36 +327,36 @@ def stats_text(trades: Iterable[Trade], title: str) -> str:
 def st_plan_block(pl) -> list:
     """Supertrend: bir sonraki islemin giris/cikis semasi."""
     long_ = pl.side == "long"
-    cur = {"long": "🟢 YUKARI", "short": "🔴 ASAGI"}.get(pl.current_trend or "", "—")
-    where = "ustunde" if long_ else "altinda"
+    cur = {"long": "🟢 YUKARI", "short": "🔴 AŞAĞI"}.get(pl.current_trend or "", "—")
+    where = "üstünde" if long_ else "altında"
     sl_pct = (pl.sl - pl.trigger) / pl.trigger * 100
     lines = [
-        "📍 <b>Giris / cikis semasi</b>",
-        f"Simdiki trend: {cur} (bu yondeki giris firsati, donus aninda verilmisti)",
+        "📍 <b>Giriş / çıkış şeması</b>",
+        f"Şimdiki trend: {cur} (bu yöndeki giriş fırsatı, dönüş anında verilmişti)",
         "",
-        f"<b>Sonraki islem:</b> {side_label(pl.side)}",
-        f"Tetik  : 2s mum <code>{px(pl.trigger)}</code> {where} kapanirsa "
+        f"<b>Sonraki işlem:</b> {side_label(pl.side)}",
+        f"Tetik  : 2s mum <code>{px(pl.trigger)}</code> {where} kapanırsa "
         f"(fiyattan %{num(abs(pl.distance_pct))} uzakta)",
-        "Giris  : tetik mumunun kapanisi (piyasa emri)",
+        "Giriş  : tetik mumunun kapanışı (piyasa emri)",
         f"Stop   : ≈ <code>{px(pl.sl)}</code> ({pct(sl_pct)}) · borsada durur",
-        "Stop takibi: her 2s kapanista yeni Supertrend cizgisine (yalnizca lehte) tasinir",
-        "Cikis  : 2s mum Supertrend'in ters tarafinda kapaninca (sabit hedef yok, kazanan kosar)",
+        "Stop takibi: her 2s kapanışta yeni Supertrend çizgisine (yalnızca lehte) taşınır",
+        "Çıkış  : 2s mum Supertrend'in ters tarafında kapanınca (sabit hedef yok, kazanan koşar)",
     ]
     if pl.waiting_for:
-        lines.append("Ek sart: " + "; ".join(esc(w) for w in pl.waiting_for))
-    lines.append("<i>Seviyeler tahminidir; kesin degerler tetik mumunun kapanisinda hesaplanir.</i>")
+        lines.append("Ek şart: " + "; ".join(esc(w) for w in pl.waiting_for))
+    lines.append("<i>Seviyeler tahminidir; kesin değerler tetik mumunun kapanışında hesaplanır.</i>")
     return lines
 
 
 def summary_text(rows, tf: str) -> str:
     """/analiz (argumansiz): tum semboller tek mesajda."""
-    lines = [f"{'Coin':<5}{'Fiyat':>10}  Trend  Sonraki islem tetigi"]
+    lines = [f"{'Coin':<5}{'Fiyat':>10}  Trend  Sonraki işlem tetiği"]
     sig = []
     for an in rows:
         base = an.symbol.split("/")[0][:5]
         trend = {"long": "▲", "short": "▼"}.get(an.bias, "–")
         if an.signal:
-            nxt = f"SINYAL {an.signal.side.upper()}"
+            nxt = f"SİNYAL {an.signal.side.upper()}"
             sig.append(an.symbol)
         elif an.plan and an.plan.trigger is not None:
             pl = an.plan
@@ -365,16 +365,16 @@ def summary_text(rows, tf: str) -> str:
             if pl.waiting_for:
                 nxt += " *"
         elif an.plan:
-            nxt = f"{an.plan.side.upper()} bolge {px(an.plan.entry)}"
+            nxt = f"{an.plan.side.upper()} bölge {px(an.plan.entry)}"
         else:
             nxt = "-"
         lines.append(f"{base:<5}{px(an.close):>10}  {trend:^5}  {nxt}")
-    out = [f"🧭 <b>Piyasa ozeti</b> · {tf} · son kapanan mum", f"<pre>{esc(chr(10).join(lines))}</pre>"]
-    out.append("Tetik: 2s mum bu seviyenin otesinde kapanirsa giris. "
-               "<i>* = ek sart var (EMA200/filtre)</i>")
+    out = [f"🧭 <b>Piyasa özeti</b> · {tf} · son kapanan mum", f"<pre>{esc(chr(10).join(lines))}</pre>"]
+    out.append("Tetik: 2s mum bu seviyenin ötesinde kapanırsa giriş. "
+               "<i>* = ek şart var (EMA200/filtre)</i>")
     if sig:
         out.append("🔔 Sinyal: " + ", ".join(esc(x) for x in sig))
-    out.append("Ayrinti ve giris/cikis semasi: <code>/analiz ETH</code>")
+    out.append("Ayrıntı ve giriş/çıkış şeması: <code>/analiz ETH</code>")
     return "\n".join(out)
 
 
@@ -387,13 +387,13 @@ def _chg(v) -> str:
 
 
 def top_text(coins, resolver, trading: set, source: str, exchange: str) -> str:
-    lines = [f"📈 <b>24s hacme gore Top {len(coins)}</b> · {esc(source)}",
-             "<i>stablecoin / altin / wrapped haric</i>", ""]
+    lines = [f"📈 <b>24s hacme göre Top {len(coins)}</b> · {esc(source)}",
+             "<i>stablecoin / altın / wrapped hariç</i>", ""]
     for i, c in enumerate(coins, 1):
         found = resolver(c.symbol)
         if found:
             perp = found[0].split("/")[0]
-            mark = "✅ islemde" if found[0] in trading else "⛔ riskli meme"
+            mark = "✅ işlemde" if found[0] in trading else "⛔ riskli meme"
             perp_txt = f"{esc(perp)} · {mark}"
         else:
             perp_txt = f"{esc(exchange)} vadelide yok"
@@ -406,7 +406,7 @@ def top_text(coins, resolver, trading: set, source: str, exchange: str) -> str:
 def meme_text(memes, security: dict, source: str, pending: int) -> str:
     from .coins import LEVEL_ICON, UNKNOWN
 
-    lines = [f"🐸 <b>24s hacme gore Top {len(memes)} meme coin</b> · {esc(source)}", ""]
+    lines = [f"🐸 <b>24s hacme göre Top {len(memes)} meme coin</b> · {esc(source)}", ""]
     for i, m in enumerate(memes, 1):
         rep = security.get(m.id)
         lvl = LEVEL_ICON[rep.level if rep else UNKNOWN]
@@ -414,10 +414,10 @@ def meme_text(memes, security: dict, source: str, pending: int) -> str:
         lines.append(f"{i}. <b>{esc(m.symbol)}</b> · {chain} · {_vol(m.volume_24h)} {_chg(m.change_24h)} · {lvl}")
     lines.append("")
     if pending:
-        lines.append(f"⏳ {pending} coin icin guvenlik taramasi arka planda suruyor.")
-    lines.append("Ayrinti: <code>/meme PEPE</code>")
-    lines.append("<i>Etiket kontrat ve holder riskini olcer (rug pull, honeypot, mint/freeze, vergi, "
-                 "dagilim, likidite). Fiyat riskini olcmez: meme coinler cok oynaktir.</i>")
+        lines.append(f"⏳ {pending} coin için güvenlik taraması arka planda sürüyor.")
+    lines.append("Ayrıntı: <code>/meme PEPE</code>")
+    lines.append("<i>Etiket kontrat ve holder riskini ölçer (rug pull, honeypot, mint/freeze, vergi, "
+                 "dağılım, likidite). Fiyat riskini ölçmez: meme coinler çok oynaktır.</i>")
     return "\n".join(lines)
 
 
@@ -425,25 +425,25 @@ def meme_detail(m, rep) -> str:
     from .coins import LEVEL_ICON, UNKNOWN
 
     lines = [f"🐸 <b>{esc(m.name)} ({esc(m.symbol)})</b>",
-             f"Ag: {esc(m.chain_name)}" + (f" (+{m.other_chains} agda daha)" if m.other_chains else "")]
+             f"Ağ: {esc(m.chain_name)}" + (f" (+{m.other_chains} ağda daha)" if m.other_chains else "")]
     if m.address:
         lines.append(f"Kontrat: <code>{esc(m.address)}</code>")
     lines.append(f"Fiyat {px(m.price)} · 24s {_chg(m.change_24h)} · hacim {_vol(m.volume_24h)}"
-                 + (f" · sira #{m.rank}" if m.rank else ""))
+                 + (f" · sıra #{m.rank}" if m.rank else ""))
     lines.append("")
     if rep is None:
-        lines.append(LEVEL_ICON[UNKNOWN] + " — guvenlik taramasi sirada")
+        lines.append(LEVEL_ICON[UNKNOWN] + " — güvenlik taraması sırada")
         return "\n".join(lines)
-    lines.append(f"<b>Guvenlik: {LEVEL_ICON[rep.level]}</b>")
+    lines.append(f"<b>Güvenlik: {LEVEL_ICON[rep.level]}</b>")
     facts = []
     if rep.holders:
         facts.append(f"holder {rep.holders:,}")
     if rep.top10_pct is not None:
-        facts.append(f"ilk 10 cuzdan %{rep.top10_pct:.0f}")
+        facts.append(f"ilk 10 cüzdan %{rep.top10_pct:.0f}")
     if rep.liquidity_usd is not None:
         facts.append(f"DEX likidite {_vol(rep.liquidity_usd)}")
     if rep.age_days is not None:
-        facts.append(f"yas {rep.age_days:.0f} gun")
+        facts.append(f"yaş {rep.age_days:.0f} gün")
     if facts:
         lines.append(" · ".join(facts))
     for r in rep.reasons:
@@ -451,5 +451,5 @@ def meme_detail(m, rep) -> str:
         lines.append(f"{icon} {esc(r)}")
     if rep.checked_at:
         lines.append(f"<i>Kaynak: {esc(', '.join(rep.sources))} · {ts_str(int(rep.checked_at * 1000))}</i>")
-    lines.append("<i>Ilk 10 cuzdan orani borsa, yakim ve kilitli cuzdanlar haric hesaplanir.</i>")
+    lines.append("<i>İlk 10 cüzdan oranı borsa, yakım ve kilitli cüzdanlar hariç hesaplanır.</i>")
     return "\n".join(lines)

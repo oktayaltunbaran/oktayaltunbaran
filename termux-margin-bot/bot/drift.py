@@ -62,16 +62,16 @@ def evaluate(ref: Optional[Dict], rs: Sequence[float]) -> Dict:
     out.update({"N": N, "window": w, "band": b})
     low = []
     if w["cum_r"] < b["cum_r"]["p05"]:
-        low.append(f"son {N} islem {w['cum_r']:+.1f}R < gecmis %5 ({b['cum_r']['p05']:+.1f}R)")
+        low.append(f"son {N} işlem {w['cum_r']:+.1f}R < geçmiş %5 ({b['cum_r']['p05']:+.1f}R)")
     if w["dd_r"] > b["dd_r"]["p95"]:
-        low.append(f"dusus {w['dd_r']:.1f}R > gecmis %95 ({b['dd_r']['p95']:.1f}R)")
+        low.append(f"düşüş {w['dd_r']:.1f}R > geçmiş %95 ({b['dd_r']['p95']:.1f}R)")
     if w["streak"] > b["streak"]["p95"]:
-        low.append(f"kayip serisi {w['streak']} > gecmis %95 ({b['streak']['p95']:.0f})")
+        low.append(f"kayıp serisi {w['streak']} > geçmiş %95 ({b['streak']['p95']:.0f})")
     if low:
         out["status"], out["reasons"] = "alt", low
     elif w["cum_r"] > b["cum_r"]["p95"]:
         out["status"] = "ust"
-        out["reasons"] = [f"son {N} islem {w['cum_r']:+.1f}R > gecmis %95 ({b['cum_r']['p95']:+.1f}R)"]
+        out["reasons"] = [f"son {N} işlem {w['cum_r']:+.1f}R > geçmiş %95 ({b['cum_r']['p95']:+.1f}R)"]
     else:
         out["status"] = "bant"
     return out
@@ -85,25 +85,25 @@ def report(trades, mode: str, risk_per_trade: float, ref: Optional[Dict] = None)
     return r
 
 
-LABEL = {"bant": "✅ gecmis bandin icinde", "alt": "⚠️ gecmis bandin ALTINDA", "ust": "ℹ️ gecmis bandin ustunde",
-         "az": "⏳ henuz az islem", "referans_yok": "❔ referans dosyasi yok", "yok": "—"}
+LABEL = {"bant": "✅ geçmiş bandın içinde", "alt": "⚠️ geçmiş bandın ALTINDA", "ust": "ℹ️ geçmiş bandın üstünde",
+         "az": "⏳ henüz az işlem", "referans_yok": "❔ referans dosyası yok", "yok": "—"}
 
 
 def text(r: Dict, esc=lambda s: s) -> str:
-    L = [f"🧭 <b>Sapma bekcisi</b> (Supertrend modu, {esc(r['mode'])})",
-         f"Kapanan ST islemi: {r['n']} · toplam {r['total_r']:+.1f}R ({r['total_usdt']:+.2f}$)",
+    L = [f"🧭 <b>Sapma bekçisi</b> (Supertrend modu, {esc(r['mode'])})",
+         f"Kapanan ST işlemi: {r['n']} · toplam {r['total_r']:+.1f}R ({r['total_usdt']:+.2f}$)",
          f"Durum: {LABEL.get(r['status'], r['status'])}"]
     if r["status"] == "az":
-        L.append(f"Karsilastirma {r['next_n']} islemden sonra baslar.")
+        L.append(f"Karşılaştırma {r['next_n']} işlemden sonra başlar.")
     if "window" in r:
         w, b = r["window"], r["band"]
-        L.append(f"Son {r['N']} islem: {w['cum_r']:+.1f}R (gecmis %5 {b['cum_r']['p05']:+.1f} · medyan "
-                 f"{b['cum_r']['p50']:+.1f} · %95 {b['cum_r']['p95']:+.1f}) · dusus {w['dd_r']:.1f}R "
+        L.append(f"Son {r['N']} işlem: {w['cum_r']:+.1f}R (geçmiş %5 {b['cum_r']['p05']:+.1f} · medyan "
+                 f"{b['cum_r']['p50']:+.1f} · %95 {b['cum_r']['p95']:+.1f}) · düşüş {w['dd_r']:.1f}R "
                  f"(%95 {b['dd_r']['p95']:.1f}) · seri {w['streak']} (%95 {b['streak']['p95']:.0f})")
     for x in r["reasons"]:
         L.append("• " + esc(x))
-    L.append("<i>Yalniz uyari: islem/ayar degismez. Bant ici = karlilik kaniti degil; bant alti = bozulma isareti, "
-             "kanit degil. Referans >= 20M$ likit coinler.</i>")
+    L.append("<i>Yalnız uyarı: işlem/ayar değişmez. Bant içi = kârlılık kanıtı değil; bant altı = bozulma işareti, "
+             "kanıt değil. Referans >= 20M$ likit coinler.</i>")
     return "\n".join(L)
 
 
@@ -113,8 +113,8 @@ def ref_mismatch(cfg, ref: Optional[Dict] = None) -> Optional[str]:
     n = ((ref or {}).get("policy") or {}).get("max_positions")
     if n is None or n == cfg.max_open_positions:
         return None
-    return (f"⚠️ Referans {n} pozisyonla uretilmis, bot {cfg.max_open_positions} pozisyonla calisiyor: bant "
-            f"karsilastirmasi gecersiz, bildirim gonderilmez. Yeniden uret: python -m orion k0 --yaz "
+    return (f"⚠️ Referans {n} pozisyonla üretilmiş, bot {cfg.max_open_positions} pozisyonla çalışıyor: bant "
+            f"karşılaştırması geçersiz, bildirim gönderilmez. Yeniden üret: python -m orion k0 --yaz "
             f"--pozisyon {cfg.max_open_positions}")
 
 

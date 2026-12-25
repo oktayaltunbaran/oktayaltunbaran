@@ -69,7 +69,7 @@ class TestResetKeepOpen(unittest.TestCase):
                 self.assertEqual(len([t for t in st.open_trades() if t.mode == "paper"]), 1)   # pozisyon duruyor
             finally:
                 st.close()
-            self.assertIn("1 acik pozisyon korundu", buf.getvalue())
+            self.assertIn("1 açık pozisyon korundu", buf.getvalue())
 
 
 class TestDriftReference(unittest.TestCase):

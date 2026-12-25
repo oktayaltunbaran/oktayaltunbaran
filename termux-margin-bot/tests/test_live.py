@@ -18,7 +18,7 @@ class FakeVenue:
     def _chk(self, what):
         self.calls.append(what)
         if self.fail:
-            raise RuntimeError("ag yok")
+            raise RuntimeError("ağ yok")
 
     def fapiPublicGetTickerPrice(self):
         self._chk("price")

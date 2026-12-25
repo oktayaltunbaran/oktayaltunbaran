@@ -184,8 +184,8 @@ class CycleMixin:
                 self.live = {**self.live, "cycle_progress": None}
                 self._cancel_prefetch()
                 self.next_cycle_ms = now_ms() + 120_000
-                self.notify(f"📡 Borsaya ulasilamiyor (ust uste {net_fail} ag hatasi). Tarama {i}/{len(syms)}'de "
-                            "durdu; 2 dk sonra kaldigi yerden devam edecek.", silent=True)
+                self.notify(f"📡 Borsaya ulaşılamıyor (üst üste {net_fail} ağ hatası). Tarama {i}/{len(syms)}'de "
+                            "durdu; 2 dk sonra kaldığı yerden devam edecek.", silent=True)
                 return
             try:
                 an, snap, oi = self.analyze_symbol(sym, with_market=False)
@@ -243,7 +243,7 @@ class CycleMixin:
         self.live = {**self.live, "analyses": analyses or self.live.get("analyses", {}),
                      "last_cycle_ms": now_ms(), "cycle_seconds": time.time() - t_start, "cycle_progress": None}
         if cfg.cycle_report and summary:
-            self.notify("🕑 <b>2s mum kapanisi</b>\n" + "\n".join(summary), silent=True)
+            self.notify("🕑 <b>2s mum kapanışı</b>\n" + "\n".join(summary), silent=True)
         self._addon_call("tick")  # F1b golge: yalniz olcer
         self._dominance_tick(syms)
         self._open_candidates(cand)
@@ -282,7 +282,7 @@ class CycleMixin:
                 self.storage.log_signal(a.symbol, a.signal.side, action, detail)
         if not self.reconciled:
             skip(cand, "skipped_unreconciled")
-            self.notify("⏸ Sinyal atlandi: borsa ile uzlastirma henuz basarili olmadi (guvenli tarafta kaliniyor).",
+            self.notify("⏸ Sinyal atlandı: borsa ile uzlaştırma henüz başarılı olmadı (güvenli tarafta kalınıyor).",
                         silent=True)
             return
         blocked = set(self.storage.get("blocked_symbols", []))
@@ -301,7 +301,7 @@ class CycleMixin:
             if cand:
                 skip(cand, "skipped_max_positions")
                 self.notify(
-                    f"ℹ️ Sinyal(ler) atlandi: acik pozisyon sayisi limitte ({self.cfg.max_open_positions}): "
+                    f"ℹ️ Sinyal(ler) atlandı: açık pozisyon sayısı limitte ({self.cfg.max_open_positions}): "
                     + ", ".join(f"{esc(a.symbol)} {a.signal.side}" for a, _, _ in cand),
                     silent=True,
                 )
@@ -309,7 +309,7 @@ class CycleMixin:
         guard, _ = self.guards()
         if not guard.allowed:
             skip(cand, "skipped_guard", guard.reason)
-            self.notify(f"⏸ Sinyal atlandi: {esc(guard.reason)}", silent=True)
+            self.notify(f"⏸ Sinyal atlandı: {esc(guard.reason)}", silent=True)
             return
         if dominance.filter_rule(self.cfg):
             st, now, keep, drop = self.storage.get("dom:state"), now_ms(), [], []
@@ -423,7 +423,7 @@ class CycleMixin:
             plan = self.plan_for(s.symbol, s.side, s.sl_dist)
         except RiskReject as e:
             self.storage.log_signal(s.symbol, s.side, "risk_reject", str(e))
-            self.notify(f"{fmt.side_label(s.side)} {esc(s.symbol)} sinyali <b>risk kurali</b> nedeniyle reddedildi:\n{esc(e)}")
+            self.notify(f"{fmt.side_label(s.side)} {esc(s.symbol)} sinyali <b>risk kuralı</b> nedeniyle reddedildi:\n{esc(e)}")
             return
         except Exception as e:  # noqa: BLE001
             self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
@@ -437,8 +437,8 @@ class CycleMixin:
         pid = secrets.token_hex(4)
         self.pending[pid] = {"an": an, "created": time.time(), "msg_id": None}
         buttons = [[
-            {"text": "✅ Pozisyonu ac", "callback_data": f"open:{pid}"},
-            {"text": "❌ Gec", "callback_data": f"skip:{pid}"},
+            {"text": "✅ Pozisyonu aç", "callback_data": f"open:{pid}"},
+            {"text": "❌ Geç", "callback_data": f"skip:{pid}"},
         ]]
         mid = self.notify(fmt.signal_text(an, plan, snap, oi, self.cfg, self.broker.name, self.cfg.confirm_timeout_min),
                           buttons=buttons)

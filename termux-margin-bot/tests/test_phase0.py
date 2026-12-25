@@ -190,19 +190,19 @@ class TestReconcile(unittest.TestCase):
         eng, tg, st = self._engine(ex)
         self.assertTrue(eng.reconcile())
         self.assertEqual(st.get("blocked_symbols"), ["Y/USDT"])
-        self.assertIn("bilmedigi", tg.texts())
+        self.assertIn("bilmediği", tg.texts())
         n = len(tg.sent)
         eng.reconcile()  # ayni durum tekrar bildirilmez
         self.assertEqual(len(tg.sent), n)
         ex.positions.clear()
         eng.reconcile()
         self.assertEqual(st.get("blocked_symbols"), [])
-        self.assertIn("kilidi kalkti", tg.texts())
+        self.assertIn("kilidi kalktı", tg.texts())
 
     def test_auth_error_message(self):
         eng, tg, st = self._engine(ReconExchange("binance"))
         eng.notify_error("test", ccxt.AuthenticationError("invalid api-key"))
-        self.assertIn("API anahtari reddedildi", tg.texts())
+        self.assertIn("API anahtarı reddedildi", tg.texts())
 
 
 class TestLockAndWarmup(unittest.TestCase):

@@ -30,13 +30,13 @@ MAX_WAIT_S = 3600
 def valid_pin(pin: str) -> Optional[str]:
     """None = gecerli; aksi halde Turkce neden."""
     if not isinstance(pin, str) or not pin.isascii() or not pin.isdigit() or not (6 <= len(pin) <= 8):
-        return "PIN 6-8 rakam olmali."
+        return "PIN 6-8 rakam olmalı."
     if len(set(pin)) == 1:
-        return "PIN tek rakamin tekrari olamaz."
+        return "PIN tek rakamın tekrarı olamaz."
     digits = [int(c) for c in pin]
     steps = {b - a for a, b in zip(digits, digits[1:])}
     if steps in ({1}, {-1}):
-        return "PIN ardisik rakamlardan olusamaz."
+        return "PIN ardışık rakamlardan oluşamaz."
     return None
 
 

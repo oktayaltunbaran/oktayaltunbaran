@@ -142,7 +142,7 @@ class TestCloseMenu(unittest.TestCase):
     def test_no_positions(self):
         h = StHarness(symbols=SYMS)
         cmd(h, "/kapat")
-        self.assertIn("Acik pozisyon yok", h.tg.sent[-1]["text"])
+        self.assertIn("Açık pozisyon yok", h.tg.sent[-1]["text"])
         self.assertIsNone(h.tg.sent[-1]["buttons"])
 
     def test_panel_close_all_uses_same_summary(self):

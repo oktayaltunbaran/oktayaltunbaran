@@ -41,7 +41,7 @@ class TestFunnel(unittest.TestCase):
 
     def test_every_signal_has_a_fate(self):
         r = self.why([scan(1, "A"), scan(1, "B", "long"), scan(1, "C", "long"), scan(1, "D", "short", fresh=False),
-                      scan(1, "E", None, blocks='["Stop %7.10 > max %6 (volatilite cok yuksek)"]'), scan(1, "F", "long"),
+                      scan(1, "E", None, blocks='["Stop %7.10 > max %6 (volatilite çok yüksek)"]'), scan(1, "F", "long"),
                       scan(1, "G", "long"), act(1, "B", "opened"), act(1, "C", "skipped_dominance"),
                       act(1, "G", "awaiting_confirm"), scan(0, "A")])
         self.assertEqual((r["scanned"], r["signals"], r["opened"], r["waiting"], r["dropped"]), (8, 6, 1, 1, 4))

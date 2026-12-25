@@ -127,7 +127,7 @@ class TestStEngine(unittest.TestCase):
             h.eng.run_cycle()
         t = h.st.open_trades()[0]
         self.assertGreater(t.sl, sl0)
-        self.assertTrue(any("iz suren stop" in m["text"] for m in h.tg.sent))
+        self.assertTrue(any("iz süren stop" in m["text"] for m in h.tg.sent))
         # hizli dusus: ST asagi doner -> kapanis
         for _ in range(12):
             if not h.st.open_trades():
@@ -186,7 +186,7 @@ class TestSummary(unittest.TestCase):
         h.cmd = lambda text: h.eng.on_update({"message": {"chat": {"id": 42}, "text": text}})
         h.cmd("/analiz")
         txt = h.tg.sent[-1]["text"]
-        self.assertIn("Piyasa ozeti", txt)
+        self.assertIn("Piyasa özeti", txt)
         for c in ("A", "B", "C"):
             self.assertIn(c, txt)
         h.cmd("/analiz A")
@@ -198,7 +198,7 @@ class TestSummary(unittest.TestCase):
             h.c[sym].pop()  # donusten onceki mum -> plan
         h.eng.on_update({"message": {"chat": {"id": 42}, "text": "/analiz A"}})
         txt = h.tg.sent[-1]["text"]
-        self.assertIn("Giris / cikis semasi", txt)
+        self.assertIn("Giriş / çıkış şeması", txt)
         self.assertIn("Tetik", txt)
         self.assertIn("Supertrend", txt)
 

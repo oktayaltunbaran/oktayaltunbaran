@@ -60,7 +60,7 @@ class TestFormula(unittest.TestCase):
         self.assertEqual(b["< 1 dk"]["win"], 1.0)
         txt = entry_delay.report(s, "paper")
         self.assertIn("ortanca", txt)
-        self.assertIn("gozlemseldir", txt)                        # nedensellik iddiasi yok
+        self.assertIn("gözlemseldir", txt)                        # nedensellik iddiasi yok
         # telefonda yakalandi: ozet satiri tablo ile ayni isaret kurali (eksi = gecikme yuzunden kotu giris)
         self.assertIn("toplam -22,00 $", txt)
         self.assertNotIn("toplam +22,00 $", txt)
@@ -79,8 +79,8 @@ class TestCli(unittest.TestCase):
         with redirect_stdout(buf):
             rc = cmd_entry_delay(["paper"], cfg)
         self.assertEqual(rc, 0)
-        self.assertIn("1 islem", buf.getvalue())
-        self.assertIn("En cok kaybettiren", buf.getvalue())
+        self.assertIn("1 işlem", buf.getvalue())
+        self.assertIn("En çok kaybettiren", buf.getvalue())
         self.assertEqual(path.stat().st_mtime_ns, before)        # yazma yok
         with redirect_stdout(io.StringIO()):
             self.assertEqual(cmd_entry_delay(["xyz"], cfg), 2)
@@ -101,13 +101,13 @@ class TestCli(unittest.TestCase):
         with redirect_stdout(buf):
             self.assertEqual(cmd_entry_delay(["paper", "--sonra", "2023-11-15T01:00"], cfg), 0)
         out = buf.getvalue()
-        self.assertIn("1 islem", out)
+        self.assertIn("1 işlem", out)
         self.assertIn("15.11 01:00 UTC", out)
-        self.assertIn("Turkiye 15.11 04:00", out)
+        self.assertIn("Türkiye 15.11 04:00", out)
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertEqual(cmd_entry_delay(["--sonra", "2023-11-15", "01:00"], cfg), 0)   # bosluklu bicim, mod varsayilan
-        self.assertIn("1 islem", buf.getvalue())
+        self.assertIn("1 işlem", buf.getvalue())
         with redirect_stdout(io.StringIO()):
             self.assertEqual(cmd_entry_delay(["paper", "--sonra", "dun"], cfg), 2)          # gecersiz tarih
             self.assertEqual(cmd_entry_delay(["paper", "--sonra"], cfg), 2)

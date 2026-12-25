@@ -165,9 +165,9 @@ def report(conn: sqlite3.Connection, cost_pct: float, since_ms: int = 0) -> Dict
             sgn = 1 if bias == BULL else -1
             measured.append({"bias": bias, "score": score, "dret": sgn * ret,
                              "btc_dret": sgn * bret if bret is not None else None})
-        groups = {"Tumu (🟢+🔴)": measured,
-                  "🟢 yukselis yonlu": [x for x in measured if x["bias"] == BULL],
-                  "🔴 dusus yonlu": [x for x in measured if x["bias"] == BEAR]}
+        groups = {"Tümü (🟢+🔴)": measured,
+                  "🟢 yükseliş yönlü": [x for x in measured if x["bias"] == BULL],
+                  "🔴 düşüş yönlü": [x for x in measured if x["bias"] == BEAR]}
         for b in ("skor < 6", "skor 6-9", "skor 9+"):
             groups[b] = [x for x in measured if _bucket(x["score"]) == b]
         out["horizons"][f"{hours}s"] = {
@@ -182,23 +182,23 @@ def report(conn: sqlite3.Connection, cost_pct: float, since_ms: int = 0) -> Dict
 def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None) -> str:
     lines = ["📒 <b>Bulgu karnesi</b>"]
     if not rep["total"]:
-        lines.append("Henuz kayitli bulgu yok. Tarayici her taramada bulgulari kaydeder; "
-                     "ilk olcumler 4 saat sonra gelir.")
+        lines.append("Henüz kayıtlı bulgu yok. Tarayıcı her taramada bulguları kaydeder; "
+                     "ilk ölçümler 4 saat sonra gelir.")
         return "\n".join(lines)
     since = ts_str(rep["since"]) if ts_str and rep.get("since") else "-"
-    lines.append(f"{rep['total']} bulgu · ilk kayit {esc(since)} · islem maliyeti ~%{_num(rep['cost_pct'], 2)}")
+    lines.append(f"{rep['total']} bulgu · ilk kayıt {esc(since)} · işlem maliyeti ~%{_num(rep['cost_pct'], 2)}")
     for h, hz in rep["horizons"].items():
-        lines.append(f"\n<b>{h} sonra</b> (bekleyen {hz['pending']}, kacirilan {hz['missed']})")
+        lines.append(f"\n<b>{h} sonra</b> (bekleyen {hz['pending']}, kaçırılan {hz['missed']})")
         for name, s in hz["groups"].items():
             if not s["n"]:
                 continue
-            warn = "" if s["enough"] else " ⚠️ az ornek"
-            btc = f" · BTC ayni yon %{_num(s['btc_avg_pct'], 2, True)}" if s.get("btc_avg_pct") is not None else ""
-            lines.append(f"{esc(name)}: n={s['n']} · dogru yon %{_num(s['hit_pct'], 0)} · maliyeti asan %{_num(s['beat_cost_pct'], 0)}"
+            warn = "" if s["enough"] else " ⚠️ az örnek"
+            btc = f" · BTC aynı yön %{_num(s['btc_avg_pct'], 2, True)}" if s.get("btc_avg_pct") is not None else ""
+            lines.append(f"{esc(name)}: n={s['n']} · doğru yön %{_num(s['hit_pct'], 0)} · maliyeti aşan %{_num(s['beat_cost_pct'], 0)}"
                          f" · ort. %{_num(s['avg_pct'], 2, True)} (net %{_num(s['net_avg_pct'], 2, True)}){btc}{warn}")
         if hz["mixed"]["n"]:
-            lines.append(f"⚪ karisik: n={hz['mixed']['n']} · ort. mutlak hareket %{_num(hz['mixed']['avg_abs_pct'], 2)}")
-    lines.append(f"<i>{MIN_SAMPLE} ornekten azi istatistik degildir. Dogru yon %50 civari = yazi-tura. "
-                 "BTC ayni yonde benzer gidiyorsa basari tarayicinin degil piyasanindir. "
-                 "Gecmis sonuc gelecegi garanti etmez.</i>")
+            lines.append(f"⚪ karışık: n={hz['mixed']['n']} · ort. mutlak hareket %{_num(hz['mixed']['avg_abs_pct'], 2)}")
+    lines.append(f"<i>{MIN_SAMPLE} örnekten azı istatistik değildir. Doğru yön %50 civarı = yazı-tura. "
+                 "BTC aynı yönde benzer gidiyorsa başarı tarayıcının değil piyasanındır. "
+                 "Geçmiş sonuç geleceği garanti etmez.</i>")
     return "\n".join(lines)

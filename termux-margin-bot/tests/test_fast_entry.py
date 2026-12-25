@@ -36,7 +36,7 @@ class TestArmed(unittest.TestCase):
     def test_rule_matches_watch_card(self):
         cfg = StHarness().cfg
         a = {"NEAR/USDT": plan_row(100, 100.5, 97), "FAR/USDT": plan_row(100, 104, 101),
-             "EMA/USDT": plan_row(100, 100.1, 97, waiting=["Fiyat EMA200'un ustune gecmeli"]),
+             "EMA/USDT": plan_row(100, 100.1, 97, waiting=["Fiyat EMA200'ün ustune geçmeli"]),
              "WIDE/USDT": plan_row(100, 100.2, 80), "SIG/USDT": {**plan_row(100, 100, 97), "signal": {"side": "long"}},
              "NOPLAN/USDT": {"close": 1, "plan": None}}
         self.assertEqual(views.armed_symbols(a, cfg, 10), ["NEAR/USDT", "FAR/USDT"])

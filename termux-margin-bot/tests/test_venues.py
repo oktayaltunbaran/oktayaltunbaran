@@ -144,7 +144,7 @@ class TestBigUniverseRobustness(unittest.TestCase):
         h, syms = self.harness()
         before = h.eng.next_cycle_ms = 0
         h.eng.run_cycle()
-        self.assertIn("Borsaya ulasilamiyor", h.tg.texts())
+        self.assertIn("Borsaya ulaşılamıyor", h.tg.texts())
         self.assertIn("8/40", h.tg.texts())
         self.assertGreater(h.eng.next_cycle_ms, before)   # 2 dk sonra yeniden dene
         self.assertNotIn("Hata", h.tg.texts())             # coin basina hata yagmuru yok
@@ -168,7 +168,7 @@ class TestBigUniverseRobustness(unittest.TestCase):
             raise RuntimeError("bozuk")
         h.eng.cmd_ayarlar = bad
         h.cmd("/ayarlar")
-        self.assertIn("/ayarlar calistirilamadi", h.tg.texts())
+        self.assertIn("/ayarlar çalıştırılamadı", h.tg.texts())
 
 
 class TestPageSize(unittest.TestCase):
@@ -216,7 +216,7 @@ class TestPanelBigUniverse(unittest.TestCase):
         eng.cached_symbols = lambda: syms
 
         def slow():
-            raise AssertionError("panel botun ag isteyen symbols() metodunu cagirmamali")
+            raise AssertionError("panel botun ağ isteyen symbols() metodunu cagirmamali")
         eng.symbols = slow
         md = FakeMD(make_candles(+1, n=50))
         calls = []

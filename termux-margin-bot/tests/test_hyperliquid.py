@@ -103,7 +103,7 @@ class TestApi(unittest.TestCase):
             if body["type"] == "predictedFundings":
                 return PRED
             if body.get("user") == fail_addr:
-                raise ConnectionError("ag yok")
+                raise ConnectionError("ağ yok")
             return state(("BTC", 1, 1000, 5))
         return H.Client(post=post), calls
 

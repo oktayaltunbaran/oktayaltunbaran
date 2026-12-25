@@ -17,7 +17,7 @@ BASE = "TELEGRAM_BOT_TOKEN=123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nTELEGRAM_
 
 class TestConfig(unittest.TestCase):
     def test_parse(self):
-        p = write('# yorum\nA=1\nB="iki kelime"\nexport C=3 # satir sonu\nD=\'x#y\'\n')
+        p = write('# yorum\nA=1\nB="iki kelime"\nexport C=3 # satır sonu\nD=\'x#y\'\n')
         self.assertEqual(parse_env_file(p), {"A": "1", "B": "iki kelime", "C": "3", "D": "x#y"})
 
     def test_defaults_ok(self):

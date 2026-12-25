@@ -159,7 +159,7 @@ class FakeLiveBroker:
     def self_test(self):
         if FakeLiveBroker.fail:
             raise RuntimeError(FakeLiveBroker.fail)
-        return "binance: baglanti OK, serbest USDT = 30.00"
+        return "binance: bağlantı OK, serbest USDT = 30.00"
 
     def withdraw_enabled(self):
         return FakeLiveBroker.withdraw
@@ -204,7 +204,7 @@ class TestLockedEngine(unittest.TestCase):
         self.assertFalse(eng.locked)
         self.assertEqual(eng.cfg.keys["binance"], K)
         self.assertFalse(eng.reconciled)  # acilinca once uzlastirma (fail-closed)
-        self.assertIn("Kasa acildi", h.tg.texts())
+        self.assertIn("Kasa açıldı", h.tg.texts())
         self.assertNotIn(PW, h.tg.texts())
         ok, _ = eng.lock()
         self.assertTrue(ok)
@@ -218,14 +218,14 @@ class TestLockedEngine(unittest.TestCase):
         ok, msg = eng.unlock(PW)  # dogru parola bile bekleme suresinde reddedilir
         self.assertFalse(ok)
         self.assertIn("sn sonra", msg)
-        self.assertIn("3 kez hatali", h.tg.texts())
+        self.assertIn("3 kez hatalı", h.tg.texts())
 
     def test_withdraw_permission_refused(self):
         FakeLiveBroker.withdraw = True
         h, eng = live_engine()
         ok, msg = eng.unlock(PW)
         self.assertFalse(ok)
-        self.assertIn("cekim", msg)
+        self.assertIn("çekim", msg)
         self.assertTrue(eng.locked)
         self.assertFalse(eng.cfg.keys["binance"].present)
 

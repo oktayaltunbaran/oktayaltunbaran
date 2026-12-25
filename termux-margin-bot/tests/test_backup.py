@@ -74,7 +74,7 @@ class TestBackup(unittest.TestCase):
     def test_wrong_password_and_tamper_refused(self):
         B.setup(self.data, PW)
         p = Path(B.create(self.data, None, self.out)["path"])
-        with self.assertRaisesRegex(B.BackupError, "parolasi yanlis"):
+        with self.assertRaisesRegex(B.BackupError, "parolası yanlış"):
             B.decrypt_file(p, self.root / "x.zip", "yanlis-parola-12345")
         b = bytearray(p.read_bytes())
         b[-5] ^= 1
@@ -155,7 +155,7 @@ class TestEngineDaily(unittest.TestCase):
             h.eng.backup_tick()
             h.eng._backup_th.join(30)
             h.eng.backup_tick()                                          # sonucu bildirir
-            self.assertIn("Gunluk yedek alindi", h.tg.texts())
+            self.assertIn("Günlük yedek alındı", h.tg.texts())
             self.assertEqual(len(B.backups(out)), 1)
             th = h.eng._backup_th
             h.eng.backup_tick()                                          # ayni gun: yeni is yok
@@ -169,7 +169,7 @@ class TestEngineDaily(unittest.TestCase):
         B.key_path(h.cfg.data_dir).write_text('{"format": "baska"}')
         h.eng.backup_tick()
         h.eng.backup_tick()
-        self.assertIn("Gunluk yedek alinamadi", h.tg.texts())
+        self.assertIn("Günlük yedek alınamadı", h.tg.texts())
 
 
 class TestCli(unittest.TestCase):

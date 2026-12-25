@@ -73,7 +73,7 @@ class TestClassify(unittest.TestCase):
         d["holders"] = [{"address": f"0x{i}", "percent": "0.07", "is_contract": 0, "is_locked": 0} for i in range(10)]
         rep = classify({"gp_evm": d, "rank": 900, "dex": [{"liquidity": {"usd": 50_000}, "pairCreatedAt": 1}]})
         self.assertEqual(rep.level, RISKY)  # %70 > %50 ve likidite < 100K
-        self.assertTrue(any("likiditesi cok dusuk" in r for r in rep.reasons))
+        self.assertTrue(any("likiditesi çok düşük" in r for r in rep.reasons))
 
     def test_trump_real_solana_risky(self):
         sol = list(fx("goplus_sol_trump.json")["result"].values())[0]
@@ -155,7 +155,7 @@ class TestSources(unittest.TestCase):
         cg.fill_platform(doge)
         self.assertEqual((pepe.chain, pepe.address, pepe.other_chains, pepe.chain_name), ("ethereum", "0xabc", 1, "Ethereum"))
         self.assertTrue(doge.native)
-        self.assertEqual(doge.chain_name, "Kendi agi")
+        self.assertEqual(doge.chain_name, "Kendi ağı")
 
     def test_cmc_listing_tags_and_platform(self):
         def coin(sym, slug, vol, tags, plat=None, price=1.0):
@@ -372,9 +372,9 @@ class TestEngineUniverse(unittest.TestCase):
         txt = tg.sent[-1]["text"]
         self.assertIn("Ethereum +3", txt)
         self.assertIn("Solana", txt)
-        self.assertIn("Kendi agi", txt)
+        self.assertIn("Kendi ağı", txt)
         self.assertIn("🔴 Riskli", txt)
-        self.assertIn("🟢 Guvenli", txt)
+        self.assertIn("🟢 Güvenli", txt)
         eng.cmd_meme(["TRUMP"])
         self.assertIn("Kontrat", tg.sent[-1]["text"])
 

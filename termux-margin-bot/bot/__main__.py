@@ -71,7 +71,7 @@ def cmd_run() -> int:
     setup_logging(cfg.data_dir / "logs")
     _secrets(cfg)
     if not acquire_lock(cfg.data_dir / "bot.lock"):
-        print("HATA: Bot zaten calisiyor (data/bot.lock kilitli). Ikinci kopya baslatilmadi.\n"
+        print("HATA: Bot zaten çalışıyor (data/bot.lock kilitli). İkinci kopya başlatılmadı.\n"
               "Servis kuruluysa: sv status marginbot")
         if os.environ.get("BOT_SUPERVISED"):
             time.sleep(60)
@@ -84,7 +84,7 @@ def cmd_run() -> int:
     if eng.locked and sys.stdin.isatty() and not os.environ.get("BOT_SUPERVISED"):
         import getpass
         for _ in range(3):  # elle baslatildiysa parola burada da girilebilir (gizli giris)
-            pw = getpass.getpass("Kasa parolasi (bos = panelden acacagim): ")
+            pw = getpass.getpass("Kasa parolası (boş = panelden açacağım): ")
             if not pw:
                 break
             ok, msg = eng.unlock(pw)
@@ -101,9 +101,9 @@ def universe_text(cfg) -> str:
         return "sabit liste: " + ", ".join(cfg.symbols)
     src = ", ".join(cfg.data_exchanges)
     if cfg.volume_symbols:
-        n = "tum coinler" if cfg.volume_count >= 1000 else f"hacme gore ilk {cfg.volume_count}"
+        n = "tüm coinler" if cfg.volume_count >= 1000 else f"hacme göre ilk {cfg.volume_count}"
         return f"{n} ({src}; toplam 24s hacim >= {cfg.volume_min_usd / 1e6:g}M$), liste her turda yenilenir"
-    return f"CoinGecko hacmine gore ilk {cfg.universe_size} ({src}), liste her turda yenilenir"
+    return f"CoinGecko hacmine göre ilk {cfg.universe_size} ({src}), liste her turda yenilenir"
 
 
 def cmd_check() -> int:
@@ -115,12 +115,12 @@ def cmd_check() -> int:
     from .telegram_api import Telegram
 
     ok = True
-    print(f"[ayar] OK  mode={cfg.mode} islem borsasi={cfg.exec_exchange} evren: {universe_text(cfg)}")
+    print(f"[ayar] OK  mode={cfg.mode} işlem borsası={cfg.exec_exchange} evren: {universe_text(cfg)}")
     try:
         tg = Telegram(cfg.telegram_token, cfg.telegram_chat_id)
         me = tg._call("getMe", {})
         print(f"[telegram] OK  @{me.get('username')}")
-        tg.send("✅ Baglanti testi: bot bu sohbete mesaj gonderebiliyor.")
+        tg.send("✅ Bağlantı testi: bot bu sohbete mesaj gönderebiliyor.")
     except Exception as e:  # noqa: BLE001
         ok = False
         print(f"[telegram] HATA {e}")
@@ -147,7 +147,7 @@ def cmd_check() -> int:
 
         from .vault import VaultError, load
         try:
-            keys = load(cfg.vault_file, getpass.getpass("Kasa parolasi: "))
+            keys = load(cfg.vault_file, getpass.getpass("Kasa parolası: "))
             cfg.keys.update(keys)
             _secrets(cfg)
             print("[kasa] OK  " + ", ".join(sorted(keys)))
@@ -161,8 +161,8 @@ def cmd_check() -> int:
             b = LiveBroker(cfg, Storage(cfg.data_dir / "bot.sqlite3"))
             print("[borsa-ozel]", b.self_test())
             w = b.withdraw_enabled()
-            print("[izin] " + ("🚨 CEKIM IZNI ACIK — yeni anahtar olusturun" if w else
-                               "OK cekim izni kapali" if w is False else "cekim izni dogrulanamadi"))
+            print("[izin] " + ("🚨 ÇEKİM İZNİ AÇIK — yeni anahtar oluşturun" if w else
+                               "OK çekim izni kapalı" if w is False else "çekim izni doğrulanamadı"))
             ok = ok and not w
             for s_ in cfg.symbols:
                 mi = b.market_info(s_)
@@ -170,7 +170,7 @@ def cmd_check() -> int:
         except Exception as e:  # noqa: BLE001
             ok = False
             print(f"[borsa-ozel] HATA {e}")
-    print("SONUC:", "HER SEY HAZIR" if ok else "HATALAR VAR")
+    print("SONUÇ:", "HER ŞEY HAZIR" if ok else "HATALAR VAR")
     return 0 if ok else 1
 
 
@@ -184,7 +184,7 @@ def cmd_backtest(args) -> int:
     ex = make_client(cfg.exec_exchange, "swap")
     ex.load_markets()
     for sym in syms:
-        print(f"... {cfg.exec_exchange} {sym} {cfg.timeframe} {days} gun")
+        print(f"... {cfg.exec_exchange} {sym} {cfg.timeframe} {days} gün")
         print("\n".join(backtest_symbol(cfg, ex, sym, days)))
         print()
     return 0
@@ -195,10 +195,10 @@ def cmd_chatid() -> int:
     from .telegram_api import Telegram
 
     if not cfg.telegram_token:
-        print("Once .env icine TELEGRAM_BOT_TOKEN yazin.")
+        print("Önce .env içine TELEGRAM_BOT_TOKEN yazın.")
         return 1
     tg = Telegram(cfg.telegram_token, 0)
-    print("Telegram'da botunuza herhangi bir mesaj yazin (60 sn bekleniyor)...")
+    print("Telegram'da botunuza herhangi bir mesaj yazın (60 sn bekleniyor)...")
     for _ in range(6):
         for u in tg.get_updates(timeout=10):
             chat = (u.get("message") or {}).get("chat") or {}
@@ -228,7 +228,7 @@ def cmd_env_update() -> int:
     env, example = base / ".env", base / ".env.example"
     old = parse_env_file(env)
     if not old:
-        print(".env bulunamadi veya bos.")
+        print(".env bulunamadı veya boş.")
         return 1
     bak = base / ".env.bak"
     bak.write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
@@ -246,9 +246,9 @@ def cmd_env_update() -> int:
     env.write_text("\n".join(out) + "\n", encoding="utf-8")
     os.chmod(env, 0o600)
     print("Korunan: " + ", ".join(kept))
-    print("Diger ayarlar yeni varsayilanlara guncellendi. Eski dosya: .env.bak")
+    print("Diğer ayarlar yeni varsayılanlara güncellendi. Eski dosya: .env.bak")
     load_settings()  # dogrula
-    print("Dogrulama OK.")
+    print("Doğrulama OK.")
     return 0
 
 
@@ -269,36 +269,36 @@ def cmd_set(args, base=None) -> int:
     base = Path(base) if base else Path(__file__).resolve().parent.parent
     env = base / ".env"
     if not env.exists():
-        print(".env bulunamadi.")
+        print(".env bulunamadı.")
         return 1
     if not args:
         cur = parse_env_file(env)
-        print("Gecerli ayarlar (degistirmek: python main.py ayar ANAHTAR=DEGER ...):")
+        print("Geçerli ayarlar (değiştirmek: python main.py ayar ANAHTAR=DEĞER ...):")
         for k in SHOW_KEYS:
-            print(f"  {k}={cur.get(k, '(varsayilan)')}")
+            print(f"  {k}={cur.get(k, '(varsayılan)')}")
         return 0
     known = _known_keys()
     changes = {}
     for a in args:
         if "=" not in a:
-            print(f"HATA: '{a}' ANAHTAR=DEGER biciminde degil. .env degismedi.")
+            print(f"HATA: '{a}' ANAHTAR=DEĞER biçiminde değil. .env değişmedi.")
             return 2
         k, v = a.split("=", 1)
         k, v = k.strip().upper(), v.strip()
         if k not in known:
-            print(f"HATA: bilinmeyen ayar {k}. .env degismedi.")
+            print(f"HATA: bilinmeyen ayar {k}. .env değişmedi.")
             return 2
         if any(w in k for w in SECRET_WORDS):
-            print(f"HATA: {k} gizli bilgi; bu komutla degistirilmez (kasa veya .env'yi elle duzenleyin). .env degismedi.")
+            print(f"HATA: {k} gizli bilgi; bu komutla değiştirilmez (kasa veya .env'yi elle düzenleyin). .env değişmedi.")
             return 2
         if not re.match(SET_VALUE_RE, v):
-            print(f"HATA: {k} degeri gecersiz karakter iceriyor. .env degismedi.")
+            print(f"HATA: {k} değeri geçersiz karakter içeriyor. .env değişmedi.")
             return 2
         changes[k] = v
     if "SL_LOSS_USDT" in changes and "SL_ROI_PCT" not in changes:
         # Dolar stop istendi: yuzde stop (SL_ROI_PCT, varsayilan 7) onu ezmesin
         changes["SL_ROI_PCT"] = "0"
-        print("Not: SL_LOSS_USDT verildigi icin SL_ROI_PCT=0 yapildi (stop dolar cinsinden).")
+        print("Not: SL_LOSS_USDT verildiği için SL_ROI_PCT=0 yapıldı (stop dolar cinsinden).")
     old_text = env.read_text(encoding="utf-8")
     out, done = [], set()
     for line in old_text.splitlines():
@@ -317,7 +317,7 @@ def cmd_set(args, base=None) -> int:
     except ConfigError as e:
         tmp.unlink()
         print(str(e))
-        print(".env DEGISMEDI.")
+        print(".env DEĞİŞMEDİ.")
         return 3
     bak = base / ".env.bak"
     bak.write_text(old_text, encoding="utf-8")
@@ -325,9 +325,9 @@ def cmd_set(args, base=None) -> int:
     os.replace(tmp, env)
     old = parse_env_file(bak)
     for k, v in changes.items():
-        print(f"  {k}: {old.get(k, '(varsayilan)')} -> {v}")
-    print("Kaydedildi ve dogrulandi (eski dosya: .env.bak).")
-    print("Gecerli olmasi icin botu yeniden baslatin:  sv restart marginbot")
+        print(f"  {k}: {old.get(k, '(varsayılan)')} -> {v}")
+    print("Kaydedildi ve doğrulandı (eski dosya: .env.bak).")
+    print("Geçerli olması için botu yeniden başlatın:  sv restart marginbot")
     return 0
 
 
@@ -345,49 +345,49 @@ def cmd_paper_reset(args, cfg=None) -> int:
         try:
             amount = float(args[0])
         except ValueError:
-            print("HATA: tutar sayi olmali (or. 3000).")
+            print("HATA: tutar sayı olmalı (or. 3000).")
             return 2
     if not (1 <= amount <= 10_000_000):
-        print("HATA: tutar 1 ile 10.000.000 arasinda olmali.")
+        print("HATA: tutar 1 ile 10.000.000 arasında olmalı.")
         return 2
     st = Storage(cfg.data_dir / "bot.sqlite3")
     try:
         opened = [t for t in st.open_trades() if t.mode == "paper"]
         if opened and not keep_open:
-            print("Acik simulasyon pozisyonu var. Once kapatin (Telegram /kapat veya panel) ya da acik kalsinlar:\n"
+            print("Açık simülasyon pozisyonu var. Önce kapatın (Telegram /kapat veya panel) ya da açık kalsınlar:\n"
                   f"  python main.py sim-sifirla {amount:g} --acik-kalsin")
             return 3
         print(reset_paper_equity(st, amount))
         if opened:
             used = sum(t.notional_usdt / cfg.leverage for t in opened)
-            print(f"{len(opened)} acik pozisyon korundu (marjin {used:.2f} USDT yeni bakiyeden kullaniliyor); "
-                  "kapaninca K/Z'leri YENI bakiyeye eklenir.")
+            print(f"{len(opened)} açık pozisyon korundu (marjin {used:.2f} USDT yeni bakiyeden kullanılıyor); "
+                  "kapanınca K/Z'leri YENİ bakiyeye eklenir.")
     finally:
         st.close()
     if amount != cfg.paper_start_equity:
-        print(f"Not: .env'de PAPER_START_EQUITY={cfg.paper_start_equity:g}. Kalici olmasi icin: "
+        print(f"Not: .env'de PAPER_START_EQUITY={cfg.paper_start_equity:g}. Kalıcı olması için: "
               f"python main.py ayar PAPER_START_EQUITY={amount:g}")
     return 0
 
 
 def _ask_keys(ex: str, ask):
     from .config import ExchangeKeys
-    print(f"\n{ex.upper()} API anahtari (yazdiklariniz ekranda GORUNMEZ; yapistirabilirsiniz).")
-    print("Borsada izinler: okuma + vadeli islem. CEKIM izni KAPALI olmali.")
+    print(f"\n{ex.upper()} API anahtarı (yazdıklarınız ekranda GÖRÜNMEZ; yapıştırabilirsiniz).")
+    print("Borsada izinler: okuma + vadeli işlem. ÇEKİM izni KAPALI olmalı.")
     k = ExchangeKeys(ask("  API Key: ").strip(), ask("  API Secret: ").strip(),
                      ask("  Passphrase (OKX): ").strip() if ex == "okx" else "")
     for name, v in (("API Key", k.api_key), ("API Secret", k.secret)):
         if len(v) < 16 or any(c.isspace() for c in v):
-            raise SystemExit(f"HATA: {name} gecersiz gorunuyor (bos, cok kisa veya bosluk iceriyor). Kasa degismedi.")
+            raise SystemExit(f"HATA: {name} geçersiz görünüyor (boş, çok kısa veya boşluk içeriyor). Kasa değişmedi.")
     if ex == "okx" and not k.password:
-        raise SystemExit("HATA: OKX icin passphrase gerekli. Kasa degismedi.")
+        raise SystemExit("HATA: OKX için passphrase gerekli. Kasa değişmedi.")
     return k
 
 
 def _new_passphrase(ask) -> str:
     from .vault import passphrase_problem
-    print("\nKasa parolasi belirleyin (en az 12 karakter). Unutursaniz kasa ACILAMAZ;")
-    print("o zaman borsada yeni anahtar olusturup kasayi yeniden kurarsiniz. Parolayi bir yere yazin.")
+    print("\nKasa parolası belirleyin (en az 12 karakter). Unutursanız kasa AÇILAMAZ;")
+    print("o zaman borsada yeni anahtar oluşturup kasayı yeniden kurarsınız. Parolayı bir yere yazın.")
     for _ in range(3):
         p1 = ask("  Yeni parola: ")
         problem = passphrase_problem(p1)
@@ -395,10 +395,10 @@ def _new_passphrase(ask) -> str:
             print("  " + problem)
             continue
         if ask("  Parola (tekrar): ") != p1:
-            print("  Parolalar ayni degil")
+            print("  Parolalar aynı değil")
             continue
         return p1
-    raise SystemExit("HATA: parola belirlenemedi. Kasa degismedi.")
+    raise SystemExit("HATA: parola belirlenemedi. Kasa değişmedi.")
 
 
 def cmd_vault(args, ask=None, inp=input, base=None) -> int:
@@ -416,14 +416,14 @@ def cmd_vault(args, ask=None, inp=input, base=None) -> int:
     try:
         if sub in ("olustur", "create"):
             if path.exists():
-                print("Kasa zaten var. Anahtar eklemek: kasa ekle <borsa> · parola degistirmek: kasa parola")
+                print("Kasa zaten var. Anahtar eklemek: kasa ekle <borsa> · parola değiştirmek: kasa parola")
                 return 1
             env_keys = {ex: k for ex, k in cfg.keys.items() if k.present}
             keys = {}
             if env_keys:
-                print(".env dosyasinda duz metin anahtar bulundu: " + ", ".join(sorted(env_keys)))
-                print("En guvenlisi: borsada YENI anahtar olusturup elle girmek (eskisi diskte kalmis olabilir).")
-                if inp("Bu anahtarlar kasaya tasinsin mi? [e/H]: ").strip().lower() in ("e", "evet", "y"):
+                print(".env dosyasında düz metin anahtar bulundu: " + ", ".join(sorted(env_keys)))
+                print("En güvenlisi: borsada YENİ anahtar oluşturup elle girmek (eskisi diskte kalmış olabilir).")
+                if inp("Bu anahtarlar kasaya taşınsın mı? [e/H]: ").strip().lower() in ("e", "evet", "y"):
                     keys = dict(env_keys)
             if not keys:
                 ex = (args[1] if len(args) > 1 else cfg.exec_exchange).lower()
@@ -434,46 +434,46 @@ def cmd_vault(args, ask=None, inp=input, base=None) -> int:
             pw = _new_passphrase(ask)
             save(path, keys, pw)
             if load(path, pw).keys() != keys.keys():  # yazilani geri cozerek dogrula
-                raise VaultError("Dogrulama basarisiz")
+                raise VaultError("Doğrulama başarısız")
             n = scrub_env(base / ".env") + scrub_env(base / ".env.bak")
-            print(f"\n✅ Kasa olusturuldu: {path} (izin 600)")
+            print(f"\n✅ Kasa oluşturuldu: {path} (izin 600)")
             for ex, k in keys.items():
                 print(f"   {ex}: key {mask(k.api_key)}")
             if n:
-                print(f"   .env/.env.bak icindeki {n} duz metin anahtar satiri bosaltildi.")
-            print("Canli modda bot kilitli acilir; parolayi panelde (Sistem → Kasa) girersiniz.")
+                print(f"   .env/.env.bak içindeki {n} düz metin anahtar satırı boşaltıldı.")
+            print("Canlı modda bot kilitli açılır; parolayı panelde (Sistem → Kasa) girersiniz.")
             return 0
         if sub in ("ekle", "add"):
             if len(args) < 2 or args[1].lower() not in SUPPORTED_EXCHANGES:
-                print("Kullanim: kasa ekle binance|bybit|okx")
+                print("Kullanım: kasa ekle binance|bybit|okx")
                 return 2
             ex = args[1].lower()
-            pw = ask("Kasa parolasi: ")
+            pw = ask("Kasa parolası: ")
             keys = load(path, pw)
             keys[ex] = _ask_keys(ex, ask)
             save(path, keys, pw)
-            print(f"✅ {ex} anahtari kaydedildi (key {mask(keys[ex].api_key)}). Bot calisiyorsa: sv restart marginbot")
+            print(f"✅ {ex} anahtarı kaydedildi (key {mask(keys[ex].api_key)}). Bot çalışıyorsa: sv restart marginbot")
             return 0
         if sub == "test":
-            keys = load(path, ask("Kasa parolasi: "))
-            print("✅ Parola dogru. Kasadaki anahtarlar:")
+            keys = load(path, ask("Kasa parolası: "))
+            print("✅ Parola doğru. Kasadaki anahtarlar:")
             for ex, k in keys.items():
                 print(f"   {ex}: key {mask(k.api_key)}" + (" + passphrase" if k.password else ""))
             return 0
         if sub == "parola":
             keys = load(path, ask("Mevcut parola: "))
             save(path, keys, _new_passphrase(ask))
-            print("✅ Parola degistirildi.")
+            print("✅ Parola değiştirildi.")
             return 0
         if sub == "sil":
             if not path.exists():
                 print("Kasa yok.")
                 return 1
-            if inp("Kasa silinecek (anahtarlar geri getirilemez). Onay icin SIL yazin: ").strip() != "SIL":
-                print("Iptal edildi.")
+            if inp("Kasa silinecek (anahtarlar geri getirilemez). Onay için SIL yazın: ").strip() not in ("SIL", "SİL"):
+                print("İptal edildi.")
                 return 1
             path.unlink()
-            print("Kasa silindi. Borsadaki API anahtarini da silmeniz onerilir.")
+            print("Kasa silindi. Borsadaki API anahtarını da silmeniz önerilir.")
             return 0
     except VaultError as e:
         print(f"HATA: {e}")
@@ -495,19 +495,19 @@ def cmd_panel_pin(args, ask=None, base=None) -> int:
     store = PinStore(cfg.data_dir / "panel_pin.json")
     if args and args[0] in ("sil", "kaldir", "clear"):
         store.clear()
-        print("Panel PIN'i kaldirildi. Giris yalnizca Telegram /panel baglantisiyla.")
+        print("Panel PIN'i kaldırıldı. Giriş yalnızca Telegram /panel bağlantısıyla.")
         return 0
-    pin = ask("Yeni panel PIN'i (6-8 rakam, ekranda gorunmez): ").strip()
+    pin = ask("Yeni panel PIN'i (6-8 rakam, ekranda görünmez): ").strip()
     err = valid_pin(pin)
     if err:
         print(err)
         return 1
     if ask("PIN tekrar: ").strip() != pin:
-        print("PIN'ler ayni degil; degisiklik yapilmadi.")
+        print("PIN'ler aynı değil; değişiklik yapılmadı.")
         return 1
     store.set(pin)
-    print("Panel PIN'i kaydedildi (yalnizca karmasi, data/panel_pin.json). Panel acikken kilit ekraninda "
-          "PIN'i girin; cihaz 1 yil hatirlanir. Bot yeniden baslatmaya gerek yok.")
+    print("Panel PIN'i kaydedildi (yalnızca karması, data/panel_pin.json). Panel açıkken kilit ekranında "
+          "PIN'i girin; cihaz 1 yıl hatırlanır. Bot yeniden başlatmaya gerek yok.")
     return 0
 
 
@@ -525,39 +525,62 @@ def cmd_backup(args, ask=None, base=None, out_dir=None) -> int:
     sub = args[0] if args else "simdi"
     try:
         if sub in ("kur", "setup"):
-            if B.load_key(cfg.data_dir) and ask("Yedek anahtari zaten var. Yenisiyle degistirilsin mi? "
-                                                "(eski yedekler ESKI parolayla acilir) [e/H]: ").strip().lower() \
+            if B.load_key(cfg.data_dir) and ask("Yedek anahtarı zaten var. Yenisiyle değiştirilsin mı? "
+                                                "(eski yedekler ESKİ parolayla açılır) [e/H]: ").strip().lower() \
                     not in ("e", "evet", "y"):
-                print("Degisiklik yapilmadi.")
+                print("Değişiklik yapılmadı.")
                 return 1
-            print("Yedek parolasi belirleyin (en az 12 karakter). Telefon bozulunca yedegi YALNIZ bu parola acar;")
-            print("telefonda saklanmaz. Unutursaniz yedek ACILAMAZ. Bir kagida yazin; sohbete/Telegram'a yazmayin.")
+            print("Yedek parolası belirleyin (en az 12 karakter). Telefon bozulunca yedeği YALNIZ bu parola açar;")
+            print("telefonda saklanmaz. Unutursanız yedek AÇILAMAZ. Bir kağıda yazın; sohbete/Telegram'a yazmayın.")
             for _ in range(3):
-                p1 = ask("  Yedek parolasi: ")
+                p1 = ask("  Yedek parolası: ")
                 if ask("  Parola (tekrar): ") != p1:
-                    print("  Parolalar ayni degil")
+                    print("  Parolalar aynı değil")
                     continue
                 try:
                     B.setup(cfg.data_dir, p1)
                 except B.BackupError as e:
                     print(f"  {e}")
                     continue
-                print("Yedek anahtari kuruldu (data/backup_key.json, yalniz acik anahtar).")
+                print("Yedek anahtarı kuruldu (data/backup_key.json, yalnız açık anahtar).")
                 r = B.create(cfg.data_dir, base / ".env", out)
-                print(f"Ilk yedek: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya). "
-                      "Bot bundan sonra her gun kendisi yedekler.")
+                print(f"İlk yedek: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya). "
+                      "Bot bundan sonra her gün kendisi yedekler.")
                 return 0
             print("HATA: parola belirlenemedi.")
             return 1
         if sub in ("durum", "status"):
             info = B.load_key(cfg.data_dir)
-            print("Yedek anahtari: " + (f"kurulu ({info['created']})" if info else "YOK (python main.py yedek kur)"))
-            print(f"Klasor: {out}")
+            print("Yedek anahtarı: " + (f"kurulu ({info['created']})" if info else "YOK (python main.py yedek kur)"))
+            print(f"Klasör: {out}")
             for p in B.backups(out):
                 print(f"  {p.name}  {p.stat().st_size // 1024} KB")
             return 0
+        if sub in ("prova", "test"):
+            have = B.backups(out)
+            src = Path(args[1]) if len(args) > 1 else have[-1] if have else None
+            if src is None:
+                print("Yedek dosyası yok. Önce: python main.py yedek")
+                return 1
+            print(f"Prova: {src.name} (geçici klasöre açılır; bot, kayıtlar ve ayarlar DEĞİŞMEZ)")
+            r = B.rehearse(src, ask("Yedek parolası: "), cfg.data_dir)
+            print(f"✅ Parola doğru, {r['files']} dosya açıldı. Yedek tarihi (UTC): {r['created']}")
+            print("✅ Ayar dosyası (.env) yedekte" if r["env"] else "❌ Ayar dosyası (.env) yedekte YOK")
+            names = {"trades": "işlem", "signals": "sinyal kaydı", "tol_shadow": "esneme gölgesi", "addon_shadow": "ek alım gölgesi"}
+            for d in r["dbs"]:
+                print(("✅ " if d["ok"] else "❌ ") + d["name"] + (": sağlam" if d["ok"] else ": BOZUK"))
+                for t, label in names.items():
+                    if d["rows"].get(t) is not None:
+                        now = (d["now"] or {}).get(t)
+                        print(f"     {label}: yedekte {d['rows'][t]}" + (f", şu an {now}" if now is not None else ""))
+            print("SONUÇ: " + ("YEDEK ÇALIŞIYOR. Telefon bozulursa bu dosya ve parola yeter." if r["ok"]
+                               else "YEDEK EKSİK veya BOZUK. Yeni yedek alın: python main.py yedek"))
+            return 0 if r["ok"] else 1
+        if sub not in ("simdi", "now"):
+            print("Kullanım: python main.py yedek [kur | durum | prova [DOSYA]]")
+            return 2
         r = B.create(cfg.data_dir, base / ".env", out)
-        print(f"Yedek alindi: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya; son {B.KEEP} yedek tutulur)")
+        print(f"Yedek alındı: {r['path']} ({r['bytes'] // 1024} KB, {r['files']} dosya; son {B.KEEP} yedek tutulur)")
         return 0
     except B.BackupError as e:
         print(f"HATA: {e}")
@@ -571,21 +594,21 @@ def cmd_restore(args, ask=None, base=None) -> int:
     from . import backup as B
 
     if not args:
-        print("Kullanim: python main.py yedek-ac DOSYA   (once botu durdurun: sv -w 30 down marginbot)")
+        print("Kullanım: python main.py yedek-ac DOSYA   (önce botu durdurun: sv -w 30 down marginbot)")
         return 2
     ask = ask or getpass.getpass
     base = Path(base) if base else Path(__file__).resolve().parent.parent
     cfg = load_settings(validate=False, env_path=base / ".env") if (base / ".env").exists() else None
     data_dir = cfg.data_dir if cfg else base / "data"
     try:
-        r = B.restore(Path(args[0]), ask("Yedek parolasi: "), base, data_dir)
+        r = B.restore(Path(args[0]), ask("Yedek parolası: "), base, data_dir)
     except (B.BackupError, OSError) as e:
         print(f"HATA: {e}")
         return 1
-    print(f"Geri yuklendi: {r['files']} dosya (yedek tarihi {r['created']}).")
+    print(f"Geri yüklendi: {r['files']} dosya (yedek tarihi {r['created']}).")
     for m in r["moved"]:
-        print(f"  eski hali saklandi: {m}")
-    print("Botu baslatin: sv up marginbot")
+        print(f"  eski hâli saklandı: {m}")
+    print("Botu başlatın: sv up marginbot")
     return 0
 
 
@@ -601,7 +624,7 @@ def cmd_drift(args, cfg=None) -> int:
     mode = args[0] if args else cfg.mode
     path = cfg.data_dir / "bot.sqlite3"
     if not path.exists():
-        print(f"Veritabani yok: {path}")
+        print(f"Veritabanı yok: {path}")
         return 3
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
@@ -615,7 +638,7 @@ def cmd_drift(args, cfg=None) -> int:
     if warn:
         print(warn)
     if cfg.risk_mode != "risk":
-        print("Not: su an RISK_MODE=" + cfg.risk_mode + "; bekci yalniz risk modunda bildirim gonderir.")
+        print("Not: şu an RISK_MODE=" + cfg.risk_mode + "; bekçi yalnız risk modunda bildirim gönderir.")
     return 0
 
 
@@ -630,7 +653,7 @@ def cmd_dominance(args, cfg=None, db_path=None) -> int:
     cfg = cfg or load_settings()
     path = db_path or (cfg.data_dir / "bot.sqlite3")
     if not path.exists():
-        print("Veritabani yok: bot henuz calismadi.")
+        print("Veritabanı yok: bot henüz çalışmadı.")
         return 1
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -652,7 +675,7 @@ def cmd_tol_shadow(args, cfg=None) -> int:
     cfg = cfg or load_settings()
     path = cfg.data_dir / "bot.sqlite3"
     if not path.exists():
-        print(f"Veritabani yok: {path}")
+        print(f"Veritabanı yok: {path}")
         return 3
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     try:
@@ -660,7 +683,7 @@ def cmd_tol_shadow(args, cfg=None) -> int:
     finally:
         conn.close()
     if not tol_shadow.enabled_for(cfg):
-        print("Not: golge yalniz paper + Supertrend + RISK_MODE=risk iken kayit yazar.")
+        print("Not: gölge yalnız paper + Supertrend + RISK_MODE=risk iken kayıt yazar.")
     return 0
 
 
@@ -673,7 +696,7 @@ def cmd_addon_shadow(args, cfg=None) -> int:
     cfg = cfg or load_settings()
     path = cfg.data_dir / "bot.sqlite3"
     if not path.exists():
-        print(f"Veritabani yok: {path}")
+        print(f"Veritabanı yok: {path}")
         return 3
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     try:
@@ -681,7 +704,7 @@ def cmd_addon_shadow(args, cfg=None) -> int:
     finally:
         conn.close()
     if not addon_shadow.enabled_for(cfg):
-        print("Not: golge yalniz paper + RISK_MODE=risk iken kayit yazar (su an " + cfg.mode + " / "
+        print("Not: gölge yalnız paper + RISK_MODE=risk iken kayıt yazar (şu an " + cfg.mode + " / "
               + cfg.risk_mode + ").")
     return 0
 
@@ -698,7 +721,7 @@ def cmd_health(args, cfg=None, db_path=None) -> int:
     cfg = cfg or load_settings()
     path = db_path or (cfg.data_dir / "bot.sqlite3")
     if not path.exists():
-        print(f"Veritabani yok: {path}")
+        print(f"Veritabanı yok: {path}")
         return 3
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
@@ -723,18 +746,18 @@ def cmd_whales(args, cfg=None, opener=None) -> int:
         except ValueError:
             n = 0
         if not 1 <= n <= hl.WHALE_N:
-            print(f"Kullanim: python main.py balina-sec [1..{hl.WHALE_N}]")
+            print(f"Kullanım: python main.py balina-sec [1..{hl.WHALE_N}]")
             return 2
     cfg = cfg or load_settings()
-    print("Hyperliquid sira listesi indiriliyor (~40 MB; mobil veri yerine Wi-Fi onerilir)...")
+    print("Hyperliquid sıra listesi indiriliyor (~40 MB; mobil veri yerine Wi-Fi önerilir)...")
     try:
         out = hl.select_whales(cfg.data_dir, opener=opener, n=n)
     except Exception as e:  # noqa: BLE001
-        print(f"Olmadi: {type(e).__name__}: {e}")
+        print(f"Olmadı: {type(e).__name__}: {e}")
         return 1
-    print(f"{out['scanned']} hesap tarandi; {len(out['wallets'])} cuzdan secildi -> {out['path']}")
+    print(f"{out['scanned']} hesap tarandı; {len(out['wallets'])} cüzdan seçildi -> {out['path']}")
     for w in out["wallets"]:
-        print(f"  {w['address'][:10]}…  hesap {w['account_value'] / 1e6:.1f}M$  30 gun K/Z {w['month_pnl'] / 1e6:+.1f}M$")
+        print(f"  {w['address'][:10]}…  hesap {w['account_value'] / 1e6:.1f}M$  30 gün K/Z {w['month_pnl'] / 1e6:+.1f}M$")
     print("Panel: Piyasa -> Balina takibi (pozisyonlar dakikada bir okunur).")
     return 0
 
@@ -747,8 +770,8 @@ def cmd_entry_delay(args, cfg=None) -> int:
     from .storage import Storage
 
     cfg = cfg or load_settings()
-    usage = ("Kullanim: python main.py giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]]\n"
-             "  TARIH UTC: 2026-12-23 | 2026-12-23 14:00 | 23.12.2026 14:00 (Turkiye saati = UTC + 3)")
+    usage = ("Kullanım: python main.py giris-gecikmesi [paper|live] [--sonra TARIH [SAAT]]\n"
+             "  TARIH UTC: 2026-12-23 | 2026-12-23 14:00 | 23.12.2026 14:00 (Türkiye saati = UTC + 3)")
     args = list(args)
     since = None
     if "--sonra" in args:
@@ -764,7 +787,7 @@ def cmd_entry_delay(args, cfg=None) -> int:
         return 2
     path = cfg.data_dir / "bot.sqlite3"
     if not path.exists():
-        print(f"Veritabani yok: {path}")
+        print(f"Veritabanı yok: {path}")
         return 3
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
@@ -780,7 +803,7 @@ def cmd_entry_delay(args, cfg=None) -> int:
     print(entry_delay.report(s, mode))
     w = entry_delay.worst(s)
     if w:
-        print("\nEn cok kaybettiren girisler:\n" + "\n".join(w))
+        print("\nEn çok kaybettiren girişler:\n" + "\n".join(w))
     return 0
 
 

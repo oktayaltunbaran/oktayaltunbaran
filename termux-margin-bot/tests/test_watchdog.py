@@ -61,7 +61,7 @@ class TestWatchdog(unittest.TestCase):
 
         def notify(text):
             if not notify_ok:
-                raise RuntimeError("ag yok")
+                raise RuntimeError("ağ yok")
             self.sent.append(text)
 
         return wd.Watchdog(minutes, notify=notify, exit_fn=self.exits.append, clock=self.clock,
@@ -88,7 +88,7 @@ class TestWatchdog(unittest.TestCase):
         self.assertTrue(w.check())
         self.assertEqual(self.exits, [1])
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("20 dk takildi, yeniden baslatiliyor", self.sent[0])
+        self.assertIn("20 dk takıldı, yeniden başlatılıyor", self.sent[0])
         self.assertFalse(w.check())  # cikis donmediyse (test) ikinci kez tetiklenmez
         self.assertEqual(self.exits, [1])
 
@@ -122,7 +122,7 @@ class TestWatchdog(unittest.TestCase):
         self.clock.t += 20 * 60
         self.assertTrue(w.check())
         self.assertEqual(self.exits, [])
-        self.assertIn("yeniden baslatilmadi", self.sent[0])
+        self.assertIn("yeniden başlatılmadı", self.sent[0])
         self.assertFalse(w.check())  # tekrar uyarmak icin yeni bir tam pencere gerekir
         self.clock.t += 20 * 60
         self.assertTrue(w.check())
@@ -154,13 +154,13 @@ class TestGapMessage(unittest.TestCase):
         prev = 1_766_000_000_000 // TF2H * TF2H + 30 * MIN  # bir 2s mumun 30. dakikasi
         now = prev + 5 * H + 40 * MIN
         msg = wd.gap_message(prev, now, TF2H, "2h")
-        self.assertIn("🔁 Bot yeniden basladi", msg)
-        self.assertIn("yaklasik 5 sa 40 dk kapaliydi", msg)
+        self.assertIn("🔁 Bot yeniden başladı", msg)
+        self.assertIn("yaklaşık 5 sa 40 dk kapalıydı", msg)
         self.assertIn("bu arada kapanan 2s mum: 3", msg)  # +1,5s, +3,5s, +5,5s'te kapanis
-        self.assertIn("kacirilan mumlarda yeni islem acilmadi; acik pozisyonlar kontrol ediliyor", msg)
+        self.assertIn("kaçırılan mumlarda yeni işlem açılmadı; açık pozisyonlar kontrol ediliyor", msg)
         from datetime import datetime, timedelta, timezone
         hm = datetime.fromtimestamp(prev / 1000, timezone(timedelta(hours=3))).strftime("%H:%M")
-        self.assertIn(f"son isaret {hm} TR saati", msg)
+        self.assertIn(f"son işaret {hm} TR saati", msg)
 
     def test_bar_count(self):
         self.assertEqual(wd.closed_bars_between(0, TF2H - 1, TF2H), 0)
@@ -226,7 +226,7 @@ class TestEngineWiring(unittest.TestCase):
         h.st.set("alive_ms", prev)
         h.eng.startup_gap_notice(h.st.get("alive_ms"))
         msg = h.tg.sent[-1]
-        self.assertIn("yaklasik 3 sa 5 dk kapaliydi", msg["text"])
+        self.assertIn("yaklaşık 3 sa 5 dk kapalıydı", msg["text"])
         self.assertFalse(msg["silent"])
         self.assertEqual(h.st.get("alive_ms"), t[0])  # acilista isaret yenilenir
 

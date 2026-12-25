@@ -61,7 +61,7 @@ def _seed(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
 def _private(password: str, kdf: Dict):
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     if kdf.get("name") != "scrypt" or int(kdf["n"]) < MIN_N:
-        raise BackupError("yedek anahtar parametreleri gecersiz/zayif")
+        raise BackupError("yedek anahtar parametreleri geçersiz/zayıf")
     return X25519PrivateKey.from_private_bytes(_seed(password, _unb64(kdf["salt"]), int(kdf["n"]), int(kdf["r"]),
                                                      int(kdf["p"])))
 
@@ -98,7 +98,7 @@ def load_key(data_dir: Path) -> Optional[Dict]:
         return None
     info = json.loads(p.read_text(encoding="utf-8"))
     if info.get("format") != FORMAT + "-key":
-        raise BackupError("backup_key.json bicimi taninmadi")
+        raise BackupError("backup_key.json biçimi tanınmadı")
     return info
 
 
@@ -196,20 +196,20 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Dict:
 
     with open(src, "rb") as fi:
         if fi.read(10) != b"ORIONBAK1\n":
-            raise BackupError("bu dosya bir ORION yedegi degil")
+            raise BackupError("bu dosya bir ORION yedeği değil")
         (hl,) = struct.unpack(">I", fi.read(4))
         if hl > 1 << 16:
-            raise BackupError("bozuk baslik")
+            raise BackupError("bozuk başlık")
         hb = fi.read(hl)
         try:
             h = json.loads(hb)
         except ValueError:
-            raise BackupError("bozuk baslik (dosya yarim/oynanmis)") from None
+            raise BackupError("bozuk başlık (dosya yarım/oynanmış)") from None
         if not isinstance(h, dict) or h.get("format") != FORMAT or h.get("version") != VERSION:
-            raise BackupError("yedek bicimi/surumu taninmadi")
+            raise BackupError("yedek biçimi/sürümü tanınmadı")
         priv = _private(password, h["kdf"])
         if _raw_pub(priv.public_key()) != _unb64(h["pub"]):
-            raise BackupError("yedek parolasi yanlis")
+            raise BackupError("yedek parolası yanlış")
         shared = priv.exchange(X25519PublicKey.from_public_bytes(_unb64(h["eph"])))
         k = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"orion-backup-v1" + hb).derive(shared)
         aes = AESGCM(k)
@@ -220,7 +220,7 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Dict:
                 if not raw:
                     break
                 if done:
-                    raise BackupError("son parcadan sonra veri var (dosya oynanmis)")
+                    raise BackupError("son parçadan sonra veri var (dosya oynanmış)")
                 (n,) = struct.unpack(">I", raw)
                 ct = fi.read(n)
                 for last in (False, True):
@@ -231,10 +231,10 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Dict:
                     except InvalidTag:
                         continue
                 else:
-                    raise BackupError("yedek bozuk ya da oynanmis (dogrulama basarisiz)")
+                    raise BackupError("yedek bozuk ya da oynanmış (doğrulama başarısız)")
                 i += 1
         if not done:
-            raise BackupError("yedek eksik (son parca yok; dosya yarim kopyalanmis)")
+            raise BackupError("yedek eksik (son parça yok; dosya yarım kopyalanmış)")
     return h
 
 
@@ -252,7 +252,7 @@ def backups(out_dir: Path) -> List[Path]:
 def create(data_dir: Path, env_file: Optional[Path], out_dir: Path, keep: int = KEEP, now=None) -> Dict:
     info = load_key(data_dir)
     if info is None:
-        raise BackupError("yedek anahtari kurulmamis: python main.py yedek kur")
+        raise BackupError("yedek anahtarı kurulmamış: python main.py yedek kur")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = (now or dt.datetime.now(dt.timezone.utc)).strftime("%Y%m%d-%H%M")
@@ -272,9 +272,52 @@ def _safe_members(z: zipfile.ZipFile) -> List[zipfile.ZipInfo]:
     for m in z.infolist():
         p = Path(m.filename)
         if p.is_absolute() or ".." in p.parts or not (p.parts and (p.parts[0] == "data" or m.filename == ".env")):
-            raise BackupError(f"yedekte guvensiz yol: {m.filename}")
+            raise BackupError(f"yedekte güvensiz yol: {m.filename}")
         out.append(m)
     return out
+
+
+def rehearse(src: Path, password: str, data_dir: Path) -> Dict:
+    """Prova: yedek GECICI klasore acilir, veritabanlari denetlenir ve sayilir, klasor silinir. data/ ve .env'ye
+    dokunulmaz. Sayilar yedek anina aittir; bot sonradan yazdigi icin bugunku sayi daha buyuk olabilir."""
+    def count(db: Path, tables) -> Dict[str, Optional[int]]:
+        out: Dict[str, Optional[int]] = {}
+        c = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            for t in tables:
+                try:
+                    out[t] = c.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]  # nosec B608 - ad sqlite_master'dan
+                except sqlite3.Error:
+                    out[t] = None
+        finally:
+            c.close()
+        return out
+
+    dbs = []
+    with tempfile.TemporaryDirectory() as td:
+        zp, stage = Path(td) / "y.zip", Path(td) / "acik"
+        h = decrypt_file(Path(src), zp, password)
+        with zipfile.ZipFile(zp) as z:
+            members = _safe_members(z)
+            z.extractall(stage, members)
+        zp.unlink()
+        for db in sorted((stage / "data").rglob("*.sqlite3")) if (stage / "data").is_dir() else []:
+            rel = db.relative_to(stage / "data")
+            try:
+                c = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+                try:
+                    ok = c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+                    names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+                finally:
+                    c.close()
+            except sqlite3.Error:
+                ok, names = False, []
+            live = Path(data_dir) / rel
+            dbs.append({"name": str(rel), "ok": ok, "rows": count(db, names) if ok else {},
+                        "now": count(live, names) if live.exists() else None})
+        env = (stage / ".env").is_file()
+    return {"created": h.get("created"), "files": len(members), "env": env, "dbs": dbs,
+            "ok": env and bool(dbs) and all(d["ok"] for d in dbs)}
 
 
 def restore(src: Path, password: str, base: Path, data_dir: Path, now=None) -> Dict:

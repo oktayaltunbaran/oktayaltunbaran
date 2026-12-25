@@ -43,8 +43,8 @@
 </svg>
 <header class="top">
   <button id="back" class="back hidden" aria-label="Geri"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
-  <div id="title" class="brand">ORION</div>
-  <button id="health-btn" class="hbtn" aria-label="Bot sağlığı"><span id="mode" class="badge">…</span><span id="dot" class="dot" title="bağlantı"></span></button>
+  <h1 id="title" class="brand">ORION</h1>
+  <button id="health-btn" class="hbtn"><span class="sr">Bot sağlığı: </span><span id="mode" class="badge">…</span><span id="dot" class="dot" title="bağlantı"></span></button>
   <span id="clock" class="muted small"></span>
 </header>
 <div id="update" class="updbar hidden"><span>Yeni sürüm hazır.</span><button id="update-go" class="btn small">Yenile</button></div>
@@ -54,7 +54,7 @@
 <main>
   <!-- ======================================================== ANA SAYFA -->
   <section id="tab-home" class="tab active">
-    <div id="home-bal" class="card pf-card" role="button" tabindex="0" aria-label="Bakiye ayrıntısı">
+    <div id="home-bal" class="card pf-card" role="button" tabindex="0">
       <div class="pf-left">
         <div class="pf-l">Toplam bakiye <span id="home-kind"></span></div>
         <div id="home-equity" class="pf-big"><span class="skel"></span></div>
@@ -369,17 +369,17 @@
     </div>
   </section>
 </main>
-<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
-  <div class="sheet">
-    <h3 id="modal-title"></h3>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div id="modal-sheet" class="sheet" tabindex="-1">
+    <h2 id="modal-title"></h2>
     <div id="modal-body"></div>
-    <input id="modal-input" class="hidden" autocomplete="off" autocapitalize="characters">
+    <input id="modal-input" class="hidden" aria-labelledby="modal-title" autocomplete="off" autocapitalize="characters">
     <div class="modal-btns"><button id="modal-cancel" class="btn">Vazgeç</button><button id="modal-ok" class="btn primary">Onayla</button></div>
   </div>
 </div>
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<nav class="tabs">
+<nav class="tabs" aria-label="Ana menü">
   <button data-tab="home" class="active"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Ana Sayfa</span></button>
   <button data-tab="portfolio"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>İşlemler</span></button>
   <button data-tab="markets"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Piyasa</span></button>

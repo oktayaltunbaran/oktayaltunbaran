@@ -43,7 +43,8 @@ button { font-family: inherit; }
 .top { position: sticky; top: 0; z-index: 21; display: flex; align-items: center; gap: 12px; height: var(--top);
   padding: max(8px, env(safe-area-inset-top)) 16px 0; border-bottom: 1px solid var(--line);
   background: linear-gradient(rgba(7,10,24,.84), rgba(7,10,24,.93)), url("/img/orion-hero.jpg") center 90% / cover, var(--bg); }
-.brand { font-weight: 800; letter-spacing: 1.5px; background: linear-gradient(90deg, var(--accent), var(--cyan));
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.brand { margin: 0; font-size: inherit; font-weight: 800; letter-spacing: 1.5px; background: linear-gradient(90deg, var(--accent), var(--cyan));
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 #clock { margin-left: auto; font-variant-numeric: tabular-nums; }
 .back { background: none; border: 0; color: var(--text); padding: 0; margin: -8px 0 -8px -12px; min-width: var(--tap); min-height: var(--tap); }
@@ -72,6 +73,7 @@ body.stale main { opacity: .55; filter: grayscale(.6); }
 .card-h { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .card-h .meta { flex-basis: 100%; }
 .help-btn { background: none; border: 0; padding: 0; margin: -10px 0; min-width: var(--tap); min-height: var(--tap); color: var(--muted); }
+.sec > .help-btn { float: right; margin: 0 -10px 0 0; }
 .help-btn b { display: inline-block; width: 24px; line-height: 22px; border: 1px solid var(--line); border-radius: 50%; font-size: var(--fs-s); }
 .sec > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin: -10px 0; cursor: pointer; list-style: none; }
 .sec > summary::after { content: "▸"; margin-left: auto; color: var(--muted); } .sec[open] > summary::after { content: "▾"; } .sec[open] > summary { margin-bottom: 0; }
@@ -178,7 +180,7 @@ select, .search, .ticket input, .sheet input, .vault input[type=password] { back
 .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.65); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--solid); border-top: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; width: 100%; max-width: 560px; max-height: 85vh; overflow-y: auto;
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
-.sheet h3 { color: var(--text); font-size: var(--fs-num); margin: 0 0 12px; }
+.sheet h2 { color: var(--text); font-size: var(--fs-num); margin: 0 0 12px; }
 .modal-btns { display: flex; gap: 12px; margin-top: 16px; } .modal-btns .btn { flex: 1; }
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 50; background: var(--solid); border: 1px solid var(--accent);
   border-radius: var(--r-s); padding: 12px; font-size: var(--fs-s); white-space: pre-line; }

@@ -37,7 +37,7 @@ class TradesMixin:
                 st = self.broker.close_position(t)
                 self.finalize(t, st.exit_price, _why(st, "ST-DONUS"))
             except Exception as e:  # noqa: BLE001
-                self.notify_error("supertrend cikisi", e)
+                self.notify_error("supertrend çıkışı", e)
                 self.storage.update_trade(t)
             return
         new_sl = self.strategy.st_stop(an.st_line, an.atr, t.side)
@@ -54,11 +54,11 @@ class TradesMixin:
             t.sl = new_sl
             t.meta.setdefault("stops", []).append([now_ms(), old, new_sl])   # yalniz kayit (islem ayrintisi)
             self.storage.update_trade(t)
-            self.notify(f"🔁 {esc(t.symbol)} iz suren stop: <code>{fmt.px(old)}</code> → <code>{fmt.px(new_sl)}</code>",
+            self.notify(f"🔁 {esc(t.symbol)} iz süren stop: <code>{fmt.px(old)}</code> → <code>{fmt.px(new_sl)}</code>",
                         silent=True)
         except Exception as e:  # noqa: BLE001
             self.storage.update_trade(t)
-            self.notify_error("stop tasima", e)
+            self.notify_error("stop taşıma", e)
 
     def execute(self, an: Analysis) -> Optional[Trade]:
         s = an.signal
@@ -67,16 +67,16 @@ class TradesMixin:
         open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         if any(t.symbol == s.symbol for t in open_now):
             self.storage.log_signal(s.symbol, s.side, "skipped_open_position")
-            self.notify(f"⛔ {esc(s.symbol)} icin zaten acik pozisyon var; yeni islem acilmadi.")
+            self.notify(f"⛔ {esc(s.symbol)} için zaten açık pozisyon var; yeni işlem açılmadı.")
             return None
         if len(open_now) >= self.cfg.max_open_positions:
             self.storage.log_signal(s.symbol, s.side, "skipped_max_positions")
-            self.notify(f"⛔ Acik pozisyon limiti dolu ({self.cfg.max_open_positions}); islem acilmadi.")
+            self.notify(f"⛔ Açık pozisyon limiti dolu ({self.cfg.max_open_positions}); işlem açılmadı.")
             return None
         guard, _ = self.guards()
         if not guard.allowed:
             self.storage.log_signal(s.symbol, s.side, "skipped_guard", guard.reason)
-            self.notify(f"⛔ Islem acilmadi: {esc(guard.reason)}")
+            self.notify(f"⛔ İşlem açılmadı: {esc(guard.reason)}")
             return None
         unsafe: Optional[str] = None
         try:
@@ -84,7 +84,7 @@ class TradesMixin:
             d = 1 if s.side == "long" else -1
             drift_r = d * (price - s.entry_ref) / s.sl_dist
             if drift_r > 0.5:
-                raise RiskReject(f"Fiyat sinyalden bu yana lehte {drift_r:.2f}R kacti; R:R bozuldu")
+                raise RiskReject(f"Fiyat sinyalden bu yana lehte {drift_r:.2f}R kaçtı; R:R bozuldu")
             if drift_r < -0.5:
                 raise RiskReject(f"Fiyat sinyalden bu yana aleyhte {drift_r:.2f}R gitti; kurulum bozuldu")
             plan = self.plan_for(s.symbol, s.side, s.sl_dist, entry=price)
@@ -96,19 +96,19 @@ class TradesMixin:
             res = self.broker.open_position(s.symbol, s.side, plan, sl_dist, tp_dist)
         except RiskReject as e:
             self.storage.log_signal(s.symbol, s.side, "risk_reject", str(e))
-            self.notify(f"⛔ Islem acilmadi: {esc(e)}")
+            self.notify(f"⛔ İşlem açılmadı: {esc(e)}")
             return None
         except UnprotectedPosition as e:  # pozisyon borsada: unutma, kaydet; izleme kapanana kadar dener
             log.critical("UnprotectedPosition: %s", e)
             res, unsafe = e.res, str(e)
         except ExecutionError as e:
             self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
-            self.notify(f"🚨 <b>Yurutme hatasi</b>: {esc(e)}")
+            self.notify(f"🚨 <b>Yürütme hatası</b>: {esc(e)}")
             log.error("ExecutionError: %s", e)
             return None
         except Exception as e:  # noqa: BLE001
             self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
-            self.notify_error("islem acma", e)
+            self.notify_error("işlem açma", e)
             return None
 
         mi = self.broker.market_info(s.symbol)
@@ -139,8 +139,8 @@ class TradesMixin:
         self.storage.insert_trade(t)
         self.storage.log_signal(s.symbol, s.side, "opened", {"trade_id": t.id})
         if unsafe is not None:
-            self.notify(f"🚨🚨 <b>{esc(s.symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nIslem kaydedildi; bot kapatmayi "
-                        "yeniden deneyecek. Borsa uygulamasindan elle kontrol edin!")
+            self.notify(f"🚨🚨 <b>{esc(s.symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nİşlem kaydedildi; bot kapatmayı "
+                        "yeniden deneyecek. Borsa uygulamasından elle kontrol edin!")
             return t
         self.notify(fmt.trade_open_text(t, self.broker.name))
         return t
@@ -173,7 +173,7 @@ class TradesMixin:
                 old_tp = t.tp
                 note = self.broker.retarget_tp(t, new_tp)
             except Exception as e:  # noqa: BLE001
-                lines.append(f"⚠️ {esc(t.symbol)}: hedef guncellenemedi, eski hedef ({fmt.px(t.tp)}) gecerli: {esc(e)}")
+                lines.append(f"⚠️ {esc(t.symbol)}: hedef güncellenemedi, eski hedef ({fmt.px(t.tp)}) geçerli: {esc(e)}")
                 log.warning("hedef guncelleme %s: %s", t.symbol, e)
                 continue
             t.meta["tp_roi_pct"] = c.tp_roi_pct
@@ -185,10 +185,10 @@ class TradesMixin:
             lines.append(f"{fmt.side_label(t.side)} <b>{esc(t.symbol)}</b>: {fmt.px(old_tp)} → <b>{fmt.px(new_tp)}</b>"
                          + (f" · {esc(note)}" if note else ""))
         if lines:
-            head = (f"🎯 <b>Hedef guncellendi</b> (ayar: %{fmt.g(c.tp_roi_pct)} ROI; onceki hedefler "
+            head = (f"🎯 <b>Hedef güncellendi</b> (ayar: %{fmt.g(c.tp_roi_pct)} ROI; önceki hedefler "
                     f"%{', %'.join(sorted(froms))} idi)"
-                    if n else "🎯 Hedef guncelleme")
-            self.notify("\n".join([head] + lines + ["Stoplar ve miktarlar degismedi."]))
+                    if n else "🎯 Hedef güncelleme")
+            self.notify("\n".join([head] + lines + ["Stoplar ve miktarlar değişmedi."]))
         return n
 
     # ------------------------------------------------------------ monitor
@@ -235,9 +235,9 @@ class TradesMixin:
                             t.meta.setdefault("stops", []).append([now_ms(), t.sl, new_sl])   # yalniz kayit
                             t.sl = new_sl
                             t.breakeven_done = 1
-                            self.notify(f"🛡 {esc(t.symbol)} stop basabase tasindi: <code>{fmt.px(new_sl)}</code>")
+                            self.notify(f"🛡 {esc(t.symbol)} stop başabaşa taşındı: <code>{fmt.px(new_sl)}</code>")
                         except Exception as e:  # noqa: BLE001
-                            self.notify_error("stop tasima", e)
+                            self.notify_error("stop taşıma", e)
             # Zaman stopu
             held = (now_ms() - (t.opened_bar_ts + self.cfg.timeframe_ms)) // self.cfg.timeframe_ms
             if self.cfg.max_hold_candles > 0 and held >= self.cfg.max_hold_candles:
@@ -276,25 +276,25 @@ class TradesMixin:
     def approve_pending(self, pid: str) -> tuple:
         p = self.pending.pop(pid, None)
         if p is None:
-            return False, "Bu sinyal artik gecerli degil (onaylandi, gecildi veya suresi doldu)."
+            return False, "Bu sinyal artık geçerli değil (onaylandı, geçildi veya süresi doldu)."
         an: Analysis = p["an"]
         if time.time() - p["created"] > self.cfg.confirm_timeout_min * 60:
             self.storage.log_signal(an.symbol, an.signal.side, "expired")
-            return False, "Onay suresi dolmus."
+            return False, "Onay süresi dolmuş."
         if p.get("msg_id"):
-            self.tg.edit(p["msg_id"], f"⏳ {esc(an.symbol)} {an.signal.side} onaylandi, emir gonderiliyor…")
+            self.tg.edit(p["msg_id"], f"⏳ {esc(an.symbol)} {an.signal.side} onaylandı, emir gönderiliyor…")
         t = self.execute(an)
-        return (t is not None), ("Pozisyon acildi." if t is not None else "Pozisyon acilmadi (gerekce mesajda).")
+        return (t is not None), ("Pozisyon açıldı." if t is not None else "Pozisyon açılmadı (gerekçe mesajda).")
 
     def reject_pending(self, pid: str) -> tuple:
         p = self.pending.pop(pid, None)
         if p is None:
-            return False, "Bu sinyal artik gecerli degil."
+            return False, "Bu sinyal artık geçerli değil."
         an: Analysis = p["an"]
         self.storage.log_signal(an.symbol, an.signal.side, "user_skip")
         if p.get("msg_id"):
-            self.tg.edit(p["msg_id"], f"❌ <s>{esc(an.symbol)} {an.signal.side}</s> — gecildi")
-        return True, "Sinyal gecildi."
+            self.tg.edit(p["msg_id"], f"❌ <s>{esc(an.symbol)} {an.signal.side}</s> — geçildi")
+        return True, "Sinyal geçildi."
 
     def expire_pending(self) -> None:
         lim = self.cfg.confirm_timeout_min * 60
@@ -303,7 +303,7 @@ class TradesMixin:
             an = p["an"]
             self.storage.log_signal(an.symbol, an.signal.side, "expired")
             if p.get("msg_id"):
-                self.tg.edit(p["msg_id"], f"⌛ {esc(an.symbol)} {an.signal.side} sinyalinin onay suresi doldu.")
+                self.tg.edit(p["msg_id"], f"⌛ {esc(an.symbol)} {an.signal.side} sinyalinin onay süresi doldu.")
 
     def _closable(self) -> List[Trade]:
         """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
@@ -325,14 +325,14 @@ class TradesMixin:
     def close_trade(self, trade_id: int) -> tuple:
         t = next((x for x in self._closable() if x.id == trade_id), None)
         if t is None:
-            return False, "Bu pozisyon acik degil (zaten kapanmis olabilir)."
+            return False, "Bu pozisyon açık değil (zaten kapanmış olabilir)."
         ok, err, _ = self._close_one(t)
-        return (True, f"{t.symbol} kapatildi.") if ok else (False, f"{t.symbol} kapatilamadi: {err}")
+        return (True, f"{t.symbol} kapatıldı.") if ok else (False, f"{t.symbol} kapatılamadı: {err}")
 
     def close_many(self, trades: List[Trade]) -> tuple:
         """Telegram + panel + acil durdurma icin ortak toplu kapatma; sonuc ozeti her zaman doner."""
         if not trades:
-            return False, "Acik pozisyon yok."
+            return False, "Açık pozisyon yok."
         done, net, fails = 0, 0.0, []
         for t in trades:
             ok, err, pnl = self._close_one(t)
@@ -341,13 +341,13 @@ class TradesMixin:
                 net += pnl
             else:
                 fails.append(f"❌ {esc(t.symbol)}: {esc(err)}")
-        head = ("✅" if not fails else "⚠️") + f" <b>{done}/{len(trades)} pozisyon kapatildi</b> · net {fmt.usd(net)} USDT"
-        tail = ("\n" + "\n".join(fails) + "\nKapanmayanlar acik ve stoplari duruyor; /kapat ile tekrar deneyin.") \
+        head = ("✅" if not fails else "⚠️") + f" <b>{done}/{len(trades)} pozisyon kapatıldı</b> · net {fmt.usd(net)} USDT"
+        tail = ("\n" + "\n".join(fails) + "\nKapanmayanlar açık ve stopları duruyor; /kapat ile tekrar deneyin.") \
             if fails else ""
         return not fails, head + tail
 
     def emergency_stop(self, close_all: bool) -> tuple:
-        """ACIL DURDURMA: yeni islem yok, oto islem kapali, bekleyen onaylar iptal;
+        """ACİL DURDURMA: yeni islem yok, oto islem kapali, bekleyen onaylar iptal;
         istenirse tum pozisyonlar piyasadan kapatilir. Borsadaki stoplar acik
         pozisyonlari korumaya devam eder (kapatilmazsa)."""
         self.storage.set("paused", True)
@@ -360,14 +360,14 @@ class TradesMixin:
             self._close_open()
         left = len([t for t in self.storage.open_trades() if t.mode == self.broker.mode])
         self.notify(
-            "🚨 <b>ACIL DURDURMA</b>\n⏸ Yeni islemler durduruldu · 🖐 oto islem kapatildi · "
+            "🚨 <b>ACİL DURDURMA</b>\n⏸ Yeni işlemler durduruldu · 🖐 oto işlem kapatıldı · "
             f"{n_pending} bekleyen onay iptal edildi"
-            + (f"\n{open_before - left}/{open_before} pozisyon kapatildi" if close_all else
-               f"\nAcik pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
-            + ("\n⚠️ Kapatilamayan pozisyon var, borsayi kontrol edin!" if close_all and left else "")
-            + "\nSurdurmek icin: /devam"
+            + (f"\n{open_before - left}/{open_before} pozisyon kapatıldı" if close_all else
+               f"\nAçık pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
+            + ("\n⚠️ Kapatılamayan pozisyon var, borsayı kontrol edin!" if close_all and left else "")
+            + "\nSürdürmek için: /devam"
         )
-        return (not close_all or left == 0), "Acil durdurma uygulandi." + (f" {left} pozisyon kapatilamadi!" if left and close_all else "")
+        return (not close_all or left == 0), "Acil durdurma uygulandı." + (f" {left} pozisyon kapatılamadı!" if left and close_all else "")
 
     def publish_pending(self) -> None:
         lim = self.cfg.confirm_timeout_min * 60
@@ -396,7 +396,7 @@ class TradesMixin:
             positions = self.broker.all_positions()
         except Exception as e:  # noqa: BLE001
             self.reconciled = False
-            self.notify_error("uzlastirma", e)
+            self.notify_error("uzlaştırma", e)
             return False
         known = {(t.symbol, t.side) for t in self.storage.open_trades() if t.mode == "live"}
         on_ex = {(p["symbol"], p["side"]) for p in positions}
@@ -406,10 +406,10 @@ class TradesMixin:
         self.storage.set("blocked_symbols", blocked)
         for sym, side in unknown:
             if sym not in previous:  # yalnizca YENI durumlar bildirilir
-                self.notify(f"⚠️ Borsada botun bilmedigi bir {esc(side)} {esc(sym)} pozisyonu var. "
-                            "Bot ona dokunmaz; bu coinde yeni islem acilmaz (kilit, pozisyon kapaninca kalkar).")
+                self.notify(f"⚠️ Borsada botun bilmediği bir {esc(side)} {esc(sym)} pozisyonu var. "
+                            "Bot ona dokunmaz; bu coinde yeni işlem açılmaz (kilit, pozisyon kapanınca kalkar).")
         for sym in sorted(previous - set(blocked)):
-            self.notify(f"✅ {esc(sym)} kilidi kalkti (bilinmeyen pozisyon kapanmis).", silent=True)
+            self.notify(f"✅ {esc(sym)} kilidi kalktı (bilinmeyen pozisyon kapanmış).", silent=True)
         first = not self.reconciled
         self.reconciled = True
         if first:

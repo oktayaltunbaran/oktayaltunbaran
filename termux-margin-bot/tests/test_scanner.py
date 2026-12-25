@@ -137,7 +137,7 @@ class TestDetectors(unittest.TestCase):
         self.assertIsNone(oi_hit(5.0, 1.0, P))
         h = oi_hit(35.0, 4.0, P)
         self.assertEqual(h.direction, BULL)
-        self.assertIn("ayni yonde", h.evidence["yorum"])
+        self.assertIn("aynı yönde", h.evidence["yorum"])
 
     def test_short_series_returns_nothing(self):
         self.assertEqual(detect_all(flat(50), P), [])
@@ -180,7 +180,7 @@ class FakeScanEx:
     def fetch_ohlcv(self, sym, tf, since=None, limit=None):
         key = sym.split(":")[0]
         if key == "BAD/USDT":
-            raise RuntimeError("borsa hatasi")
+            raise RuntimeError("borsa hatası")
         return [c for c in self.series[key] if since is None or c[0] >= since][: limit or 300]
 
     def fetch_open_interest_history(self, sym, tf, limit=None):
@@ -236,17 +236,17 @@ class TestScannerService(unittest.TestCase):
         self.assertEqual(sc.alerts.qsize(), 1)
         msg = sc.alerts.get_nowait()
         self.assertIn("ETH", msg)
-        self.assertIn("islem sinyali degildir", msg)
+        self.assertIn("işlem sinyali değildir", msg)
         sc.scan_once()  # ayni mum, ayni bulgular -> yeni uyari yok
         self.assertEqual(sc.alerts.qsize(), 0)
 
     def test_failure_keeps_previous_results(self):
         sc, ex, cfg = scanner(scan_min_volume_usd=1e7)
         sc.scan_once()
-        ex.fetch_tickers = lambda: (_ for _ in ()).throw(RuntimeError("ag yok"))
+        ex.fetch_tickers = lambda: (_ for _ in ()).throw(RuntimeError("ağ yok"))
         snap = sc.scan_once()
         self.assertTrue(snap["results"])  # onceki sonuc korunur
-        self.assertIn("ag yok", snap["error"])
+        self.assertIn("ağ yok", snap["error"])
 
     def test_thread_start_stop(self):
         sc, ex, cfg = scanner(scan_min_volume_usd=1e7)
@@ -262,7 +262,7 @@ class TestScannerService(unittest.TestCase):
 
     def test_alert_text_escapes(self):
         txt = alert_text([{"symbol": "<b>X</b>/USDT", "bias": BULL, "score": 3.0,
-                           "hits": [{"label": "Kirilim", "type": "breakout"}]}], "1h", 1)
+                           "hits": [{"label": "Kırılım", "type": "breakout"}]}], "1h", 1)
         self.assertNotIn("<b>X</b>", txt)
 
 
@@ -279,10 +279,10 @@ class TestEngineAndPanel(unittest.TestCase):
         eng = Engine(cfg, tg=tg, md=object(), storage=st, broker=type("B", (), {"mode": "paper"})())
         eng.scanner = sc
         eng.drain_scanner_alerts()
-        self.assertIn("Tarayici", tg.sent[-1]["text"])
+        self.assertIn("Tarayıcı", tg.sent[-1]["text"])
         self.assertTrue(tg.sent[-1]["silent"])
         eng.cmd_tara([])
-        self.assertIn("cift tarandi", tg.sent[-1]["text"])
+        self.assertIn("çift tarandı", tg.sent[-1]["text"])
 
     def test_dashboard_endpoint(self):
         from dashboard.api import DashboardAPI

@@ -353,7 +353,7 @@ class LiveFeed:
             while not self._stop.is_set() and self.active:
                 # Telefonda goruldu: el sikismasi tamam ama veri hic gelmeyen adreste sonsuza kadar kalinmasin
                 if time.monotonic() - last_data > WS_SILENT:
-                    raise TimeoutError(f"{WS_SILENT:g} sn veri yok (sessiz baglanti)")
+                    raise TimeoutError(f"{WS_SILENT:g} sn veri yok (sessiz bağlantı)")
                 msg = ws.recv()
                 if msg is None:
                     continue

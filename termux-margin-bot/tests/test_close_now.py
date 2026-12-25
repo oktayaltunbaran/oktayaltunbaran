@@ -33,7 +33,7 @@ class TestCloseNow(unittest.TestCase):
         h = opened()
         cmd(h, "/pozisyon")
         txt = h.tg.texts()
-        self.assertIn("Simdi kapatirsan", txt)
+        self.assertIn("Şimdi kapatırsan", txt)
         self.assertIn("komisyon + kayma dahil", txt)
         self.assertIn("% ROI", txt)
 

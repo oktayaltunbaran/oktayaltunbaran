@@ -72,24 +72,24 @@ def _dur(s: float) -> str:
 
 def report(s: Dict[str, Any], mode: str) -> str:
     if not s["n"]:
-        return (f"{mode} modunda sinyal fiyati kayitli islem yok (meta.signal_close). "
-                "Olcum icin en az birkac islem gerekir; veri uydurulmaz.")
-    L = [f"ALIM GECIKMESI · {mode} · {s['n']} islem ({s['closed']} kapanmis)", "",
-         f"Sinyal mumu kapanisindan girise: ortanca {_dur(s['delay_median_s'])}, en uzun {_dur(s['delay_max_s'])}",
-         f"Gecikmenin fiyat etkisi (kayma haric): toplam {fmt.usd(-s['drift_usd_sum'])} $ · "
-         f"ortalama {fmt.pct(-s['drift_pct_mean'])} · aleyhte {s['adverse']}/{s['n']} islem",
-         f"Simule kayma (paper SLIPPAGE_PCT): toplam {fmt.usd(-s['slip_usd_sum'])} $",
-         f"Kapanmis islemlerin net K/Z toplami: {fmt.usd(s['pnl_sum'])} $", "",
-         "Gecikme grubu | islem | ort. fiyat etkisi | kapanan | ort. K/Z | kazanan"]
+        return (f"{mode} modunda sinyal fiyatı kayıtlı işlem yok (meta.signal_close). "
+                "Ölçüm için en az birkaç işlem gerekir; veri uydurulmaz.")
+    L = [f"ALIM GECİKMESİ · {mode} · {s['n']} işlem ({s['closed']} kapanmış)", "",
+         f"Sinyal mumu kapanışından girişe: ortanca {_dur(s['delay_median_s'])}, en uzun {_dur(s['delay_max_s'])}",
+         f"Gecikmenin fiyat etkisi (kayma hariç): toplam {fmt.usd(-s['drift_usd_sum'])} $ · "
+         f"ortalama {fmt.pct(-s['drift_pct_mean'])} · aleyhte {s['adverse']}/{s['n']} işlem",
+         f"Simüle kayma (paper SLIPPAGE_PCT): toplam {fmt.usd(-s['slip_usd_sum'])} $",
+         f"Kapanmış işlemlerin net K/Z toplamı: {fmt.usd(s['pnl_sum'])} $", "",
+         "Gecikme grubu | işlem | ort. fiyat etkisi | kapanan | ort. K/Z | kazanan"]
     for b in s["buckets"]:
         if not b["n"]:
             continue
         L.append(f"{b['label']} | {b['n']} | {fmt.usd(-b['drift_usd_mean'])} $ ({fmt.pct(-b['drift_pct_mean'])}) | "
                  f"{b['closed']} | " + (f"{fmt.usd(b['pnl_mean'])} $" if b["pnl_mean"] is not None else "—")
                  + " | " + (f"%{b['win'] * 100:.0f}" if b["win"] is not None else "—"))
-    L += ["", "Fiyat etkisi: eksi = gecikme yuzunden daha kotu giris, arti = daha iyi giris.",
-          "Not: bu fark islemin K/Z'sine birebir eklenmez (TP/SL girise gore kurulur); gruplar arasi K/Z farki",
-          "gozlemseldir, az islemde rastlantiyla olusabilir."]
+    L += ["", "Fiyat etkisi: eksi = gecikme yüzünden daha kötü giriş, artı = daha iyi giriş.",
+          "Not: bu fark işlemin K/Z'sine birebir eklenmez (TP/SL girişe göre kurulur); gruplar arası K/Z farkı",
+          "gözlemseldir, az işlemde rastlantıyla oluşabilir."]
     return "\n".join(L)
 
 
@@ -118,4 +118,4 @@ def parse_since(tokens: List[str]) -> Optional[int]:
 def since_label(ms: int) -> str:
     from datetime import datetime, timezone
     tr = datetime.fromtimestamp((ms + TR_OFFSET_MS) / 1000, tz=timezone.utc).strftime("%d.%m %H:%M")
-    return f"{fmt.utc_str(ms)} (Turkiye {tr}) sonrasi acilan islemler"
+    return f"{fmt.utc_str(ms)} (Türkiye {tr}) sonrası açılan işlemler"

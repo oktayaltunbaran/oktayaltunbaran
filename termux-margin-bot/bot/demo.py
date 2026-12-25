@@ -50,7 +50,7 @@ MAX_DEPOSIT = 1_000_000.0
 MAX_LEVERAGE = 20
 MIN_LIQ_GAP = 0.0  # stop likidasyonun "icinde" olmali (long: sl > liq)
 
-REASONS = {"manual": "elle kapatildi", "sl": "stop", "tp": "hedef", "liq": "LIKIDASYON"}
+REASONS = {"manual": "elle kapatıldı", "sl": "stop", "tp": "hedef", "liq": "LİKİDASYON"}
 
 
 class DemoError(ValueError):
@@ -75,7 +75,7 @@ class DemoAccount:
         self.conn.executescript(SCHEMA)
         self.conn.commit()
         if self._get("cash") is None:
-            self._deposit(START_BALANCE, "baslangic bakiyesi")
+            self._deposit(START_BALANCE, "başlangıç bakiyesi")
 
     # ------------------------------------------------------------ yardimcilar
     @property
@@ -84,7 +84,7 @@ class DemoAccount:
 
     def _check_enabled(self) -> None:
         if not self.enabled:
-            raise DemoError("Demo hesap canli modda kapalidir.")
+            raise DemoError("Demo hesap canlı modda kapalıdır.")
 
     def _ms(self) -> int:
         return int(self.now() * 1000)
@@ -123,9 +123,9 @@ class DemoAccount:
     def deposit(self, amount: float) -> Dict[str, Any]:
         self._check_enabled()
         if not (1 <= amount <= MAX_DEPOSIT):
-            raise DemoError(f"Tutar 1 ile {MAX_DEPOSIT:,.0f} USDT arasinda olmali.")
+            raise DemoError(f"Tutar 1 ile {MAX_DEPOSIT:,.0f} USDT arasında olmalı.")
         with self.lock:
-            self._deposit(amount, "kullanici ekledi")
+            self._deposit(amount, "kullanıcı ekledi")
             return {"ok": True, "message": f"Demo hesaba {amount:,.2f} USDT eklendi. Bakiye {self.cash:,.2f} USDT."}
 
     def open(self, symbol: str, side: str, margin: float, leverage: int,
@@ -133,46 +133,46 @@ class DemoAccount:
         self._check_enabled()
         cfg = self.cfg
         if side not in ("long", "short"):
-            raise DemoError("Yon long veya short olmali.")
+            raise DemoError("Yön long veya short olmalı.")
         if not (1 <= leverage <= MAX_LEVERAGE):
-            raise DemoError(f"Kaldirac 1-{MAX_LEVERAGE} arasinda olmali.")
+            raise DemoError(f"Kaldıraç 1-{MAX_LEVERAGE} arasında olmalı.")
         if margin < MIN_MARGIN:
-            raise DemoError(f"Marjin en az {MIN_MARGIN:g} USDT olmali.")
+            raise DemoError(f"Marjin en az {MIN_MARGIN:g} USDT olmalı.")
         sym = self.resolve(symbol)
         if not sym:
-            raise DemoError(f"{symbol} icin borsada USDT vadeli islem cifti bulunamadi.")
+            raise DemoError(f"{symbol} için borsada USDT vadeli işlem çifti bulunamadı.")
         with self.lock:
             if len(self.open_positions()) >= MAX_OPEN:
-                raise DemoError(f"Ayni anda en fazla {MAX_OPEN} demo pozisyon acilabilir.")
+                raise DemoError(f"Aynı anda en fazla {MAX_OPEN} demo pozisyon açılabilir.")
             last = float(self.price(sym))
             if not last or last <= 0:
-                raise DemoError("Guncel fiyat alinamadi; tekrar deneyin.")
+                raise DemoError("Güncel fiyat alınamadı; tekrar deneyin.")
             d = 1 if side == "long" else -1
             entry = last * (1 + d * cfg.slippage_pct / 100)  # piyasa emri: aleyhte kayma
             notional = margin * leverage
             qty = notional / entry
             fee = notional * cfg.fee_rate
             if margin + fee > self.free() + 1e-9:
-                raise DemoError(f"Yetersiz bakiye: kullanilabilir {self.free():,.2f} USDT, "
+                raise DemoError(f"Yetersiz bakiye: kullanılabilir {self.free():,.2f} USDT, "
                                 f"gereken {margin + fee:,.2f} (marjin + komisyon). Bakiye ekleyebilirsiniz.")
             liq = liquidation_estimate(side, entry, leverage, cfg.maint_margin_rate)
             if sl is not None:
                 if d * (entry - sl) <= 0:
-                    raise DemoError("Stop, girisin " + ("altinda" if side == "long" else "ustunde") + " olmali.")
+                    raise DemoError("Stop, girişin " + ("altında" if side == "long" else "üstünde") + " olmalı.")
                 if d * (sl - liq) <= MIN_LIQ_GAP:
-                    raise DemoError(f"Stop likidasyon fiyatinin ({liq:.6g}) otesinde; stop hic calismaz.")
+                    raise DemoError(f"Stop likidasyon fiyatının ({liq:.6g}) ötesinde; stop hiç çalışmaz.")
             if tp is not None and d * (tp - entry) <= 0:
-                raise DemoError("Hedef, girisin " + ("ustunde" if side == "long" else "altinda") + " olmali.")
+                raise DemoError("Hedef, girişin " + ("üstünde" if side == "long" else "altında") + " olmalı.")
             ts = self._ms()
             cur = self.conn.execute(
                 "INSERT INTO demo_positions(symbol,side,status,margin,leverage,qty,entry,sl,tp,liq,open_fee,opened_at,checked_at)"
                 " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (sym, side, "open", margin, leverage, qty, entry, sl, tp, liq, fee, ts, ts))
             self._set("cash", self.cash - fee)
-            self._ledger("fee", -fee, f"#{cur.lastrowid} giris komisyonu")
+            self._ledger("fee", -fee, f"#{cur.lastrowid} giriş komisyonu")
             self.conn.commit()
             return {"ok": True, "id": cur.lastrowid,
-                    "message": (f"Demo {side.upper()} {sym.split('/')[0]} acildi: giris {entry:.6g} · "
+                    "message": (f"Demo {side.upper()} {sym.split('/')[0]} açıldı: giriş {entry:.6g} · "
                                 f"{margin:g}$ x {leverage} = {notional:,.0f}$ · liq ~{liq:.6g}")}
 
     def close(self, pos_id: int, price: Optional[float] = None, reason: str = "manual") -> Dict[str, Any]:
@@ -181,7 +181,7 @@ class DemoAccount:
         with self.lock:
             p = self.conn.execute("SELECT * FROM demo_positions WHERE id=? AND status='open'", (pos_id,)).fetchone()
             if p is None:
-                raise DemoError("Acik demo pozisyon bulunamadi (zaten kapanmis olabilir).")
+                raise DemoError("Açık demo pozisyon bulunamadı (zaten kapanmış olabilir).")
             d = 1 if p["side"] == "long" else -1
             if reason == "liq":
                 exit_, fee = p["liq"], 0.0
@@ -190,7 +190,7 @@ class DemoAccount:
                 if price is None:
                     last = float(self.price(p["symbol"]))
                     if not last or last <= 0:
-                        raise DemoError("Guncel fiyat alinamadi; tekrar deneyin.")
+                        raise DemoError("Güncel fiyat alınamadı; tekrar deneyin.")
                     price = last * (1 - d * self.cfg.slippage_pct / 100)  # piyasa emri: aleyhte kayma
                 exit_ = float(price)
                 gross = d * (exit_ - p["entry"]) * p["qty"]
@@ -204,8 +204,8 @@ class DemoAccount:
             self._ledger("pnl", gross - fee, f"#{pos_id} {REASONS.get(reason, reason)}")
             self.conn.commit()
             name = p["symbol"].split("/")[0]
-            msg = (f"Demo {p['side'].upper()} {name} kapandi ({REASONS.get(reason, reason)}): "
-                   f"cikis {exit_:.6g} · net {pnl:+.2f} USDT")
+            msg = (f"Demo {p['side'].upper()} {name} kapandı ({REASONS.get(reason, reason)}): "
+                   f"çıkış {exit_:.6g} · net {pnl:+.2f} USDT")
             return {"ok": True, "message": msg, "pnl": pnl}
 
     # ------------------------------------------------------------ izleme
@@ -226,7 +226,7 @@ class DemoAccount:
                 events.append(ev)
                 if self.notify:
                     try:
-                        self.notify(("🎮💥 " if "LIKIDASYON" in ev else "🎮 ") + ev)
+                        self.notify(("🎮💥 " if "LİKİDASYON" in ev else "🎮 ") + ev)
                     except Exception as e:  # noqa: BLE001
                         log.warning("demo bildirimi: %s", e)
         return events

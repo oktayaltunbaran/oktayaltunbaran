@@ -78,7 +78,7 @@ class TestWeeklyReport(unittest.TestCase):
         for k in ("win_rate", "best", "worst", "max_dd", "net_r", "equity_start"):
             self.assertIsNone(r[k], k)
         txt = views.weekly_text(r)
-        self.assertIn("Kapanan islem 0", txt)
+        self.assertIn("Kapanan işlem 0", txt)
         self.assertIn("—", txt)
         self.assertNotIn("R)", txt)
 
@@ -92,7 +92,7 @@ class TestWeeklyText(unittest.TestCase):
 
     def test_turkish_numbers_and_fields(self):
         txt = views.weekly_text(self.rep(drift={"status": "bant", "n": 14}))
-        self.assertIn("Haftalik rapor", txt)
+        self.assertIn("Haftalık rapor", txt)
         self.assertIn("14.12", txt)
         self.assertIn("20.12", txt)
         self.assertIn("+1.213,50", txt)
@@ -101,27 +101,27 @@ class TestWeeklyText(unittest.TestCase):
         self.assertIn("ETH/USDT -21,00", txt)
         self.assertIn("10.000,00", txt)
         self.assertIn("11.213,50", txt)
-        self.assertIn("gecmis bandin icinde", txt)
-        self.assertIn("Gecmis haftalar kar garantisi degildir; ~1.700 islem olmadan kesin sonuc yok.", txt)
+        self.assertIn("geçmiş bandın içinde", txt)
+        self.assertIn("Geçmiş haftalar kâr garantisi değildir; ~1.700 işlem olmadan kesin sonuç yok.", txt)
         self.assertTrue(txt.rstrip().endswith("</i>"))
 
     def test_drift_states(self):
-        self.assertIn("yalniz Supertrend modunda", views.weekly_text(self.rep(drift=None)))
-        self.assertIn("gecersiz", views.weekly_text(self.rep(drift={"status": "bant", "n": 3}, drift_warn=True)))
+        self.assertIn("yalnız Supertrend modunda", views.weekly_text(self.rep(drift=None)))
+        self.assertIn("geçersiz", views.weekly_text(self.rep(drift={"status": "bant", "n": 3}, drift_warn=True)))
 
     def test_backup_line_only_when_set_up(self):
         self.assertNotIn("orionbak", views.weekly_text(self.rep()))
         txt = views.weekly_text(self.rep(backup_on=True, backup_last_day=MON - DAY))
         self.assertIn("20.12.2026", txt)
-        self.assertIn("Bu hafta en yeni .orionbak dosyasini Google Drive'a yukleyin", txt)
+        self.assertIn("Bu hafta en yeni .orionbak dosyasını Google Drive'a yükleyin", txt)
         self.assertIn("Son yedek: —", views.weekly_text(self.rep(backup_on=True)))
 
     def test_extra_sections_hook(self):
         base = views.weekly_text(self.rep())
         self.assertEqual(views.weekly_text(self.rep(), extra_sections=[]), base)
         self.assertEqual(views.weekly_text(self.rep(), extra_sections=["", None]), base)
-        txt = views.weekly_text(self.rep(), extra_sections=["⚖️ Golge: ornek"])
-        self.assertIn("⚖️ Golge: ornek", txt)
+        txt = views.weekly_text(self.rep(), extra_sections=["⚖️ Gölge: örnek"])
+        self.assertIn("⚖️ Gölge: örnek", txt)
         self.assertTrue(txt.rstrip().endswith("</i>"))                  # uyari hep en sonda
 
     def test_symbol_escaped(self):
@@ -131,7 +131,7 @@ class TestWeeklyText(unittest.TestCase):
 
 class TestEngineWeekly(unittest.TestCase):
     def sent(self, h):
-        return [m for m in h.tg.sent if "Haftalik rapor" in m["text"]]
+        return [m for m in h.tg.sent if "Haftalık rapor" in m["text"]]
 
     def test_monday_once_per_iso_week_silent(self):
         h = Harness()
@@ -144,7 +144,7 @@ class TestEngineWeekly(unittest.TestCase):
         s = self.sent(h)
         self.assertEqual(len(s), 1)
         self.assertTrue(s[0]["silent"])
-        self.assertIn("Kapanan islem 2", s[0]["text"])
+        self.assertIn("Kapanan işlem 2", s[0]["text"])
         self.assertIn("+21,00", s[0]["text"])                           # DB ile ayni net
         self.assertEqual(h.st.get("weekly:last"), "2026-W52")
         with mock.patch("bot.engine_upkeep.now_ms", return_value=MON + DAY):  # Sali: yok
@@ -182,9 +182,9 @@ class TestEngineWeekly(unittest.TestCase):
         h.cmd("/haftalik")
         s = self.sent(h)
         self.assertEqual(len(s), 1)
-        self.assertIn("Kapanan islem 1", s[0]["text"])
-        self.assertIn("Sapma bekcisi", s[0]["text"])
-        self.assertNotIn("yalniz Supertrend", s[0]["text"])        # risk modu: gercek durum
+        self.assertIn("Kapanan işlem 1", s[0]["text"])
+        self.assertIn("Sapma bekçisi", s[0]["text"])
+        self.assertNotIn("yalnız Supertrend", s[0]["text"])        # risk modu: gercek durum
 
     def test_backup_line_when_key(self):
         h = Harness()
@@ -197,7 +197,7 @@ class TestEngineWeekly(unittest.TestCase):
         h = Harness(risk_mode="fixed")
         h.cmd("/haftalik")
         txt = self.sent(h)[0]["text"]
-        self.assertIn("yalniz Supertrend modunda", txt)
+        self.assertIn("yalnız Supertrend modunda", txt)
         self.assertNotIn("R)", txt)
 
 

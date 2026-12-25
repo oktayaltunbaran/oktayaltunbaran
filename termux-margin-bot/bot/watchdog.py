@@ -53,9 +53,9 @@ def gap_message(prev_ms: Optional[int], now_ms: int, tf_ms: int, tf: str) -> Opt
     dur = f"{h} sa {m} dk" if h else f"{m} dk"
     hm = datetime.fromtimestamp(prev_ms / 1000, TR_TZ).strftime("%H:%M")
     n = closed_bars_between(prev_ms, now_ms, tf_ms)
-    return (f"🔁 Bot yeniden basladi · yaklasik {dur} kapaliydi (son isaret {hm} TR saati) · "
+    return (f"🔁 Bot yeniden başladı · yaklaşık {dur} kapalıydı (son işaret {hm} TR saati) · "
             f"bu arada kapanan {tf_label(tf)} mum: {n}\n"
-            "kacirilan mumlarda yeni islem acilmadi; acik pozisyonlar kontrol ediliyor")
+            "kaçırılan mumlarda yeni işlem açılmadı; açık pozisyonlar kontrol ediliyor")
 
 
 class AliveMark:
@@ -118,11 +118,11 @@ class Watchdog:
         if self.supervised:
             self._fired = True
             log.error("bekci: %d dk ilerleme yok, yeniden baslatiliyor (os._exit)", mins)
-            self._send(f"⚠️ bot {mins} dk takildi, yeniden baslatiliyor")
+            self._send(f"⚠️ bot {mins} dk takıldı, yeniden başlatılıyor")
             self.exit_fn(1)
         else:
             log.error("bekci: %d dk ilerleme yok (servis disinda; yeniden baslatilmadi)", mins)
-            self._send(f"⚠️ bot {mins} dk takildi (servis disinda calisiyor; yeniden baslatilmadi)")
+            self._send(f"⚠️ bot {mins} dk takıldı (servis dışında çalışıyor; yeniden başlatılmadı)")
             self._last = self.clock()  # yeniden uyarmak icin yeni bir tam pencere
         return True
 

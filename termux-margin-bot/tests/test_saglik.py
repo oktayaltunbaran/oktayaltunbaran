@@ -72,10 +72,10 @@ class TestHealthPure(unittest.TestCase):
         self.assertIsNone(h["cycle_age_min"])
         self.assertIsNone(h["next_cycle_ms"])
         t = views.health_text(h)
-        self.assertIn("Yasam isareti: —", t)
+        self.assertIn("Yaşam işareti: —", t)
         self.assertIn("Son tur: —", t)
         self.assertIn("Bakiye: —", t)
-        self.assertIn("Sapma bekcisi: —", t)
+        self.assertIn("Sapma bekçisi: —", t)
 
     def test_warnings(self):
         h = views.health(**base_kw(alive_ms=NOW - 31 * MIN))
@@ -158,7 +158,7 @@ class TestHealthChannels(unittest.TestCase):
         self.assertIn("saglik", [c for c, _ in COMMANDS])
         sent = self.telegram()
         self.assertEqual(len(sent), 1)
-        self.assertIn("Saglik", sent[0]["text"])
+        self.assertIn("Sağlık", sent[0]["text"])
         self.assertIn("Durum:", sent[0]["text"])
 
     def test_quick_during_cycle(self):
@@ -167,7 +167,7 @@ class TestHealthChannels(unittest.TestCase):
         before = len(self.h.tg.sent)
         self.h.eng.poll_quick()
         self.assertEqual(self.h.eng._deferred, [])
-        self.assertIn("Saglik", self.h.tg.sent[before]["text"])
+        self.assertIn("Sağlık", self.h.tg.sent[before]["text"])
 
     def test_parity_telegram_panel_cli(self):
         tg_text = self.telegram()[0]["text"]
@@ -193,7 +193,7 @@ class TestHealthChannels(unittest.TestCase):
         c = views.health_from_storage(None, self.h.cfg)  # yalniz ayar tabanli sabitler icin
         self.assertIsNotNone(c)
         cli_txt = out.getvalue()
-        self.assertIn("Saglik", cli_txt)
+        self.assertIn("Sağlık", cli_txt)
         self.assertNotIn("<b>", cli_txt)
         for line in strip(tg_text).splitlines():
             if line.startswith(("Son tur", "Durum")):

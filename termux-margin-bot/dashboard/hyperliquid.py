@@ -180,7 +180,7 @@ def save_whales(data_dir: Path, wallets: List[Dict[str, Any]], scanned: int) -> 
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps({"selected_at": int(time.time() * 1000), "scanned": scanned,
-                               "criteria": "son 30 gun K/Z en yuksek; hesap >= 1M$, 30 gun hacim >= 10M$",
+                               "criteria": "son 30 gün K/Z en yüksek; hesap >= 1M$, 30 gün hacim >= 10M$",
                                "wallets": wallets}, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
     return p
@@ -304,6 +304,6 @@ def select_whales(data_dir: Path, opener: Optional[Callable[[str], Any]] = None,
             yield row
     wallets = pick_whales(counted(), n=n)
     if not wallets:
-        raise ValueError("sira listesinde uygun cuzdan bulunamadi (dosya bicimi degismis olabilir)")
+        raise ValueError("sıra listesinde uygun cüzdan bulunamadı (dosya biçimi değişmiş olabilir)")
     path = save_whales(data_dir, wallets, scanned[0])
     return {"path": str(path), "scanned": scanned[0], "wallets": wallets}

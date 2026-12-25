@@ -111,7 +111,7 @@ class TestPaperEquityReset(unittest.TestCase):
         trade(self.st, status="open")
         b = self.broker(3000)
         self.assertEqual(b.equity(), 30)
-        self.assertIn("acik simulasyon", b.reset_note)
+        self.assertIn("açık simülasyon", b.reset_note)
         self.assertIsNone(b.apply_pending_reset())  # hala acik
         t = self.st.open_trades()[0]
         t.status, t.closed_at = "closed", 5

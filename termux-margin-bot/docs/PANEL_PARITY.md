@@ -86,3 +86,8 @@ Kullanıcı kararı: **Türkçe biçim** (`87.250,50` · `124,5077` · `0,002292
 | Botun ayarları + çakışma uyarısı | — | `/api/settings` (salt okunur) | `views.active_settings` |
 | Gölge testler (gün, işlem sayısı) | `golge-esneme`, haftalık rapor | `/api/shadows` | `views.shadow_tests` → `progress()` |
 | Coin grafiğinde giriş/stop çizgisi | `/pozisyon` | `/api/candles` `open` | `trades.entry_price/sl/tp` |
+
+## Faz 6 eki (25.12.2026)
+
+Telegram, Termux ve panel aynı Türkçe harflerle yazar. Yedek provası yalnız Termux'ta (`python main.py yedek prova`): parola
+panelde ve Telegram'da istenmez; panelin Yedek penceresi komutu gösterir.

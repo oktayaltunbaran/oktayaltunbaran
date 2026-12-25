@@ -175,7 +175,7 @@ class Storage:
         d["meta"] = json.dumps(d["meta"])
         unknown = set(d) - TRADE_COLUMNS
         if unknown:
-            raise ValueError(f"izin listesinde olmayan sutun: {sorted(unknown)}")
+            raise ValueError(f"izin listesinde olmayan sütun: {sorted(unknown)}")
         return d
 
     def insert_trade(self, t: Trade) -> int:
@@ -190,7 +190,7 @@ class Storage:
 
     def update_trade(self, t: Trade) -> None:
         if t.id is None:
-            raise ValueError("id'siz trade guncellenemez")
+            raise ValueError("id'siz trade güncellenemez")
         tid = t.id
         d = self._trade_fields(t)
         sets = ",".join(f"{k}=?" for k in d)

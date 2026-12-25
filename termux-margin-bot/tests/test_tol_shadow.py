@@ -120,7 +120,7 @@ class TestSummaryAndDecision(Harness):
         now = self.fill(st, 30, 50)
         s = T.summary(st.conn, now)
         self.assertIn("taban 50, esneme 50", s)
-        self.assertIn("30/180 gun", s)
+        self.assertIn("30/180 gün", s)
         self.assertNotRegex(s, r"\d\s*R\b")                          # getiri (R) yok
         d = e044.load(st.conn)
         self.assertIn("getiri gosterilmez", e044.text(d, now))

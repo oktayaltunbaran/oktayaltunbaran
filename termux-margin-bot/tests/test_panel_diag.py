@@ -70,7 +70,7 @@ class TestClientLog(unittest.TestCase):
 
     def test_redacted_and_listed(self):
         tok = self.dash.token
-        st, _ = self.log({"msg": f"TypeError: x is null at http://127.0.0.1:1/?t={tok} key=AbCdEfGhIjKlMnOpQrStUvWx12",
+        st, _ = self.log({"msg": f"TypeError: x iş null at http://127.0.0.1:1/?t={tok} key=AbCdEfGhIjKlMnOpQrStUvWx12",
                           "src": "http://127.0.0.1:8765/app.js?v=3", "line": 12})
         self.assertEqual(st, 200)
         errs = self.dash.api_errors()
@@ -78,7 +78,7 @@ class TestClientLog(unittest.TestCase):
         e = errs[-1]
         self.assertNotIn(tok, json.dumps(e))
         self.assertNotIn("AbCdEfGhIjKlMnOpQrStUvWx12", e["msg"])
-        self.assertIn("TypeError: x is null", e["msg"])
+        self.assertIn("TypeError: x iş null", e["msg"])
         self.assertEqual(e["src"], "app.js")
         self.assertEqual(e["line"], 12)
 

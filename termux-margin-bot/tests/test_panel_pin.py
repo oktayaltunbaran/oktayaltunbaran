@@ -128,7 +128,7 @@ class TestPinLogin(unittest.TestCase):
         self.assertIn(f"mb_auth={self.dash.token}", sc)
         for part in ("HttpOnly", "SameSite=Lax", "Max-Age=31536000"):
             self.assertIn(part, sc)
-        self.assertTrue(any("PIN ile giris" in n for n in self.notes))
+        self.assertTrue(any("PIN ile giriş" in n for n in self.notes))
 
     def test_wrong_pin_rejected_and_notified(self):
         self.dash.pins.set("482913")
@@ -136,8 +136,8 @@ class TestPinLogin(unittest.TestCase):
             r, body = self.post("111112")
             self.assertEqual(r.status, 401)
             self.assertIsNone(r.getheader("Set-Cookie"))
-        self.assertIn("PIN yanlis".encode(), body)
-        self.assertTrue(any("3" in n and "hatali" in n for n in self.notes))
+        self.assertIn("PIN yanlış".encode(), body)
+        self.assertTrue(any("3" in n and "hatalı" in n for n in self.notes))
         for _ in range(2):
             self.post("111112")
         r, body = self.post("482913")

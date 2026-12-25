@@ -58,9 +58,9 @@ CREATE INDEX IF NOT EXISTS ix_shadow_status ON shadow_trades(status);
 """
 START_KEY = "shadow_start_ms"
 MIN_SAMPLE = 30
-NAME_REAL = "Sizin sema (gercek paper)"
-NAME_SHADOW = "Supertrend (golge)"
-NAME_REAL_ST = "Botun gercek Supertrend modu (golge, stop <= max)"
+NAME_REAL = "Sizin şema (gerçek paper)"
+NAME_SHADOW = "Supertrend (gölge)"
+NAME_REAL_ST = "Botun gerçek Supertrend modu (gölge, stop <= max)"
 BOOK_ST, BOOK_REAL = "st", "st_real"
 R5_MIN_N, R5_MIN_DAYS, R5_MAX_DAYS = 30, 28, 180
 DAY_MS = 86_400_000
@@ -104,7 +104,7 @@ class ShadowBook:
                  market_info: Callable[[str], Any], candles_1m: Callable[[str, int], List[list]],
                  now: Callable[[], float] = time.time, book: str = BOOK_ST):
         if book not in (BOOK_ST, BOOK_REAL):
-            raise ValueError(f"bilinmeyen golge defteri: {book}")
+            raise ValueError(f"bilinmeyen gölge defteri: {book}")
         self.book = book
         self.cfg = cfg
         self.scfg = shadow_cfg(cfg)
@@ -303,31 +303,31 @@ def report(conn: sqlite3.Connection, mode: str = "paper", now_ms: Optional[int] 
 
 
 def report_text(rep: Dict[str, Any], esc=lambda s: s, ts_str=None, live: bool = False) -> str:
-    lines = ["\n⚖️ <b>Sema deneyi</b> (ayni sinyaller, yalnizca paper)"]
+    lines = ["\n⚖️ <b>Şema deneyi</b> (aynı sinyaller, yalnızca paper)"]
     if live:
-        lines.append("Canli modda kapali.")
+        lines.append("Canlı modda kapalı.")
         return "\n".join(lines)
     if not rep.get("active"):
-        lines.append("Deney baslamadi (paper modda ve RISK_MODE=fixed iken bot acilinca baslar).")
+        lines.append("Deney başlamadı (paper modda ve RISK_MODE=fixed iken bot açılınca başlar).")
         return "\n".join(lines)
     since = ts_str(rep["since"]) if ts_str else str(rep["since"])
-    lines.append(f"Baslangic {esc(since)}")
+    lines.append(f"Başlangıç {esc(since)}")
     for r in rep["rows"]:
         if not r["n"]:
-            lines.append(f"{esc(r['name'])}: kapanan islem yok · acik {r['open']}")
+            lines.append(f"{esc(r['name'])}: kapanan işlem yok · açık {r['open']}")
             continue
         pf = f"{_num(r['pf'], 2)}" if r["pf"] is not None else "-"
-        warn = "" if r["enough"] else " ⚠️ az ornek"
+        warn = "" if r["enough"] else " ⚠️ az örnek"
         lines.append(f"{esc(r['name'])}: n={r['n']} · kazanma %{_num(r['win_pct'], 0)} · net {_num(r['net'], 2, True)}$ · "
-                     f"KF {pf} · en buyuk dusus {_num(r['max_dd'], 2)}$ · en uzun kayip serisi {r['max_loss_streak']}"
-                     f" · acik {r['open']}{warn}")
+                     f"KF {pf} · en büyük düşüş {_num(r['max_dd'], 2)}$ · en uzun kayıp serisi {r['max_loss_streak']}"
+                     f" · açık {r['open']}{warn}")
     r5 = rep.get("r5")
     if r5:
-        verdict = {None: "karar icin bekleniyor", "dustu": "ADAY DUSTU (fark <= 0)",
-                   "aday_insana": "fark > 0: karar sizin (ayar degismez)", "yetersiz": "180 gunde yeterli islem yok"}
-        lines.append(f"R5 (E024) gercek ST modu - sizin sema: fark {_num(r5['diff'], 2, True)}$ · golge kapanan "
-                     f"{r5['shadow']['n']}/{r5['min_n']} · {_num(r5['days'], 0)}/{r5['min_days']} gun · "
+        verdict = {None: "karar için bekleniyor", "dustu": "ADAY DÜŞTÜ (fark <= 0)",
+                   "aday_insana": "fark > 0: karar sizin (ayar değişmez)", "yetersiz": "180 günde yeterli işlem yok"}
+        lines.append(f"R5 (E024) gerçek ST modu - sizin şema: fark {_num(r5['diff'], 2, True)}$ · gölge kapanan "
+                     f"{r5['shadow']['n']}/{r5['min_n']} · {_num(r5['days'], 0)}/{r5['min_days']} gün · "
                      f"{verdict.get(r5['decision'], r5['decision'])}")
-    lines.append(f"<i>Golge islemler bakiyeyi etkilemez. {MIN_SAMPLE} islemden azi istatistik degildir; "
-                 "gecmis sonuc gelecegi garanti etmez.</i>")
+    lines.append(f"<i>Gölge işlemler bakiyeyi etkilemez. {MIN_SAMPLE} işlemden azı istatistik değildir; "
+                 "geçmiş sonuç geleceği garanti etmez.</i>")
     return "\n".join(lines)

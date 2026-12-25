@@ -161,20 +161,20 @@ def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
 
 def summary(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> str:
     """Ara ozet: YALNIZ sayilar (E044 on kaydi: getiri hazirlik dolunca tek bakista)."""
-    head = "E044 esneme golgesi (0,1 x ATR payi, ileriye donuk)"
+    head = "E044 esneme gölgesi (0,1 x ATR payı, ileriye dönük)"
     try:
         start = conn.execute("SELECT value FROM kv WHERE key=?", (START_KEY,)).fetchone()
         rows = conn.execute("SELECT variant, COUNT(*) FROM tol_shadow GROUP BY variant").fetchall()
     except sqlite3.Error:
-        return f"{head}: henuz kayit yok."
+        return f"{head}: henüz kayıt yok."
     if not start:
-        return f"{head}: henuz baslamadi."
+        return f"{head}: henüz başlamadı."
     import json
     st = int(json.loads(start[0]))
     now = int(time.time() * 1000) if now_ms is None else now_ms
     days = max(0, (now - st) // 86_400_000)
     cnt = dict(rows)
     tb, es = cnt.get("taban", 0), cnt.get("esneme", 0)
-    return (f"{head}\nkapanan islem: taban {tb}, esneme {es} · hazirlik {min(days, READY_DAYS)}/{READY_DAYS} gun, "
-            f"{min(es, READY_N)}/{READY_N} islem" + (" · TEK BAKIS hazir: python -m orion e044 --karar" if ready(conn, now) else "")
-            + "\nGetiri hazirlik dolana kadar gosterilmez (on kayit). Gercek islemlere dokunmaz.")
+    return (f"{head}\nkapanan işlem: taban {tb}, esneme {es} · hazırlık {min(days, READY_DAYS)}/{READY_DAYS} gün, "
+            f"{min(es, READY_N)}/{READY_N} işlem" + (" · TEK BAKIŞ hazır: python -m orion e044 --karar" if ready(conn, now) else "")
+            + "\nGetiri hazırlık dolana kadar gösterilmez (ön kayıt). Gerçek işlemlere dokunmaz.")

@@ -99,7 +99,7 @@ class TestPostSecurity(unittest.TestCase):
 
     def test_unlock_passphrase_validation(self):
         n = len(self.api.calls)
-        for args in ({"passphrase": 12345678901234}, {"passphrase": "satir\nsonu-parola"}, {"passphrase": ""},
+        for args in ({"passphrase": 12345678901234}, {"passphrase": "satır\nsonu-parola"}, {"passphrase": ""},
                      {"passphrase": "x" * 300}, {"passphrase": "dogru-parola-12", "extra": 1}):
             st, _ = self.post(self.ok_body(action="unlock", args=args))
             self.assertEqual(st, 400, args)
@@ -177,8 +177,8 @@ class TestEngineActions(unittest.TestCase):
         r = run_cmd(h.eng, "approve", {"pid": pend[0]["pid"]})
         self.assertTrue(r["ok"], r)
         self.assertEqual(len(h.st.open_trades()), 1)
-        self.assertTrue(any("Pozisyon acildi" in m for m in r["messages"]))
-        self.assertTrue(any("Panel islemi" in m["text"] for m in h.tg.sent))  # Telegram'a da bildirildi
+        self.assertTrue(any("Pozisyon açıldı" in m for m in r["messages"]))
+        self.assertTrue(any("Panel işlemi" in m["text"] for m in h.tg.sent))  # Telegram'a da bildirildi
         rows = h.st.conn.execute("SELECT action FROM signals WHERE action LIKE 'panel:%'").fetchall()
         self.assertEqual([x[0] for x in rows], ["panel:approve"])
         # ayni sinyal ikinci kez onaylanamaz
@@ -198,7 +198,7 @@ class TestEngineActions(unittest.TestCase):
         h.eng.pending[pid]["created"] -= h.cfg.confirm_timeout_min * 60 + 1
         r = run_cmd(h.eng, "approve", {"pid": pid})
         self.assertFalse(r["ok"])
-        self.assertIn("suresi", r["message"])
+        self.assertIn("süresi", r["message"])
         self.assertEqual(h.st.open_trades(), [])
 
     def test_close_and_close_all(self):
@@ -219,7 +219,7 @@ class TestEngineActions(unittest.TestCase):
         self.assertTrue(h.eng.paused)
         self.assertFalse(h.eng.auto)
         self.assertEqual(len(h.st.open_trades()), 1)  # stoplarla korunuyor
-        self.assertTrue(any("ACIL DURDURMA" in m["text"] for m in h.tg.sent))
+        self.assertTrue(any("ACİL DURDURMA" in m["text"] for m in h.tg.sent))
         # duraklatilmisken yeni sinyal islem acmaz
         h.st.set("last_bar:X/USDT", None)
         h.eng.run_cycle()

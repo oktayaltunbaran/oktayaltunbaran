@@ -45,7 +45,7 @@ class TestRetargetPaper(unittest.TestCase):
             self.assertEqual(t.meta["tp_history"][-1]["from_roi"], 20.0)
             self.assertEqual(t.meta["tp_prev"], old[t.id])
         msg = "\n".join(m["text"] for m in self.h.tg.sent[n:])
-        self.assertIn("Hedef guncellendi", msg)
+        self.assertIn("Hedef güncellendi", msg)
         self.assertIn("%20", msg)
         self.assertIn("%10", msg)
         n = len(self.h.tg.sent)
@@ -155,7 +155,7 @@ class TestRetargetLive(unittest.TestCase):
         note = b.retarget_tp(t, t.tp * 0.9)
         self.assertIsNone(t.tp_order_id)                       # stop bekcisi bir sonraki turda kar alir
         self.assertNotIn(old_id, b.ex.open_orders)
-        self.assertIn("gecmis", note)
+        self.assertIn("geçmiş", note)
 
     def test_other_error_keeps_old_target(self):
         b, t = self.live()

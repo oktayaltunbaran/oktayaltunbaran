@@ -267,7 +267,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
-  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 6.
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Fazların tamamı bitti.
   **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
   B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
   dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
@@ -310,13 +310,21 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). M1 kararı: kullanıcı 25.12.2026 "Dominans
   filtresi kapandı" → `DOM_FILTER=kapali` (telefon çıktısı sohbette görülmedi), hızlı giriş artık grup bitince açar. Karar bekleyen: M3 açık risk tavanı.
-  **Faz 5 bitti** (kullanıcı 25.12.2026: "Faz 5'e başla"; `tests/test_faz5.py`, kabuk `shell-v26`, telefonda henüz görülmedi):
+  **Faz 5 bitti** (kullanıcı 25.12.2026: "Faz 5'e başla"; `tests/test_faz5.py`, kabuk `shell-v26`, telefonda güncellendi, testler geçti: kullanıcı 25.12.2026):
   menü Ana Sayfa · İşlemler · Piyasa · Araştırma · Ayarlar (adresler `#portfolio/#markets/#scanner` aynı). Piyasa tek liste
   (`MK_SRC`, 30'ar satır `cut`/`moreBtn`), katlı kartlar `details.card.sec`: verisi yalnız açıkken istenir (`isOpen`). Yenileme
   hatasında `failed(ids, e)` + `loaded(ids)`: eldeki veri silinmez. Coin sayfası: `blankCoin` (eski coinin mumu yeni adın altında
   durmaz), göstergeler `INDS` (telefonda saklanır), açık işlem çizgileri `candles.open`. Gölge testler `views.shadow_tests`: yalnız
   gün/işlem sayısı, getiri ASLA. Ayarlar `views.active_settings` (salt okunur; yeni ayar çakışması `conflicts`'a). Acil durdurma HTML'de
   sabit. Kısayollar `LINKS` (#why, #health; işlem yaptırmaz). `sw.js` VERSION değişince `app.js` `APP_SHELL` de değişir (testli).
+  **Faz 6 bitti** (kullanıcı 25.12.2026: "Faz 6'ya başla"; `tests/test_faz6.py`, kabuk `shell-v27`, telefonda henüz görülmedi):
+  Kullanıcıya görünen metin (Telegram, Termux'ta `main.py`, panel) Türkçe harfle; komut adları, kodlar, DB ve `.env` değerleri, log
+  satırları, `termux/*.sh` ve `orion/` çıktıları ASCII kalır. Sunucu metni panelde anahtar olabilir (`SC_NAMES`, `EX_NAMES`; testli).
+  Tıklanan `div` → `el()` kendisi düğme yapar (`asButton`, Enter/boşluk); pencerede arka plan `inert`, odak pencereye gider, onay
+  düğmesine DEĞİL. Grafik ekseni `priceStep` (coinin fiyatına göre basamak). `python main.py yedek prova [DOSYA]` = `backup.rehearse`:
+  geçici klasörde açar, bütünlük + satır sayısı, data/ ve .env'ye dokunmaz. Altın kayıt yalnız metin harfleri için yeniden üretildi.
+  Hız ölçümü (bulut, işlemci 6× yavaş, 27 poz/300 coin): açılış ~0,4 sn, sekme geçişi < 40 ms, coin sayfasında en uzun iş 323 ms;
+  5.000 kapanmış işlemle `/api/home` ~80 ms. Darboğaz bulunmadı, hız için kod değişmedi; telefonda ölçülmedi.
 
 ## 2c. Mobil panel Ar-Ge
 
@@ -434,7 +442,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
 
 - `bot/backup.py`: `data/` (SQLite tutarlı anlık kopya, loglar/-wal hariç) + `.env` → zip → açık anahtarlı şifreleme
   (scrypt → X25519, HKDF, AES-256-GCM parçalı). Diskte yalnız açık anahtar: bot yedeği ALIR ama AÇAMAZ.
-- Komutlar: `python main.py yedek kur | durum`, `yedek` (şimdi), `yedek-ac DOSYA` (eski data/.env yeniden adlandırılır).
+- Komutlar: `python main.py yedek kur | durum | prova`, `yedek` (şimdi), `yedek-ac DOSYA` (eski data/.env yeniden adlandırılır).
 - `Engine.backup_tick` (ana döngü) UTC günde bir kez, yalnız `backup_key.json` varsa, ayrı iş parçacığında; sonuç
   sessiz Telegram bildirimi; hata işlemi etkilemez, ertesi gün yeniden denenir. Klasör `~/storage/downloads/ORION-yedek`
   (`termux-setup-storage` gerekir), yoksa `proje/yedek/` (gitignore). Son 7 tutulur. Drive'a yüklemek kullanıcıda.

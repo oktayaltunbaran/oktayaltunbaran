@@ -341,14 +341,14 @@ class TestSummaryAndCli(unittest.TestCase):
         self.assertIn("ek bacak 2", txt)
         self.assertIn("kapanan 2", txt)
         self.assertIn("stop 1", txt)
-        self.assertIn("bosluk 1", txt)
+        self.assertIn("boşluk 1", txt)
         self.assertIn("100 ek bacak + 3 ay", txt)
         self.assertNotIn("GA", txt)
         self.assertIn("funding yok", txt)
         # E040 on kaydi: hazirlik (>= 100 kapanan + >= 90 gun) tamamlanmadan getiri GOSTERILMEZ (erken bakis yok)
         self.assertNotIn("R,", txt)
         self.assertNotIn("ortalama", txt)
-        self.assertIn("hazirlik 2/100 kapanan", txt)
+        self.assertIn("hazırlık 2/100 kapanan", txt)
         del t1, t3
         from bot.__main__ import cmd_addon_shadow
         out = io.StringIO()
@@ -365,14 +365,14 @@ class TestSummaryAndCli(unittest.TestCase):
         conn.executemany("INSERT INTO addon_shadow VALUES (?,?,?,?,?)", rows)
         early = A.summary(conn, 21.0, now_ms=T0 + 89 * day)
         self.assertNotIn("ortalama", early)
-        self.assertIn("hazirlik 100/100 kapanan, 89/90 gun", early)
+        self.assertIn("hazırlık 100/100 kapanan, 89/90 gün", early)
         ready = A.summary(conn, 21.0, now_ms=T0 + 90 * day)
-        self.assertIn("TEK BAKIS hazir", ready)
+        self.assertIn("TEK BAKIŞ hazır", ready)
         self.assertIn("ortalama +1.000R", ready)
 
     def test_summary_empty_and_missing_table(self):
         conn = sqlite3.connect(":memory:")
-        self.assertIn("henuz kayit yok", A.summary(conn))
+        self.assertIn("henüz kayıt yok", A.summary(conn))
 
 
 def _with_path(b):
@@ -390,9 +390,9 @@ class TestWeeklyHook(unittest.TestCase):
         h = StHarness()
         self.assertIn(Engine._weekly_addon, h.eng.weekly_extra)     # paper + risk modu: F1b bolumu bagli
         txt = h.eng.weekly_report_text(now_ms())
-        self.assertIn("F1b golge", txt)
-        self.assertIn("E044 esneme golgesi", txt)                    # E044 bolumu de bagli (yalniz sayilar)
-        self.assertNotIn("ortalama", txt.split("F1b golge")[1])     # E040: ara raporda getiri yok
+        self.assertIn("F1b gölge", txt)
+        self.assertIn("E044 esneme gölgesi", txt)                    # E044 bolumu de bagli (yalniz sayilar)
+        self.assertNotIn("ortalama", txt.split("F1b gölge")[1])     # E040: ara raporda getiri yok
         h2 = StHarness(risk_mode="fixed")
         self.assertEqual(h2.eng.weekly_extra, [])
 

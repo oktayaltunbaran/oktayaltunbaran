@@ -126,7 +126,7 @@ class TestOpenEmergency(unittest.TestCase):
                 rows = [x for x in h.st.open_trades() if x.mode == "live"]
                 self.assertEqual(len(rows), 1)                           # bot pozisyonu unutmaz
                 self.assertIn("KAPATILAMADI", h.tg.texts())
-                self.assertNotIn("pozisyon kapatildi", h.tg.texts())
+                self.assertNotIn("pozisyon kapatıldı", h.tg.texts())
                 with mock.patch("bot.engine.log"):
                     h.eng.monitor()
                 self.assertEqual(b.ex.positions, {})

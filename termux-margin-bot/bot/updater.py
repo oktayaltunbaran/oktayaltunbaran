@@ -76,7 +76,7 @@ class _Ctx:
         try:
             return self.runner(list(args), self.root, timeout)
         except Exception as e:  # noqa: BLE001 - zaman asimi / bulunamayan program: guncelleme durur
-            return 125, f"{args[0]} calistirilamadi: {type(e).__name__}: {e}\n"
+            return 125, f"{args[0]} çalıştırılamadı: {type(e).__name__}: {e}\n"
 
     def tests(self, label, args, log_name, timeout):
         """Testleri kosar, gunluge yazar; (ok, test sayisi, sure, cikti)."""
@@ -87,7 +87,7 @@ class _Ctx:
             (self.root / "data").mkdir(parents=True, exist_ok=True)
             (self.root / "data" / log_name).write_text(text, encoding="utf-8")
         except OSError as e:
-            self.say(f"uyari: data/{log_name} yazilamadi ({e})")
+            self.say(f"uyarı: data/{log_name} yazılamadı ({e})")
         n = _ran(text)
         return rc == 0, n, dt, text
 
@@ -96,15 +96,15 @@ def _smoke(c: _Ctx, py: str) -> int:
     try:
         names = read_smoke_list(c.root / SMOKE_FILE)
     except OSError:
-        raise _Stop("duman listesi okunamadi (tests/smoke_list.txt)") from None
+        raise _Stop("duman listesi okunamadı (tests/smoke_list.txt)") from None
     if not names:
-        raise _Stop("duman listesi bos (tests/smoke_list.txt)")
+        raise _Stop("duman listesi boş (tests/smoke_list.txt)")
     c.say(f"==> Duman testi ({len(names)} kalem)")
     ok, n, dt, text = c.tests("duman", [py, "-m", "unittest", "-q", *names], "son-duman.log", SMOKE_TIMEOUT)
     if not ok:
         for ln in _fail_lines(text):
             c.say("  " + ln)
-        raise _Stop(f"duman testi kirmizi ({dt:.0f} sn), servis yeniden baslatilmadi. Kayit: data/son-duman.log")
+        raise _Stop(f"duman testi kırmızı ({dt:.0f} sn), servis yeniden başlatılmadı. Kayıt: data/son-duman.log")
     c.say(f"duman testi OK: {n} test, {dt:.1f} sn")
     return n
 
@@ -115,7 +115,7 @@ def duman(root, runner=run, out=None) -> int:
     try:
         _smoke(c, python_for(c.root))
     except _Stop as e:
-        c.say(f"DUMAN TESTI DURDU: {e}")
+        c.say(f"DUMAN TESTİ DURDU: {e}")
         return 1
     return 0
 
@@ -125,9 +125,9 @@ def guncelle(root, force=False, runner=run, out=None, prefix=None, which=shutil.
     try:
         summary = _guncelle(c, force, prefix if prefix is not None else os.environ.get("PREFIX", ""), which)
     except _Stop as e:
-        c.say(f"GUNCELLEME DURDU: {e}")
+        c.say(f"GÜNCELLEME DURDU: {e}")
         return 1
-    c.say(f"GUNCELLEME TAMAM: {summary}")
+    c.say(f"GÜNCELLEME TAMAM: {summary}")
     return 0
 
 
@@ -135,27 +135,27 @@ def _head(c: _Ctx, git: str) -> str:
     rc, text = c.call([git, "rev-parse", "HEAD"], 30)
     h = text.strip().splitlines()[-1].strip() if text.strip() else ""
     if rc != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", h):
-        raise _Stop("git surumu okunamadi (git deposu degil mi?)")
+        raise _Stop("git sürümü okunamadı (git deposu değil mı?)")
     return h
 
 
 def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
     git = which("git")
     if not git:
-        raise _Stop("git bulunamadi (pkg install git)")
+        raise _Stop("git bulunamadı (pkg install git)")
     old = _head(c, git)
     c.say("==> git pull --ff-only")
     rc, text = c.call([git, "pull", "--ff-only"], PULL_TIMEOUT)
     for ln in text.strip().splitlines()[-8:]:
         c.say("  " + ln)
     if rc != 0:
-        raise _Stop("git pull basarisiz (yerel degisiklik ya da ag?); kod degismedi, bot dokunulmadi")
+        raise _Stop("git pull başarısız (yerel değişiklik ya da ağ?); kod değişmedi, bot dokunulmadı")
     new = _head(c, git)
     o, n = old[:7], new[:7]
     if old == new:
         if not force:
-            return f"{o}, zaten guncel, bot dokunulmadi (yine de test + yeniden baslatma: guncelle --zorla)"
-        c.say(f"zaten guncel ({o}); --zorla: tam akis")
+            return f"{o}, zaten güncel, bot dokunulmadı (yine de test + yeniden başlatma: guncelle --zorla)"
+        c.say(f"zaten güncel ({o}); --zorla: tam akış")
     else:
         rc, text = c.call([git, "rev-list", "--count", f"{old}..{new}"], 30)
         cnt = text.strip() if rc == 0 and text.strip().isdigit() else "?"
@@ -169,15 +169,15 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
     if not ok:
         for ln in _fail_lines(text):
             c.say("  " + ln)
-        c.say("TESTLER BASARISIZ: servis yeniden baslatilmadi (eski kod calismaya devam ediyor). "
-              "Tam kayit: data/son-test.log")
-        raise _Stop(f"tam test kirmizi ({o} -> {n}), eski kod calismaya devam ediyor")
+        c.say("TESTLER BAŞARISIZ: servis yeniden başlatılmadı (eski kod çalışmaya devam ediyor). "
+              "Tam kayıt: data/son-test.log")
+        raise _Stop(f"tam test kırmızı ({o} -> {n}), eski kod çalışmaya devam ediyor")
     c.say(f"tam test OK: {total} test, {dt:.0f} sn")
 
     sv = which("sv")
     svc = Path(prefix) / "var" / "service" / SERVICE if prefix else None
     if not sv or svc is None or not svc.is_dir():
-        return f"{o} -> {n}, {total} test OK, servis kurulu degil: botu elle yeniden baslatin"
+        return f"{o} -> {n}, {total} test OK, servis kurulu değil: botu elle yeniden başlatın"
     c.say(f"==> sv -w 30 restart {SERVICE}")
     rc, text = c.call([sv, "-w", "30", "restart", SERVICE], SV_TIMEOUT)
     for ln in text.strip().splitlines()[-3:]:
@@ -186,8 +186,8 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
     for ln in st.strip().splitlines()[-3:]:
         c.say("  " + ln)
     if rc != 0:
-        raise _Stop(f"servis yeniden baslatilamadi (sv cikis {rc}); kontrol: sv status {SERVICE}")
-    return f"{o} -> {n}, {total} test OK, bot yeniden basladi"
+        raise _Stop(f"servis yeniden başlatılamadı (sv çıkış {rc}); kontrol: sv status {SERVICE}")
+    return f"{o} -> {n}, {total} test OK, bot yeniden başladı"
 
 
 def main(args) -> int:
@@ -197,6 +197,6 @@ def main(args) -> int:
         return duman(root)
     bad = [a for a in args if a != "--zorla"]
     if bad:
-        print(f"Bilinmeyen secenek: {' '.join(bad)}  (kullanim: guncelle [--zorla] | guncelle --duman)")
+        print(f"Bilinmeyen seçenek: {' '.join(bad)}  (kullanım: guncelle [--zorla] | guncelle --duman)")
         return 2
     return guncelle(root, force="--zorla" in args)

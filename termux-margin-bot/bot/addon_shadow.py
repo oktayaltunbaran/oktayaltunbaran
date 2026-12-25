@@ -27,7 +27,7 @@ from .risk import realized_pnl
 log = logging.getLogger("bot.addon_shadow")
 
 K = 2.0
-NOTE = "k=2; tetik 2s kapanis; stop 2s mum fitili; funding yok"
+NOTE = "k=2; tetik 2s kapanış; stop 2s mum fitili; funding yok"
 FINAL = ("kapali", "bosluk")
 COLS = ("trade_id", "symbol", "side", "r_dist", "trigger", "add_ts", "add_px", "qty", "stop", "status", "exit_ts",
         "exit_px", "why", "pnl", "funding", "note", "created", "updated")
@@ -180,16 +180,16 @@ def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] 
     """Saf ozet metni (haftalik rapora baglanir). E040 on kaydi geregi ara raporda YALNIZ SAYILAR: getiri ancak
     hazirlik tamamken (>= READY_N kapanan VE ilk ek bacaktan >= READY_DAYS gun) TEK BAKIS icin gosterilir.
     GA burada hesaplanmaz (karar orion tarafinda, bir kez)."""
-    head = "F1b golge (+2R'de ek bacak, ileriye donuk)"
+    head = "F1b gölge (+2R'de ek bacak, ileriye dönük)"
     try:
         rows = [dict(zip(("status", "why", "pnl", "exit_ts", "add_ts"), r)) for r in
                 conn.execute("SELECT status, why, pnl, exit_ts, add_ts FROM addon_shadow").fetchall()]
     except sqlite3.Error:
         rows = []
-    note = ("Ileriye donuk golge (E040); getiri ancak en az 100 ek bacak + 3 ay dolunca TEK bakista gosterilir. "
-            "funding yok (arastirmada gercek funding vardi).")
+    note = ("İleriye dönük gölge (E040); getiri ancak en az 100 ek bacak + 3 ay dolunca TEK bakışta gösterilir. "
+            "funding yok (araştırmada gerçek funding vardı).")
     if not rows:
-        return f"{head}: henuz kayit yok.\n{note}"
+        return f"{head}: henüz kayıt yok.\n{note}"
     opened = [r for r in rows if r["status"] in ("acik", "kapali")]
     closed = [r for r in rows if r["status"] == "kapali"]
     stops = sum(1 for r in closed if r["why"] == "stop")
@@ -199,13 +199,13 @@ def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] 
     first = min((r["add_ts"] for r in opened if r["add_ts"]), default=None)
     now = int(time.time() * 1000) if now_ms is None else now_ms
     days = int((now - first) // 86_400_000) if first else 0
-    out = [head, f"ek bacak {len(opened)} (acik {len(opened) - len(closed)}), kapanan {len(closed)}, stop {stops}",
-           f"bosluk {gaps}, tetiklenmeyen islem {no_trig}, tetik bekleyen acik islem {waiting}"]
+    out = [head, f"ek bacak {len(opened)} (açık {len(opened) - len(closed)}), kapanan {len(closed)}, stop {stops}",
+           f"boşluk {gaps}, tetiklenmeyen işlem {no_trig}, tetik bekleyen açık işlem {waiting}"]
     if ready(conn, now):
         tot = sum(r["pnl"] or 0.0 for r in closed) / risk
-        out.append(f"TEK BAKIS hazir: toplam {tot:+.2f}R, ortalama {tot / len(closed):+.3f}R (1R = {risk:g} $); "
-                   "karar icin GA orion tarafinda bir kez hesaplanir")
+        out.append(f"TEK BAKIŞ hazır: toplam {tot:+.2f}R, ortalama {tot / len(closed):+.3f}R (1R = {risk:g} $); "
+                   "karar için GA orion tarafında bir kez hesaplanır")
     else:
-        out.append(f"hazirlik {len(closed)}/{READY_N} kapanan, {min(days, READY_DAYS)}/{READY_DAYS} gun")
+        out.append(f"hazırlık {len(closed)}/{READY_N} kapanan, {min(days, READY_DAYS)}/{READY_DAYS} gün")
     out.append(note)
     return "\n".join(out)

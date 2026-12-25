@@ -18,17 +18,17 @@ BULL, BEAR, NEUTRAL = "bull", "bear", "neutral"
 
 # (gorunen ad, agirlik) — skor = agirlik x guc (0..1)
 TYPES: Dict[str, tuple] = {
-    "volume_spike": ("Olagandisi hacim", 2.0),
-    "momentum": ("Guclu momentum", 2.0),
-    "breakout": ("Kirilim", 3.0),
-    "reversal": ("Trend donusu (Supertrend)", 2.5),
-    "overbought": ("Asiri alim (RSI)", 1.0),
-    "oversold": ("Asiri satim (RSI)", 1.0),
-    "sweep": ("Olasi likidite supurmesi", 2.0),
-    "vol_expansion": ("Volatilite genislemesi", 1.5),
-    "accumulation": ("Olasi birikim", 1.5),
+    "volume_spike": ("Olağandışı hacim", 2.0),
+    "momentum": ("Güçlü momentum", 2.0),
+    "breakout": ("Kırılım", 3.0),
+    "reversal": ("Trend dönüşü (Supertrend)", 2.5),
+    "overbought": ("Aşırı alım (RSI)", 1.0),
+    "oversold": ("Aşırı satım (RSI)", 1.0),
+    "sweep": ("Olası likidite süpürmesi", 2.0),
+    "vol_expansion": ("Volatilite genişlemesi", 1.5),
+    "accumulation": ("Olası birikim", 1.5),
     "funding": ("Anormal funding", 1.5),
-    "oi_change": ("Acik pozisyon (OI) degisimi", 1.5),
+    "oi_change": ("Açık pozisyon (OI) değişimi", 1.5),
 }
 
 
@@ -216,9 +216,9 @@ def vol_expansion(s: Series, p: Params) -> Optional[Hit]:
     d = BULL if s.c[i] > s.bb_mid[i] else BEAR  # type: ignore[operator]
     if recent_min <= cutoff and now >= p.expand_mult * recent_min:  # type: ignore[operator]
         return Hit("vol_expansion", d, min(1.0, now / recent_min / 3), {  # type: ignore[operator]
-            "tur": "sikismadan cikis", "bb_genislik_kati": _r(now / recent_min, 2)})  # type: ignore[operator]
+            "tur": "sıkışmadan çıkış", "bb_genislik_kati": _r(now / recent_min, 2)})  # type: ignore[operator]
     if a0 and a20 and a0 / a20 >= p.atr_jump:
-        return Hit("vol_expansion", d, min(1.0, a0 / a20 / 3), {"tur": "ATR artisi", "atr_kati": _r(a0 / a20, 2)})
+        return Hit("vol_expansion", d, min(1.0, a0 / a20 / 3), {"tur": "ATR artışı", "atr_kati": _r(a0 / a20, 2)})
     return None
 
 
@@ -270,5 +270,5 @@ def oi_hit(oi_change_pct: Optional[float], price_change_pct: Optional[float], p:
         d = NEUTRAL  # pozisyon kapanisi: yon bilgisi zayif
     return Hit("oi_change", d, min(1.0, abs(oi_change_pct) / (p.oi_change_pct * 3) + 0.3),
                {"oi_24s_pct": _r(oi_change_pct, 1), "fiyat_24s_pct": _r(price_change_pct, 2),
-                "yorum": "yeni pozisyon + fiyat ayni yonde" if same and oi_change_pct > 0 else
-                         "pozisyon kapanisi" if oi_change_pct < 0 else "yeni pozisyon, fiyat ters yonde"})
+                "yorum": "yeni pozisyon + fiyat aynı yönde" if same and oi_change_pct > 0 else
+                         "pozisyon kapanışı" if oi_change_pct < 0 else "yeni pozisyon, fiyat ters yönde"})

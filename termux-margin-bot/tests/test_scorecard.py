@@ -44,13 +44,13 @@ class TestScorecard(unittest.TestCase):
         sc.evaluate(self.c, {"UP/USDT": 110, "DN/USDT": 90, "BTC/USDT": 101}, T0 + 4 * H + 900_000)
         rep = sc.report(self.c, cost_pct=0.17)
         g = rep["horizons"]["4s"]["groups"]
-        self.assertEqual(g["Tumu (🟢+🔴)"]["n"], 2)
-        self.assertEqual(g["Tumu (🟢+🔴)"]["hit_pct"], 100.0)
-        self.assertAlmostEqual(g["Tumu (🟢+🔴)"]["avg_pct"], 10.0)
-        self.assertAlmostEqual(g["Tumu (🟢+🔴)"]["net_avg_pct"], 9.83)
-        self.assertAlmostEqual(g["🟢 yukselis yonlu"]["btc_avg_pct"], 1.0)   # BTC +1% -> boga yonu +1
-        self.assertAlmostEqual(g["🔴 dusus yonlu"]["btc_avg_pct"], -1.0)     # ayi yonu icin -1
-        self.assertFalse(g["Tumu (🟢+🔴)"]["enough"])
+        self.assertEqual(g["Tümü (🟢+🔴)"]["n"], 2)
+        self.assertEqual(g["Tümü (🟢+🔴)"]["hit_pct"], 100.0)
+        self.assertAlmostEqual(g["Tümü (🟢+🔴)"]["avg_pct"], 10.0)
+        self.assertAlmostEqual(g["Tümü (🟢+🔴)"]["net_avg_pct"], 9.83)
+        self.assertAlmostEqual(g["🟢 yükseliş yönlü"]["btc_avg_pct"], 1.0)   # BTC +1% -> boga yonu +1
+        self.assertAlmostEqual(g["🔴 düşüş yönlü"]["btc_avg_pct"], -1.0)     # ayi yonu icin -1
+        self.assertFalse(g["Tümü (🟢+🔴)"]["enough"])
         self.assertEqual(rep["horizons"]["24s"]["pending"], 2)
 
     def test_late_measurement_is_missed_not_counted(self):
@@ -58,7 +58,7 @@ class TestScorecard(unittest.TestCase):
         sc.evaluate(self.c, {"A/USDT": 200}, T0 + 6 * H)  # 4s hedefinden 2 saat gec (> 1s tolerans)
         hz = sc.report(self.c, 0.17)["horizons"]["4s"]
         self.assertEqual(hz["missed"], 1)
-        self.assertEqual(hz["groups"]["Tumu (🟢+🔴)"]["n"], 0)
+        self.assertEqual(hz["groups"]["Tümü (🟢+🔴)"]["n"], 0)
 
     def test_missing_price_waits_then_missed(self):
         sc.record(self.c, [row("A/USDT", "bull")], T0, "1h", {})
@@ -76,16 +76,16 @@ class TestScorecard(unittest.TestCase):
         self.assertAlmostEqual(hz["mixed"]["avg_abs_pct"], 5.0)
         self.assertEqual(hz["groups"]["skor < 6"]["hit_pct"], 0.0)
         self.assertEqual(hz["groups"]["skor 9+"]["hit_pct"], 100.0)
-        self.assertEqual(hz["groups"]["Tumu (🟢+🔴)"]["n"], 2)  # karisik haric
+        self.assertEqual(hz["groups"]["Tümü (🟢+🔴)"]["n"], 2)  # karisik haric
 
     def test_report_text_and_empty(self):
         empty = sc.report(sqlite3.connect(":memory:"), 0.17)  # tablo yok -> bos rapor, hata yok
         self.assertEqual(empty["total"], 0)
-        self.assertIn("Henuz kayitli bulgu yok", sc.report_text(empty))
+        self.assertIn("Henüz kayıtlı bulgu yok", sc.report_text(empty))
         sc.record(self.c, [row("A/USDT", "bull")], T0, "1h", {})
         sc.evaluate(self.c, {"A/USDT": 101}, T0 + 4 * H)
         txt = sc.report_text(sc.report(self.c, 0.17))
-        self.assertIn("az ornek", txt)
+        self.assertIn("az örnek", txt)
         self.assertIn("garanti etmez", txt)
 
     def test_old_rows_pruned(self):
@@ -131,15 +131,15 @@ class TestCommandAndPanel(unittest.TestCase):
         tg = FakeTelegram()
         eng = Engine(cfg, tg=tg, md=object(), storage=st, broker=type("B", (), {"mode": "paper"})())
         eng.cmd_karne([])  # tablo henuz yok
-        self.assertIn("Henuz kayitli bulgu yok", tg.sent[-1]["text"])
+        self.assertIn("Henüz kayıtlı bulgu yok", tg.sent[-1]["text"])
         sc.ensure(st.conn)
         sc.record(st.conn, [row("A/USDT", "bull")], T0, "1h", {})
         sc.evaluate(st.conn, {"A/USDT": 103}, T0 + 4 * H)
         eng.cmd_karne([])
-        self.assertIn("dogru yon %100", tg.sent[-1]["text"])
+        self.assertIn("doğru yön %100", tg.sent[-1]["text"])
         d = DashboardAPI(cfg, eng, db_path=cfg.data_dir / "bot.sqlite3").scorecard()
         self.assertEqual(d["data"]["total"], 1)
-        self.assertEqual(d["data"]["horizons"]["4s"]["groups"]["Tumu (🟢+🔴)"]["n"], 1)
+        self.assertEqual(d["data"]["horizons"]["4s"]["groups"]["Tümü (🟢+🔴)"]["n"], 1)
         self.assertAlmostEqual(d["data"]["cost_pct"], (2 * cfg.fee_rate + cfg.slippage_pct / 100) * 100, 3)
 
 

@@ -39,7 +39,7 @@ def parse_env_file(path: Path) -> Dict[str, str]:
         if line.startswith("export "):
             line = line[len("export ") :].strip()
         if "=" not in line:
-            raise ConfigError(f"{path}:{lineno}: '=' bulunamadi")
+            raise ConfigError(f"{path}:{lineno}: '=' bulunamadı")
         key, val = line.split("=", 1)
         key = key.strip()
         val = val.strip()
@@ -57,7 +57,7 @@ def _bool(v: str) -> bool:
         return True
     if s in ("0", "false", "no", "off", "hayir", ""):
         return False
-    raise ConfigError(f"Gecersiz boolean: {v!r}")
+    raise ConfigError(f"Geçersiz boolean: {v!r}")
 
 
 @dataclass
@@ -248,109 +248,109 @@ class Settings:
     def validate(self) -> None:
         errs: List[str] = []
         if not self.telegram_token or ":" not in self.telegram_token:
-            errs.append("TELEGRAM_BOT_TOKEN eksik/gecersiz (BotFather'dan alin)")
+            errs.append("TELEGRAM_BOT_TOKEN eksik/geçersiz (BotFather'dan alın)")
         if self.telegram_chat_id == 0:
-            errs.append("TELEGRAM_CHAT_ID eksik (README: chat id ogrenme)")
+            errs.append("TELEGRAM_CHAT_ID eksik (README: chat id öğrenme)")
         if self.mode not in ("paper", "live"):
-            errs.append("MODE paper veya live olmali")
+            errs.append("MODE paper veya live olmalı")
         if self.exec_exchange not in SUPPORTED_EXCHANGES:
-            errs.append(f"EXEC_EXCHANGE {SUPPORTED_EXCHANGES} icinden olmali")
+            errs.append(f"EXEC_EXCHANGE {SUPPORTED_EXCHANGES} içinden olmalı")
         bad = [x for x in self.data_exchanges if x not in SUPPORTED_EXCHANGES]
         if bad:
-            errs.append(f"DATA_EXCHANGES gecersiz: {bad}")
+            errs.append(f"DATA_EXCHANGES geçersiz: {bad}")
         if self.exec_exchange not in self.data_exchanges:
-            errs.append("EXEC_EXCHANGE, DATA_EXCHANGES listesinde olmali")
+            errs.append("EXEC_EXCHANGE, DATA_EXCHANGES listesinde olmalı")
         if len(self.data_exchanges) < 2:
-            errs.append("Capraz dogrulama icin DATA_EXCHANGES en az 2 borsa icermeli")
+            errs.append("Çapraz doğrulama için DATA_EXCHANGES en az 2 borsa içermeli")
         if self.strategy not in ("supertrend", "pullback"):
-            errs.append("STRATEGY supertrend veya pullback olmali")
+            errs.append("STRATEGY supertrend veya pullback olmalı")
         if not (0 <= self.st_tol_pct <= 2):
-            errs.append("ST_TOL_PCT 0..2 olmali")
+            errs.append("ST_TOL_PCT 0..2 olmalı")
         if self.st_len < 2 or self.st_mult <= 0 or self.st_stop_atr < 0:
-            errs.append("ST_LEN >= 2, ST_MULT > 0, ST_STOP_ATR >= 0 olmali")
+            errs.append("ST_LEN >= 2, ST_MULT > 0, ST_STOP_ATR >= 0 olmalı")
         if self.timeframe not in TIMEFRAME_MS:
-            errs.append(f"TIMEFRAME {list(TIMEFRAME_MS)} icinden olmali")
+            errs.append(f"TIMEFRAME {list(TIMEFRAME_MS)} içinden olmalı")
         if not self.symbols:
-            errs.append("SYMBOLS bos olamaz")
+            errs.append("SYMBOLS boş olamaz")
         for s in self.symbols:
             if not s.endswith("/USDT") or s.count("/") != 1:
-                errs.append(f"Sembol 'BASE/USDT' formatinda olmali: {s}")
+                errs.append(f"Sembol 'BASE/USDT' formatında olmalı: {s}")
         if not (1 <= self.leverage <= 20):
-            errs.append("LEVERAGE 1..20 araliginda olmali (bu bot yuksek kaldiraci bilerek engeller)")
+            errs.append("LEVERAGE 1..20 aralığında olmalı (bu bot yüksek kaldıracı bilerek engeller)")
         if self.margin_usdt <= 0:
-            errs.append("MARGIN_USDT > 0 olmali")
+            errs.append("MARGIN_USDT > 0 olmalı")
         if self.risk_per_trade_usdt <= 0:
-            errs.append("RISK_PER_TRADE_USDT > 0 olmali")
+            errs.append("RISK_PER_TRADE_USDT > 0 olmalı")
         if self.risk_per_trade_usdt > self.margin_usdt:
-            errs.append("RISK_PER_TRADE_USDT, MARGIN_USDT'den buyuk olamaz")
+            errs.append("RISK_PER_TRADE_USDT, MARGIN_USDT'den büyük olamaz")
         if self.entry_priority not in ("adx", "hacim"):
-            errs.append("ENTRY_PRIORITY adx veya hacim olmali")
+            errs.append("ENTRY_PRIORITY adx veya hacim olmalı")
         if self.dom_filter not in ("kapali", "matris", "alt"):
-            errs.append("DOM_FILTER kapali, matris veya alt olmali")
+            errs.append("DOM_FILTER kapali, matris veya alt olmalı")
         if self.risk_mode not in ("fixed", "risk"):
-            errs.append("RISK_MODE fixed veya risk olmali")
+            errs.append("RISK_MODE fixed veya risk olmalı")
         if self.risk_mode == "fixed":
             slf, tpf = self.fixed_fracs()
             if slf <= 0:
-                errs.append("SL_LOSS_USDT komisyon+kaymadan buyuk olmali")
+                errs.append("SL_LOSS_USDT komisyon+kaymadan büyük olmalı")
             elif slf * 100 >= 0.7 * (100.0 / self.leverage - self.maint_margin_rate * 100):
-                errs.append("SL_LOSS_USDT likidasyona cok yakin bir stop uretiyor")
+                errs.append("SL_LOSS_USDT likidasyona çok yakın bir stop üretiyor")
             if self.tp_roi_pct <= 0:
-                errs.append("TP_ROI_PCT > 0 olmali")
+                errs.append("TP_ROI_PCT > 0 olmalı")
             if self.fixed_margin_usdt <= 0:
-                errs.append("FIXED_MARGIN_USDT > 0 olmali")
+                errs.append("FIXED_MARGIN_USDT > 0 olmalı")
         if not (5 <= self.universe_size <= 60) or not (5 <= self.meme_count <= 60):
-            errs.append("TOP liste ve MEME_COUNT 5..60 araliginda olmali")
+            errs.append("TOP liste ve MEME_COUNT 5..60 aralığında olmalı")
         if self.scan_timeframe not in TIMEFRAME_MS:
-            errs.append(f"SCAN_TIMEFRAME {list(TIMEFRAME_MS)} icinden olmali")
+            errs.append(f"SCAN_TIMEFRAME {list(TIMEFRAME_MS)} içinden olmalı")
         if self.scan_interval_min < 5:
-            errs.append("SCAN_INTERVAL_MIN en az 5 olmali (pil ve istek limiti)")
+            errs.append("SCAN_INTERVAL_MIN en az 5 olmalı (pil ve istek limiti)")
         if not (10 <= self.scan_max_pairs <= 400):
-            errs.append("SCAN_MAX_PAIRS 10..400 olmali")
+            errs.append("SCAN_MAX_PAIRS 10..400 olmalı")
         if not (1024 <= self.dashboard_port <= 65535):
-            errs.append("DASHBOARD_PORT 1024..65535 olmali")
+            errs.append("DASHBOARD_PORT 1024..65535 olmalı")
         if not (5 <= self.fast_entry_n <= 200):
-            errs.append("FAST_ENTRY_N 5..200 olmali")
+            errs.append("FAST_ENTRY_N 5..200 olmalı")
         # Canli: en cok 10. Paper (kullanici karari 24.12.2026, "27 islem acabilsin, coklu testi daha iyi goruruz"):
         # en cok 30 — yalniz simulasyon; canliya gecerken 10'a inmeden dogrulama gecmez.
         mx = 10 if self.is_live else 30
         if not (1 <= self.max_open_positions <= mx):
-            errs.append(f"MAX_OPEN_POSITIONS 1..{mx} olmali" + (" (canli modda en cok 10)" if self.is_live else ""))
+            errs.append(f"MAX_OPEN_POSITIONS 1..{mx} olmalı" + (" (canlı modda en çok 10)" if self.is_live else ""))
         if self.volume_symbols and not (10 <= self.volume_count <= 1000):
-            errs.append("SYMBOLS=VOLn icin n 10..1000 olmali (tumu: SYMBOLS=ALL)")
+            errs.append("SYMBOLS=VOLn için n 10..1000 olmalı (tümü: SYMBOLS=ALL)")
         if self.min_price_sources not in (1, 2, 3):
-            errs.append("MIN_PRICE_SOURCES 1, 2 veya 3 olmali")
+            errs.append("MIN_PRICE_SOURCES 1, 2 veya 3 olmalı")
         if self.sl_roi_pct < 0 or self.sl_roi_pct >= 100:
-            errs.append("SL_ROI_PCT 0..100 araliginda olmali")
+            errs.append("SL_ROI_PCT 0..100 aralığında olmalı")
         if self.max_daily_loss_usdt < (self.sl_loss_usdt if self.risk_mode == "fixed" else self.risk_per_trade_usdt):
-            errs.append("MAX_DAILY_LOSS_USDT en az RISK_PER_TRADE_USDT kadar olmali")
+            errs.append("MAX_DAILY_LOSS_USDT en az RISK_PER_TRADE_USDT kadar olmalı")
         if not (0 < self.min_sl_pct < self.max_sl_pct):
-            errs.append("0 < MIN_SL_PCT < MAX_SL_PCT olmali")
+            errs.append("0 < MIN_SL_PCT < MAX_SL_PCT olmalı")
         # Stop, likidasyondan once tetiklenmeli: max SL < likidasyon mesafesinin %70'i
         liq_pct = (1.0 / self.leverage - self.maint_margin_rate) * 100
         if self.max_sl_pct >= 0.7 * liq_pct:
             errs.append(
-                f"MAX_SL_PCT ({self.max_sl_pct}%) likidasyon mesafesine (~{liq_pct:.1f}%) cok yakin; "
-                f"{0.7 * liq_pct:.1f}%'in altinda olmali"
+                f"MAX_SL_PCT ({self.max_sl_pct}%) likidasyon mesafesine (~{liq_pct:.1f}%) çok yakın; "
+                f"{0.7 * liq_pct:.1f}%'in altında olmalı"
             )
         if self.tp_r_mult <= 0:
-            errs.append("TP_R_MULT > 0 olmali")
+            errs.append("TP_R_MULT > 0 olmalı")
         if self.breakeven_at_r < 0:
-            errs.append("BREAKEVEN_AT_R >= 0 olmali")
+            errs.append("BREAKEVEN_AT_R >= 0 olmalı")
         if not (self.ema_fast < self.ema_mid < self.ema_slow):
-            errs.append("EMA_FAST < EMA_MID < EMA_SLOW olmali")
+            errs.append("EMA_FAST < EMA_MID < EMA_SLOW olmalı")
         if self.watchdog_min != 0 and not (5 <= self.watchdog_min <= 120):
-            errs.append("WATCHDOG_MIN 0 (kapali) veya 5..120 olmali")
+            errs.append("WATCHDOG_MIN 0 (kapalı) veya 5..120 olmalı")
         if self.monitor_interval_sec < 10:
-            errs.append("MONITOR_INTERVAL_SEC >= 10 olmali (rate-limit)")
+            errs.append("MONITOR_INTERVAL_SEC >= 10 olmalı (rate-limit)")
         if self.is_live and not self.vault_file.exists():  # kasa varsa anahtarlar acilista cozulur
             k = self.keys.get(self.exec_exchange, ExchangeKeys())
             if not k.present:
-                errs.append(f"MODE=live icin {self.exec_exchange.upper()}_API_KEY/SECRET gerekli")
+                errs.append(f"MODE=live için {self.exec_exchange.upper()}_API_KEY/SECRET gerekli")
             if self.exec_exchange == "okx" and not k.password:
-                errs.append("OKX icin OKX_API_PASSWORD (passphrase) gerekli")
+                errs.append("OKX için OKX_API_PASSWORD (passphrase) gerekli")
         if errs:
-            raise ConfigError("Yapilandirma hatalari:\n  - " + "\n  - ".join(errs))
+            raise ConfigError("Yapılandırma hataları:\n  - " + "\n  - ".join(errs))
 
 
 _FLOAT_FIELDS = {
@@ -486,7 +486,7 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
         if raw.get("DATA_DIR"):
             s.data_dir = Path(raw["DATA_DIR"]).expanduser()
     except ValueError as e:
-        raise ConfigError(f"Sayisal deger okunamadi: {e}") from e
+        raise ConfigError(f"Sayısal değer okunamadı: {e}") from e
 
     for ex in SUPPORTED_EXCHANGES:
         p = ex.upper()

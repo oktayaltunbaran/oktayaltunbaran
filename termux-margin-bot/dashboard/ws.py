@@ -77,7 +77,7 @@ class WebSocket:
     def connect(cls, url: str, timeout: float = 10.0, headers: Optional[dict] = None) -> "WebSocket":
         u = urlparse(url)
         if u.scheme not in ("ws", "wss") or not u.hostname:
-            raise WSError("gecersiz WebSocket adresi")
+            raise WSError("geçersiz WebSocket adresi")
         port = u.port or (443 if u.scheme == "wss" else 80)
         raw = socket.create_connection((u.hostname, port), timeout=timeout)
         try:
@@ -93,17 +93,17 @@ class WebSocket:
             while b"\r\n\r\n" not in resp:
                 chunk = sock.recv(4096)
                 if not chunk:
-                    raise WSError("el sikisma sirasinda baglanti kapandi")
+                    raise WSError("el sıkışma sırasında bağlantı kapandı")
                 resp += chunk
                 if len(resp) > 16384:
-                    raise WSError("el sikisma yaniti cok buyuk")
+                    raise WSError("el sıkışma yanıtı çok büyük")
             head, _, rest = resp.partition(b"\r\n\r\n")
             hl = head.decode("latin-1").split("\r\n")
             if len(hl[0].split()) < 2 or hl[0].split()[1] != "101":
                 raise WSError(f"WebSocket reddedildi: {hl[0][:80]}")
             hdr = {k.strip().lower(): v.strip() for k, _, v in (x.partition(":") for x in hl[1:])}
             if hdr.get("upgrade", "").lower() != "websocket" or hdr.get("sec-websocket-accept") != accept_key(key):
-                raise WSError("WebSocket el sikismasi dogrulanamadi")
+                raise WSError("WebSocket el sıkışması doğrulanamadı")
             ws = cls(sock)
             ws._buf = rest
             return ws
@@ -145,7 +145,7 @@ class WebSocket:
         if b[0] & 0x70:
             raise WSError("RSV bitleri desteklenmiyor")
         if b[1] & 0x80:
-            raise WSError("sunucu cercevesi maskeli (protokol hatasi)")
+            raise WSError("sunucu çerçevesi maskeli (protokol hatası)")
         n, i = b[1] & 0x7F, 2
         if n == 126:
             if len(b) < 4:
@@ -156,7 +156,7 @@ class WebSocket:
                 return None
             n, i = struct.unpack("!Q", b[2:10])[0], 10
         if n > MAX_MESSAGE:
-            raise WSError("mesaj cok buyuk")
+            raise WSError("mesaj çok büyük")
         if len(b) < i + n:
             return None
         self._buf = b[i + n:]
@@ -174,10 +174,10 @@ class WebSocket:
                     return None
                 if not chunk:
                     self.closed = True
-                    raise WSClosed("baglanti kapandi")
+                    raise WSClosed("bağlantı kapandı")
                 self._buf += chunk
                 if len(self._buf) > MAX_MESSAGE + 16:
-                    raise WSError("mesaj cok buyuk")
+                    raise WSError("mesaj çok büyük")
                 continue
             fin, op, data = fr
             if op == OP_PING:
@@ -191,20 +191,20 @@ class WebSocket:
                 except OSError:
                     pass
                 self.closed = True
-                raise WSClosed("sunucu kapatti")
+                raise WSClosed("sunucu kapattı")
             if op in (OP_TEXT, OP_BIN):
                 if self._frag is not None:
-                    raise WSError("parcali mesaj bitmeden yeni mesaj")
+                    raise WSError("parçalı mesaj bitmeden yeni mesaj")
                 if fin:
                     return data.decode("utf-8", "replace")
                 self._frag, self._frag_op = bytearray(data), op
                 continue
             if op == OP_CONT:
                 if self._frag is None:
-                    raise WSError("beklenmeyen devam cercevesi")
+                    raise WSError("beklenmeyen devam çerçevesi")
                 self._frag += data
                 if len(self._frag) > MAX_MESSAGE:
-                    raise WSError("mesaj cok buyuk")
+                    raise WSError("mesaj çok büyük")
                 if fin:
                     out, self._frag = bytes(self._frag), None
                     return out.decode("utf-8", "replace")

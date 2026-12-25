@@ -88,7 +88,7 @@ class Telegram:
                 time.sleep(2 * (attempt + 1))
                 continue
             raise TelegramError(f"{method}: {data.get('description')}")
-        raise TelegramError(f"{method}: tekrar denemeler tukendi")
+        raise TelegramError(f"{method}: tekrar denemeler tükendi")
 
     # ---------- gonderim ----------
     def send(self, text: str, buttons: Optional[List[List[Dict[str, str]]]] = None, silent: bool = False) -> Optional[int]:

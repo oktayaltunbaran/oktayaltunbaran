@@ -123,19 +123,19 @@ def _f(x, spec="+.2f", suf="") -> str:
 
 def text(cfg, st: Optional[Dict[str, Any]], now_ms: int) -> str:
     if not st:
-        return "🧭 <b>BTC + BTC.D</b>\nHenuz olcum yok (ilk 2s tur sonunda yazilir)."
+        return "🧭 <b>BTC + BTC.D</b>\nHenüz ölçüm yok (ilk 2s tur sonunda yazılır)."
     age = (now_ms - (st.get("ts") or now_ms)) / 60_000
     reg = st.get("regime")
-    mode = {"kapali": "kapali (yalniz olcer)", "matris": "matris (E041)", "alt": "alt odakli (E042)"}[cfg.dom_filter]
+    mode = {"kapali": "kapalı (yalnız ölçer)", "matris": "matris (E041)", "alt": "alt odaklı (E042)"}[cfg.dom_filter]
     if cfg.is_live and cfg.dom_filter != "kapali":
-        mode += " — canlida uygulanmaz"
+        mode += " — canlıda uygulanmaz"
     lines = ["🧭 <b>BTC + BTC.D</b>",
-             f"Durum: <b>{reg or '—'}</b> {DM.REGIMES.get(reg, 'olcu yok')}",
+             f"Durum: <b>{reg or '—'}</b> {DM.REGIMES.get(reg, 'ölçü yok')}",
              f"BTC 24s: {_f(st.get('btc'), suf='%')} · alt sepeti 24s: {_f(st.get('alt'), suf='%')} "
              f"({st.get('n_alts', 0)} coin)",
-             f"Dominans vekili (BTC − alt): {_f(st.get('rel'), suf=' puan')} (bant ±{DM.DOM_BAND:g}; BTC bandi ±%{DM.BTC_BAND:g})",
-             f"Gercek BTC.D (CoinGecko): {_f(st.get('btc_d'), '.2f', '%')} · 24s: {_f(st.get('btc_d_chg24'), suf=' puan')}",
+             f"Dominans vekili (BTC − alt): {_f(st.get('rel'), suf=' puan')} (bant ±{DM.DOM_BAND:g}; BTC bandı ±%{DM.BTC_BAND:g})",
+             f"Gerçek BTC.D (CoinGecko): {_f(st.get('btc_d'), '.2f', '%')} · 24s: {_f(st.get('btc_d_chg24'), suf=' puan')}",
              f"Filtre: {mode}",
-             f"<i>Olcum {age:.0f} dk once. Karar vekille (gecmis testle ayni tanim); gercek BTC.D stablecoin payini da "
-             "icerir, yalniz bilgi. Kar garantisi yok.</i>"]
+             f"<i>Ölçüm {age:.0f} dk önce. Karar vekille (geçmiş testle aynı tanım); gerçek BTC.D stablecoin payını da "
+             "içerir, yalnız bilgi. Kâr garantisi yok.</i>"]
     return "\n".join(lines)

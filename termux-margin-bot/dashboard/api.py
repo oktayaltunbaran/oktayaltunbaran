@@ -578,9 +578,9 @@ class DashboardAPI:
         def predicted():
             liq = ((blocks.get("hl_market") or {}).get("data") or {}).get("liquid_coins")
             return hl.predicted(set(liq) if liq else None)
-        spec = [("market", "hl_market", 60, hl.market, "Hyperliquid · tum vadeli coinler"),
+        spec = [("market", "hl_market", 60, hl.market, "Hyperliquid · tüm vadeli coinler"),
                 ("predicted", "hl_predicted", 120, predicted, "Hyperliquid tahmini funding (Binance/Bybit/Hyperliquid)"),
-                ("whales", "hl_whales", 60, lambda: hl.whales(self.cfg.data_dir), "Hyperliquid cuzdan pozisyonlari")]
+                ("whales", "hl_whales", 60, lambda: hl.whales(self.cfg.data_dir), "Hyperliquid cüzdan pozisyonları")]
         threads = [self._block_bg(key, ttl, fn) for _, key, ttl, fn, _ in spec]
         end = time.time() + OVERVIEW_WAIT
         for (_, key, _, _, _), th in zip(spec, threads):
@@ -656,12 +656,12 @@ class DashboardAPI:
             elif action == "demo_deposit":
                 res = d.deposit(float(args["amount"]))
             else:
-                res = {"ok": False, "message": "bilinmeyen demo islemi"}
+                res = {"ok": False, "message": "bilinmeyen demo işlemi"}
         except DemoError as e:
             res = {"ok": False, "message": str(e)}
         except Exception as e:  # noqa: BLE001 - ag/borsa hatasi
             log.warning("demo %s: %s", action, e)
-            res = {"ok": False, "message": f"Borsa verisi alinamadi: {type(e).__name__}"}
+            res = {"ok": False, "message": f"Borsa verisi alınamadı: {type(e).__name__}"}
         return wrap(res, "simulated", "demo hesap")
 
     def action(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -856,7 +856,7 @@ class DashboardAPI:
 
     def candles(self, symbol: str, tf: str = "2h", limit: int = 300) -> Dict[str, Any]:
         if tf not in TF_ALLOWED:
-            raise ValueError("gecersiz zaman dilimi")
+            raise ValueError("geçersiz zaman dilimi")
         symbol = symbol.upper()
         if "/" not in symbol:
             symbol += "/USDT"
@@ -908,7 +908,7 @@ class DashboardAPI:
                                    require_market=False)
         d = analysis_to_dict(an)
         d["note"] = ("Piyasa filtreleri (funding/baz/sapma) panel analizinde uygulanmaz; "
-                     "bot sinyal aninda 3 borsadan kontrol eder.")
+                     "bot sinyal anında 3 borsadan kontrol eder.")
         return wrap(d, "computed", f"{venue} {self.cfg.timeframe} kapanmış mumlar")
 
     def signals(self) -> Dict[str, Any]:
@@ -1065,7 +1065,7 @@ class DashboardAPI:
     def why(self, period: str = "24h") -> Dict[str, Any]:
         """'Neden islem yok?' hunisi: Telegram /neden ile ayni views.why_no_trade. Yalniz okur."""
         if period not in views.WHY_PERIODS:
-            raise ValueError("gecersiz sure")
+            raise ValueError("geçersiz süre")
 
         def calc():
             conn = self._db()

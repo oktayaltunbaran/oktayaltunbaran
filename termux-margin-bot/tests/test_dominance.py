@@ -129,7 +129,7 @@ class TestLiveState(unittest.TestCase):
         self.assertEqual(n, 1)
 
         def boom(url):
-            raise OSError("ag yok")
+            raise OSError("ağ yok")
         st2 = BD.update(self.st, {}, TF, 2_000, http_get=boom)
         self.assertEqual(st2["btc_d"], 56.5)                  # son gercek deger (3 saatten taze)
         st3 = BD.update(self.st, {}, TF, 2_000 + 4 * 3_600_000, http_get=None)
@@ -150,7 +150,7 @@ class TestLiveState(unittest.TestCase):
 
     def test_text_no_fake_values(self):
         cfg = SimpleNamespace(is_live=False, dom_filter="kapali")
-        self.assertIn("Henuz olcum yok", BD.text(cfg, None, 0))
+        self.assertIn("Henüz ölçüm yok", BD.text(cfg, None, 0))
         t = BD.text(cfg, {"ts": 0, "regime": None, "btc": None, "alt": None, "rel": None, "n_alts": 0,
                           "btc_d": None, "btc_d_chg24": None}, 60_000)
         self.assertIn("—", t)
@@ -189,9 +189,9 @@ class TestAyarKnowsEveryExampleKey(unittest.TestCase):
         env.write_text("TELEGRAM_BOT_TOKEN=123456:" + "A" * 35 + "\nTELEGRAM_CHAT_ID=42\n", encoding="utf-8")
         with redirect_stdout(io.StringIO()):
             self.assertEqual(cmd_set(["DOM_FILTER=matris"], base=d.name), 0)
-            self.assertNotEqual(cmd_set(["DOM_FILTER=acik"], base=d.name), 0)      # gecersiz deger reddedilir
+            self.assertNotEqual(cmd_set(["DOM_FILTER=açık"], base=d.name), 0)      # gecersiz deger reddedilir
         self.assertIn("DOM_FILTER=matris", env.read_text(encoding="utf-8"))
-        self.assertNotIn("DOM_FILTER=acik", env.read_text(encoding="utf-8"))
+        self.assertNotIn("DOM_FILTER=açık", env.read_text(encoding="utf-8"))
 
 
 class TestEngine(unittest.TestCase):

@@ -26,7 +26,7 @@ import requests
 log = logging.getLogger("bot.coins")
 
 SAFE, MEDIUM, RISKY, UNKNOWN = "GUVENLI", "ORTA", "RISKLI", "BILINMIYOR"
-LEVEL_ICON = {SAFE: "🟢 Guvenli", MEDIUM: "🟡 Orta derece", RISKY: "🔴 Riskli", UNKNOWN: "⚪ Taraniyor"}
+LEVEL_ICON = {SAFE: "🟢 Güvenli", MEDIUM: "🟡 Orta derece", RISKY: "🔴 Riskli", UNKNOWN: "⚪ Taranıyor"}
 
 # Ag adi normalizasyonu: (gorunen ad, GoPlus zincir kimligi; None = desteklenmiyor)
 CHAINS: Dict[str, Tuple[str, Optional[str]]] = {
@@ -70,7 +70,7 @@ def split_multiplier_safe(base: str) -> str:
 
 def chain_label(slug: Optional[str]) -> str:
     if not slug:
-        return "Kendi agi"
+        return "Kendi ağı"
     return CHAINS.get(slug.lower(), (slug.replace("-", " ").title(), None))[0]
 
 
@@ -110,7 +110,7 @@ class SecurityReport:
 # --------------------------------------------------------------------------- HTTP
 class RateLimited(Exception):
     def __init__(self, host: str, retry_after: float):
-        super().__init__(f"{host}: hiz limiti (429), {retry_after:.0f} sn sonra tekrar")
+        super().__init__(f"{host}: hız limiti (429), {retry_after:.0f} sn sonra tekrar")
         self.host = host
         self.retry_after = retry_after
 
@@ -285,11 +285,11 @@ class SecurityScanner:
 
     def scan(self, c: CoinInfo) -> SecurityReport:
         if c.native:
-            return SecurityReport(SAFE, ["Kendi agindaki coin: akilli kontrat yok, rug pull/honeypot kontrat riski yok"],
+            return SecurityReport(SAFE, ["Kendi ağındaki coin: akıllı kontrat yok, rug pull/honeypot kontrat riski yok"],
                                   checked_at=time.time(), sources=["-"])
         if not c.chain or not c.address:
             # Ag bilgisi henuz alinamadi: ASLA 'guvenli' varsayma
-            return SecurityReport(UNKNOWN, ["Ag/kontrat bilgisi henuz alinamadi"], checked_at=0.0)
+            return SecurityReport(UNKNOWN, ["Ağ/kontrat bilgisi henüz alınamadı"], checked_at=0.0)
         slug = c.chain.lower()
         gp_chain = CHAINS.get(slug, (None, None))[1]
         feats: Dict[str, Any] = {"chain": slug, "rank": c.rank}
@@ -368,7 +368,7 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
     on_cex = bool(rank and int(rank) <= 300)
 
     if evm is None and sol is None and not dex:
-        rep.reasons = ["Guvenlik verisi alinamadi (desteklenmeyen ag veya servis hatasi)"]
+        rep.reasons = ["Güvenlik verisi alınamadı (desteklenmeyen ağ veya servis hatası)"]
         return rep
 
     if evm:
@@ -378,29 +378,29 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
         cex_list = {str(x).lower() for x in (cex.get("cex_list") or [])} if isinstance(cex, dict) else set()
         on_cex = on_cex or bool(cex_list & MAJOR_CEX)
         if _flag(evm.get("is_honeypot")) or _flag(evm.get("cannot_sell_all")):
-            crit.append("Honeypot: token satilamiyor")
+            crit.append("Honeypot: token satılamıyor")
         if _flag(evm.get("honeypot_with_same_creator")):
-            crit.append("Ayni gelistiricinin baska honeypot tokeni var")
+            crit.append("Aynı geliştiricinin başka honeypot tokeni var")
         bt, stx = _f(evm.get("buy_tax")) * 100, _f(evm.get("sell_tax")) * 100
         if max(bt, stx) > 10:
-            crit.append(f"Yuksek vergi (alis %{bt:.0f} / satis %{stx:.0f})")
+            crit.append(f"Yüksek vergi (alış %{bt:.0f} / satış %{stx:.0f})")
         elif max(bt, stx) > 0:
-            warn.append(f"Alim/satim vergisi var (%{bt:.1f}/%{stx:.1f})")
+            warn.append(f"Alım/satım vergisi var (%{bt:.1f}/%{stx:.1f})")
         if str(evm.get("is_open_source")) == "0":
-            crit.append("Kontrat kaynak kodu dogrulanmamis")
+            crit.append("Kontrat kaynak kodu doğrulanmamış")
         if not renounced:
             if _flag(evm.get("owner_change_balance")) or _flag(evm.get("hidden_owner")) \
                     or _flag(evm.get("can_take_back_ownership")) or _flag(evm.get("selfdestruct")):
-                crit.append("Sahip bakiyeleri degistirebilir / gizli sahip / sahiplik geri alinabilir")
+                crit.append("Sahip bakiyeleri değiştirebilir / gizli sahip / sahiplik geri alınabilir")
             if _flag(evm.get("is_mintable")):
                 crit.append("Sahibi yeni token basabilir (mint)")
             if _flag(evm.get("transfer_pausable")) or _flag(evm.get("is_blacklisted")) \
                     or _flag(evm.get("slippage_modifiable")):
-                warn.append("Sahibi transferi durdurabilir / kara liste / vergi degistirebilir")
+                warn.append("Sahibi transferi durdurabilir / kâra liste / vergi değiştirebilir")
         else:
-            ok.append("Kontrat sahipligi birakilmis (renounced)")
+            ok.append("Kontrat sahipliği bırakılmış (renounced)")
         if _flag(evm.get("is_proxy")):
-            warn.append("Yukseltilebilir (proxy) kontrat")
+            warn.append("Yükseltilebilir (proxy) kontrat")
         rep.holders = int(_f(evm.get("holder_count"))) or None
         rep.top10_pct = _concentration(evm.get("holders") or [], False)
         lp = evm.get("lp_holders") or []
@@ -408,43 +408,43 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
             locked = sum(_f(h.get("percent")) for h in lp
                          if str(h.get("is_locked")) == "1" or str(h.get("address", "")).lower() in BURN_ADDRS)
             if locked < 0.5:
-                warn.append(f"DEX likiditesinin yalnizca %{locked * 100:.0f}'i kilitli/yakilmis (LP cekilebilir)")
+                warn.append(f"DEX likiditesinin yalnızca %{locked * 100:.0f}'i kilitli/yakılmış (LP çekilebilir)")
 
     if sol:
         if _flag(sol.get("mintable")):
-            crit.append("Mint yetkisi acik: yeni token basilabilir")
+            crit.append("Mint yetkisi açık: yeni token basılabilir")
         if _flag(sol.get("freezable")):
-            crit.append("Freeze yetkisi acik: cuzdanlar dondurulabilir")
+            crit.append("Freeze yetkisi açık: cüzdanlar dondurulabilir")
         if _flag(sol.get("balance_mutable_authority")) or _flag(sol.get("closable")):
-            crit.append("Bakiye degistirme/hesap kapatma yetkisi var")
+            crit.append("Bakiye değiştirme/hesap kapatma yetkisi var")
         if sol.get("transfer_fee"):
-            warn.append("Transfer ucreti tanimli")
+            warn.append("Transfer ücreti tanımlı")
         if _flag(sol.get("transfer_fee_upgradable")) or _flag(sol.get("transfer_hook_upgradable")):
-            warn.append("Transfer ucreti/hook sonradan degistirilebilir")
+            warn.append("Transfer ücreti/hook sonradan değiştirilebilir")
         if any(int(_f(x.get("malicious_address"))) for x in (sol.get("creators") or [])):
-            crit.append("Olusturucu adres kotu niyetli olarak isaretli")
+            crit.append("Oluşturucu adres kötü niyetli olarak işaretli")
         if not crit:
-            ok.append("Mint/freeze yetkileri kapali")
+            ok.append("Mint/freeze yetkileri kapalı")
         rep.holders = int(_f(sol.get("holder_count"))) or None
         rep.top10_pct = _concentration(sol.get("holders") or [], True)
 
     if rc:
         dangers = [r.get("name") for r in (rc.get("risks") or []) if r.get("level") == "danger"]
         if dangers:
-            warn.append("RugCheck uyarilari: " + ", ".join(str(x) for x in dangers[:3]))
+            warn.append("RugCheck uyarıları: " + ", ".join(str(x) for x in dangers[:3]))
 
     # Holder yogunlasmasi (borsa/yakim/kilit haric)
     t10 = rep.top10_pct
     if t10 is not None:
         hi_lim, mid_lim = (80, 50) if on_cex else (50, 30)
         if t10 > hi_lim:
-            crit.append(f"Ilk 10 cuzdan arzin %{t10:.0f}'ini tutuyor (dump/rug riski)")
+            crit.append(f"İlk 10 cüzdan arzın %{t10:.0f}'ini tutuyor (dump/rug riski)")
         elif t10 > mid_lim:
-            warn.append(f"Ilk 10 cuzdan arzin %{t10:.0f}'ini tutuyor")
+            warn.append(f"İlk 10 cüzdan arzın %{t10:.0f}'ini tutuyor")
         else:
-            ok.append(f"Dagilim makul (ilk 10 cuzdan %{t10:.0f})")
+            ok.append(f"Dağılım makul (ilk 10 cüzdan %{t10:.0f})")
     if rep.holders is not None and rep.holders < 2000:
-        warn.append(f"Az sayida holder ({rep.holders})")
+        warn.append(f"Az sayıda holder ({rep.holders})")
 
     # Likidite ve yas (DexScreener)
     if dex:
@@ -455,11 +455,11 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
             rep.age_days = (time.time() * 1000 - min(created)) / 86_400_000
         if not on_cex:
             if liq < 100_000:
-                crit.append(f"DEX likiditesi cok dusuk (${liq:,.0f})")
+                crit.append(f"DEX likiditesi çok düşük (${liq:,.0f})")
             elif liq < 1_000_000:
-                warn.append(f"DEX likiditesi dusuk (${liq:,.0f})")
+                warn.append(f"DEX likiditesi düşük (${liq:,.0f})")
         if rep.age_days is not None and rep.age_days < 30:
-            warn.append(f"Cok yeni token ({rep.age_days:.0f} gunluk)")
+            warn.append(f"Çok yeni token ({rep.age_days:.0f} günlük)")
 
     rep.level = RISKY if crit else (MEDIUM if warn else SAFE)
     rep.reasons = crit + warn + (ok if not crit and not warn else ok[:2])

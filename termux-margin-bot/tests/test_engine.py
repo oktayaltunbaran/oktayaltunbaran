@@ -73,7 +73,7 @@ class TestEngineFlow(unittest.TestCase):
         self.assertEqual(closed[0].exit_reason, "TP")
         self.assertGreater(closed[0].pnl_usdt, 0)
         self.assertAlmostEqual(h.broker.equity(), 30 + closed[0].pnl_usdt)
-        self.assertIn("Pozisyon kapandi", h.tg.sent[-1]["text"])
+        self.assertIn("Pozisyon kapandı", h.tg.sent[-1]["text"])
 
     def test_same_bar_not_processed_twice(self):
         h = Harness()
@@ -156,7 +156,7 @@ class TestEngineFlow(unittest.TestCase):
         h.cmd("/devam")
         g, _ = h.eng.guards()
         # Gunluk limit (3 x ~1.5 = 4.5) hala gecerli olabilir; seri sayaci sifirlandi
-        self.assertTrue(g.allowed or "Gunluk" in g.reason)
+        self.assertTrue(g.allowed or "Günlük" in g.reason)
 
     def test_stale_signal_not_traded(self):
         h = Harness(auto=True)
@@ -215,13 +215,13 @@ class TestEngineFlow(unittest.TestCase):
         h.eng.pending_close[nonce]["t"] -= 61
         h.press(data)
         self.assertEqual(len(h.st.open_trades()), 1)
-        self.assertIn("suresi", h.tg.answers[-1][1])
+        self.assertIn("süresi", h.tg.answers[-1][1])
 
     def test_heartbeat_once_per_day(self):
         h = Harness()
         h.eng.heartbeat()
         h.eng.heartbeat()
-        self.assertEqual(sum("Bot calisiyor" in m["text"] for m in h.tg.sent), 1)
+        self.assertEqual(sum("Bot çalışıyor" in m["text"] for m in h.tg.sent), 1)
 
     def test_time_stop(self):
         h = Harness(auto=True, max_hold_candles=1)

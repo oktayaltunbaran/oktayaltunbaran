@@ -40,7 +40,7 @@ class Scanner:
         self._md = None
         self.now = now
         self.params = Params(st_len=cfg.st_len, st_mult=cfg.st_mult)
-        self.latest: Dict[str, Any] = {"ok": False, "ts": None, "results": [], "error": "henuz tarama yapilmadi"}
+        self.latest: Dict[str, Any] = {"ok": False, "ts": None, "results": [], "error": "henüz tarama yapılmadı"}
         self.alerts: "queue.Queue[str]" = queue.Queue()
         self._alerted: Dict[str, float] = {}
         self._stop = threading.Event()
@@ -236,10 +236,10 @@ class Scanner:
 def alert_text(rows: List[Dict[str, Any]], tf: str, n_total: int) -> str:
     from bot.telegram_api import esc
 
-    lines = [f"🔍 <b>Tarayici</b> · {esc(tf)} · {n_total} guclu bulgu"]
+    lines = [f"🔍 <b>Tarayıcı</b> · {esc(tf)} · {n_total} güçlü bulgu"]
     for r in rows:
         arrow = "🟢" if r["bias"] == BULL else "🔴" if r["bias"] == BEAR else "⚪"
         labels = ", ".join(esc(h["label"]) for h in r["hits"][:4])
         lines.append(f"{arrow} <b>{esc(r['symbol'].split('/')[0])}</b> skor {r['score']:.1f} · {labels}")
-    lines.append("<i>Tarayici bulgulari islem sinyali degildir; ayrinti: /tara veya panel.</i>")
+    lines.append("<i>Tarayıcı bulguları işlem sinyali değildir; ayrıntı: /tara veya panel.</i>")
     return "\n".join(lines)

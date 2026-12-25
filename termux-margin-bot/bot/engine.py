@@ -158,10 +158,10 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         if isinstance(e, (ccxt.AuthenticationError, ccxt.PermissionDenied, ccxt.AccountSuspended)):
             if time.time() - self._last_auth_notice > 3600:
                 self._last_auth_notice = time.time()
-                self.notify("🔑 <b>API anahtari reddedildi</b> "
-                            f"({esc(where)}): anahtar silinmis, suresi dolmus (IP kisitlamasiz anahtarlar "
-                            "14-90 gunde gecersizlesebilir) veya izinleri degismis olabilir. Yeni islem acilamaz; "
-                            "acik pozisyonlarin stoplari borsada durur. Anahtari yenileyip .env'yi guncelleyin.")
+                self.notify("🔑 <b>API anahtarı reddedildi</b> "
+                            f"({esc(where)}): anahtar silinmiş, süresi dolmuş (IP kısıtlamasız anahtarlar "
+                            "14-90 günde geçersizleşebilir) veya izinleri değişmiş olabilir. Yeni işlem açılamaz; "
+                            "açık pozisyonların stopları borsada durur. Anahtarı yenileyip .env'yi güncelleyin.")
             return
         if time.time() - self._last_err_notice > 600:  # en fazla 10 dk'da bir
             self._last_err_notice = time.time()
@@ -222,32 +222,32 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         self.watchdog.start()
         self.tg.skip_pending()
         self.tg.set_commands(COMMANDS)
-        startup = [f"🚀 <b>Bot basladi</b> · {self.broker.mode.upper()} · {esc(self.broker.name)}"]
+        startup = [f"🚀 <b>Bot başladı</b> · {self.broker.mode.upper()} · {esc(self.broker.name)}"]
         if self.locked:
-            startup.append("🔒 <b>Kasa KILITLI</b>: API anahtarlari sifreli. Panel → ⚙️ Sistem → Kasa'dan "
-                           "parolanizi girin. O zamana kadar yeni islem, stop bekcisi ve uzlastirma calismaz; "
-                           "acik pozisyonlarin stoplari borsada durur. (Parolayi Telegram'a YAZMAYIN.)")
+            startup.append("🔒 <b>Kasa KİLİTLİ</b>: API anahtarları şifreli. Panel → ⚙️ Sistem → Kasa'dan "
+                           "parolanızı girin. O zamana kadar yeni işlem, stop bekçisi ve uzlaştırma çalışmaz; "
+                           "açık pozisyonların stopları borsada durur. (Parolayı Telegram'a YAZMAYIN.)")
         elif isinstance(self.broker, LiveBroker):
             try:
                 startup.append(esc(self.broker.self_test()))
             except Exception as e:  # noqa: BLE001
-                startup.append(f"🚨 Borsa baglanti testi BASARISIZ: {esc(e)}")
+                startup.append(f"🚨 Borsa bağlantı testi BAŞARISIZ: {esc(e)}")
             self._warn_withdraw(startup)
         else:
             startup.append(f"Paper bakiye: {fmt.money(self.broker.equity())} USDT")
             if getattr(self.broker, "reset_note", None):
                 startup.append("ℹ️ " + esc(self.broker.reset_note))
         if self.cfg.auto_symbols and self.cfg.volume_symbols:
-            mode_txt = ("tum vadeli ciftler" if self.cfg.volume_count >= 1000 else f"VOL{self.cfg.volume_count}") \
+            mode_txt = ("tüm vadeli çiftler" if self.cfg.volume_count >= 1000 else f"VOL{self.cfg.volume_count}") \
                 + esc(f" ({'/'.join(e.upper() for e in self.venues.exchanges())}, >= {self.cfg.volume_min_usd / 1e6:g}M$)")
         elif self.cfg.auto_symbols and self.universe:
             mode_txt = f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
         else:
             mode_txt = esc(", ".join(self.cfg.symbols))
-        startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto islem {'acik' if self.auto else 'kapali'}")
+        startup.append(f"{mode_txt} · {self.cfg.timeframe} · oto işlem {'açık' if self.auto else 'kapalı'}")
         if self.cfg.is_live and self.cfg.vault_file.exists() and self._env_has_keys():
-            startup.append("⚠️ .env dosyasinda hala duz metin borsa anahtari var. Kasa kullanilirken bunlar "
-                           "yok sayilir; silmek icin Termux'ta: python main.py kasa olustur")
+            startup.append("⚠️ .env dosyasında hâlâ düz metin borsa anahtarı var. Kasa kullanılırken bunlar "
+                           "yok sayılır; silmek için Termux'ta: python main.py kasa olustur")
         if self.cfg.dashboard_enabled:
             try:
                 from dashboard.server import Dashboard
@@ -255,16 +255,16 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 from .logger import register_secrets
                 self.dashboard = Dashboard(self.cfg, engine=self).start()
                 register_secrets([self.dashboard.token])
-                startup.append("🖥 Mobil panel hazir: /panel")
+                startup.append("🖥 Mobil panel hazır: /panel")
             except OSError as e:
-                startup.append(f"⚠️ Panel baslatilamadi (port {self.cfg.dashboard_port}: {esc(e)})")
+                startup.append(f"⚠️ Panel başlatılamadı (port {self.cfg.dashboard_port}: {esc(e)})")
         if self.cfg.scanner_enabled:
             try:
                 from scanner.service import Scanner
                 self.scanner = Scanner(self.cfg, db_path=self.storage.path).start()
-                startup.append(f"🔍 Tarayici: {self.cfg.scan_interval_min} dk'da bir, {self.cfg.scan_timeframe} (/tara)")
+                startup.append(f"🔍 Tarayıcı: {self.cfg.scan_interval_min} dk'da bir, {self.cfg.scan_timeframe} (/tara)")
             except Exception as e:  # noqa: BLE001
-                startup.append(f"⚠️ Tarayici baslatilamadi: {esc(e)}")
+                startup.append(f"⚠️ Tarayıcı başlatılamadı: {esc(e)}")
         self.notify("\n".join(startup))
         self.startup_gap_notice(prev_alive)
         try:
@@ -274,7 +274,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         try:  # TP ayari degistiyse acik pozisyonlarin hedefi de (uzlastirmadan sonra)
             self.retarget_open_tps()
         except Exception as e:  # noqa: BLE001
-            self.notify_error("hedef guncelleme", e)
+            self.notify_error("hedef güncelleme", e)
 
         # Acilista son kapanan mum henuz islenmediyse ve tazeyse hemen analiz et
         self.next_cycle_ms = now_ms()
@@ -305,13 +305,13 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 self.backup_tick()
                 self.weekly_tick()
             except Exception as e:  # noqa: BLE001
-                self.notify_error("ana dongu", e)
+                self.notify_error("ana döngü", e)
                 time.sleep(5)
         if self.scanner is not None:
             self.scanner.stop()
         if self.dashboard is not None:
             self.dashboard.stop()
-        self.notify("🛑 Bot durduruldu. Acik pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")
+        self.notify("🛑 Bot durduruldu. Açık pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")
         self.watchdog.stop()
         self.mark_alive(force=True)  # planli kapanis: yeniden acilista "kapaliydi" abartilmasin
         self.storage.close()

@@ -176,7 +176,7 @@ class TestOverview(unittest.TestCase):
         def get_json(url):
             self.calls.append(url)
             if self.fail:
-                raise ConnectionError("ag yok")
+                raise ConnectionError("ağ yok")
             name = "cg_global.json" if url.endswith("/global") else "cg_trending.json"
             return json.loads((FX / name).read_text())
 
@@ -221,7 +221,7 @@ class TestOverview(unittest.TestCase):
         self.fail = True
         b = self.api._block("global", 300, self.api._cg_global, "CoinGecko")
         self.assertFalse(b["ok"])
-        self.assertIn("ag yok", b["error"])
+        self.assertIn("ağ yok", b["error"])
         n = len(self.calls)
         self.api._block("global", 300, self.api._cg_global, "CoinGecko")
         self.assertEqual(len(self.calls), n)  # hatadan sonra 1 dk tekrar deneme yok
@@ -305,7 +305,7 @@ class TestServer(unittest.TestCase):
         self.assertIn("mb_auth=", r.getheader("Set-Cookie"))
         r, body = self.req("/?t=" + quote("http://127.0.0.1/?t=yanlis", safe=""))
         self.assertEqual(r.status, 401)
-        self.assertIn("gecersiz".encode(), body)
+        self.assertIn("geçersiz".encode(), body)
         self.assertIn(b"<form", body)
 
     def test_dns_rebinding_blocked(self):

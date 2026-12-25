@@ -113,7 +113,7 @@ class TestShadowBook(unittest.TestCase):
     def test_check_throttled_and_errors_swallowed(self):
         k = Book()
         k.b.on_signal(sig())
-        k.b.candles_1m = lambda s, since: (_ for _ in ()).throw(RuntimeError("ag yok"))
+        k.b.candles_1m = lambda s, since: (_ for _ in ()).throw(RuntimeError("ağ yok"))
         k.t += 61
         k.b.check_stops()  # hata yutulur, pozisyon acik kalir
         self.assertEqual(len(k.rows("open")), 1)
@@ -230,12 +230,12 @@ class TestReport(unittest.TestCase):
         txt = shadow.report_text(rep, ts_str=str)
         self.assertIn(shadow.NAME_REAL, txt)
         self.assertIn(shadow.NAME_SHADOW, txt)
-        self.assertIn("az ornek", txt)
+        self.assertIn("az örnek", txt)
 
     def test_missing_table_and_live(self):
         import sqlite3
         self.assertFalse(shadow.report(sqlite3.connect(":memory:"))["active"])
-        self.assertIn("Canli modda kapali", shadow.report_text({}, live=True))
+        self.assertIn("Canlı modda kapalı", shadow.report_text({}, live=True))
 
 
 class TestPanel(unittest.TestCase):
@@ -276,8 +276,8 @@ class TestEngineIntegration(unittest.TestCase):
         self.assertEqual(h.broker.equity(), 3000.0)  # golge bakiyeye dokunmaz
         h.eng.on_update({"message": {"chat": {"id": h.cfg.telegram_chat_id}, "text": "/karne"}})
         txt = h.tg.sent[-1]["text"]
-        self.assertIn("Sema deneyi", txt)
-        self.assertIn("Supertrend (golge)", txt)
+        self.assertIn("Şema deneyi", txt)
+        self.assertIn("Supertrend (gölge)", txt)
 
     def test_engine_runs_both_books(self):
         h = self.harness()
