@@ -266,6 +266,14 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `paper_reset` 2 kullanıcının kendisi ("kapatmayı ben yaptım"). `dominans`: R1 (BTC +%4,4, alt sepeti +%0,8, BTC.D
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
+- **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Yalnız belge;
+  hiçbir faz başlamadı. Sahte borsada yeniden üretilen hatalar (henüz DÜZELTİLMEDİ): canlı kapatma stopu önce iptal ediyor
+  (B1), başarısız acil kapatma koruma emirlerini siliyor (B2), paper'da taşınan stop eski mumlara uygulanıyor (B3).
+  Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
+  E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
+  tur sonuna erteliyor (kapat ya da kod değişsin).
+
 ## 2c. Mobil panel Ar-Ge
 
 - Görev metni `docs/PANEL_ARGE_PROMPT.md` (v2: P0–P6, her aşama onayla; P1 = Telegram /kapat düzeltmesi): panel = Telegram, tek hesap,
