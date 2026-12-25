@@ -38,6 +38,7 @@ log = logging.getLogger("bot.engine")
 COMMANDS = [
     ("durum", "Bot, bakiye ve risk durumu"),
     ("saglik", "Tek mesajda bot sagligi (yasam isareti, tur, limitler, yedek)"),
+    ("neden", "Neden yeni islem yok? Son mum, 24 saat, 7 gun"),
     ("analiz", "Tum sembolleri simdi analiz et (islem acmaz)"),
     ("pozisyon", "Acik pozisyon ayrintisi"),
     ("kapat", "Acik pozisyonu piyasa fiyatindan kapat"),
@@ -463,20 +464,26 @@ class Engine:
         """Taze sinyalleri bos yer kadar, en guclu trend (ADX) once acar. Tur sonunda ve G2 hizli giriste."""
         if not cand:
             return
+        # Elenen her sinyal kaydedilir (yalniz gunluk; karar ayni): "neden islem yok?" cevabi views.why_no_trade
+        def skip(items, action, detail=None):
+            for a, _, _ in items:
+                self.storage.log_signal(a.symbol, a.signal.side, action, detail)
         if not self.reconciled:
+            skip(cand, "skipped_unreconciled")
             self.notify("⏸ Sinyal atlandi: borsa ile uzlastirma henuz basarili olmadi (guvenli tarafta kaliniyor).",
                         silent=True)
             return
         blocked = set(self.storage.get("blocked_symbols", []))
+        skip([x for x in cand if x[0].symbol in blocked], "skipped_blocked")
         cand = [x for x in cand if x[0].symbol not in blocked]
         open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         held = {t.symbol for t in open_now}
         slots = self.cfg.max_open_positions - len(open_now)
+        skip([x for x in cand if x[0].symbol in held], "skipped_open_position")
         cand = [x for x in cand if x[0].symbol not in held]  # ayni sembolde ikinci pozisyon yok
         if slots <= 0 or not cand:
             if cand:
-                for an, _, _ in cand:
-                    self.storage.log_signal(an.symbol, an.signal.side, "skipped_max_positions")
+                skip(cand, "skipped_max_positions")
                 self.notify(
                     f"ℹ️ Sinyal(ler) atlandi: acik pozisyon sayisi limitte ({self.cfg.max_open_positions}): "
                     + ", ".join(f"{esc(a.symbol)} {a.signal.side}" for a, _, _ in cand),
@@ -485,6 +492,7 @@ class Engine:
             return
         guard, _ = self.guards()
         if not guard.allowed:
+            skip(cand, "skipped_guard", guard.reason)
             self.notify(f"⏸ Sinyal atlandi: {esc(guard.reason)}", silent=True)
             return
         if dominance.filter_rule(self.cfg):
@@ -503,6 +511,7 @@ class Engine:
         # Bos yer kadar sinyal; once en guclu trend (ADX) ya da ENTRY_PRIORITY=hacim ise en hacimli coin
         vol = self._volumes()
         cand.sort(key=lambda x: (vol.get(x[0].symbol, 0.0), x[0].adx) if vol else x[0].adx, reverse=True)
+        skip(cand[slots:], "skipped_max_positions")
         for an, snap, oi in cand[:slots]:
             self.handle_signal(an, snap, oi)
 
@@ -635,6 +644,7 @@ class Engine:
             self.notify(f"{fmt.side_label(s.side)} {esc(s.symbol)} sinyali <b>risk kurali</b> nedeniyle reddedildi:\n{esc(e)}")
             return
         except Exception as e:  # noqa: BLE001
+            self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
             self.notify_error(f"boyutlama {s.symbol}", e)
             return
 
@@ -659,13 +669,16 @@ class Engine:
             raise ValueError("execute: sinyalsiz analiz")
         open_now = [t for t in self.storage.open_trades() if t.mode == self.broker.mode]
         if any(t.symbol == s.symbol for t in open_now):
+            self.storage.log_signal(s.symbol, s.side, "skipped_open_position")
             self.notify(f"⛔ {esc(s.symbol)} icin zaten acik pozisyon var; yeni islem acilmadi.")
             return None
         if len(open_now) >= self.cfg.max_open_positions:
+            self.storage.log_signal(s.symbol, s.side, "skipped_max_positions")
             self.notify(f"⛔ Acik pozisyon limiti dolu ({self.cfg.max_open_positions}); islem acilmadi.")
             return None
         guard, _ = self.guards()
         if not guard.allowed:
+            self.storage.log_signal(s.symbol, s.side, "skipped_guard", guard.reason)
             self.notify(f"⛔ Islem acilmadi: {esc(guard.reason)}")
             return None
         unsafe: Optional[str] = None
@@ -685,16 +698,19 @@ class Engine:
                 tp_dist = 0.0 if self.cfg.trailing else s.sl_dist * self.cfg.tp_r_mult
             res = self.broker.open_position(s.symbol, s.side, plan, sl_dist, tp_dist)
         except RiskReject as e:
+            self.storage.log_signal(s.symbol, s.side, "risk_reject", str(e))
             self.notify(f"⛔ Islem acilmadi: {esc(e)}")
             return None
         except UnprotectedPosition as e:  # pozisyon borsada: unutma, kaydet; izleme kapanana kadar dener
             log.critical("UnprotectedPosition: %s", e)
             res, unsafe = e.res, str(e)
         except ExecutionError as e:
+            self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
             self.notify(f"🚨 <b>Yurutme hatasi</b>: {esc(e)}")
             log.error("ExecutionError: %s", e)
             return None
         except Exception as e:  # noqa: BLE001
+            self.storage.log_signal(s.symbol, s.side, "open_failed", type(e).__name__)
             self.notify_error("islem acma", e)
             return None
 
@@ -856,7 +872,7 @@ class Engine:
     # /kapat da hemen islenir: yalnizca menu gosterir; kapatma tuslari da tur sirasinda hemen islenir
     # (pozisyon azaltir, acmaz) — 60 sn onay suresi turun uzunluguna takilmasin.
     QUICK_COMMANDS = {"start", "yardim", "help", "panel", "durum", "ayarlar", "rapor", "karne", "sapma", "tara", "kasa",
-                      "pozisyon", "top30", "meme", "kapat", "haftalik", "saglik", "dominans"}
+                      "pozisyon", "top30", "meme", "kapat", "haftalik", "saglik", "dominans", "neden"}
     CLOSE_CONFIRM_SEC = 60
 
     QUICK_POLL_SEC = 1.5  # tur icinde Telegram'a en cok bu aralikla sorulur (her coinde degil)
@@ -1457,6 +1473,11 @@ class Engine:
         h = views.health_from_storage(self.storage, self.cfg, live=self.live, next_cycle_ms=self.next_cycle_ms,
                                       mode=self.broker.mode, vault_locked=self.locked)
         self.notify(views.health_text(h, esc))
+
+    def cmd_neden(self, args):
+        """'Neden islem yok?' (salt okunur, ag istegi yok): panel Ana Sayfa ile ayni views.why_no_trade."""
+        self.notify("\n\n".join(views.why_text(views.why_no_trade(self.storage.conn, self.cfg, p), esc)
+                                for p in views.WHY_PERIODS))
 
     def cmd_sapma(self, args):
         from . import drift

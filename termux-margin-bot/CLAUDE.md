@@ -267,20 +267,27 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 - **Yönetici promptu** (kullanıcı 25.12.2026: "kodları tek tek incele, işçileri işe almış gibi davran, en mükemmel promptu yaz"):
-  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 2.
+  `docs/YONETICI_PROMPT.md` (7 uzman, denetim bulguları B1–B5 / U1–U12 / M1–M5, ekran tasarımları, Faz 0–6). Sıradaki Faz 3.
   **Faz 0 bitti** (kullanıcı 25.12.2026: "Evet başlat faz 0"; `tests/test_faz0.py`, sahte borsa; testnette denenmedi):
   B1/B2 `LiveBroker._flatten`: kapat → pozisyonun kapandığını oku → ancak o zaman SL/TP emirlerini sil; hata metni
   dönerse "kapandı" denmez, stop durur. Kapatılamayan giriş `UnprotectedPosition` ile kaydedilir (`meta.must_close`),
   izleme her turda yeniden dener, uyarı en sık 10 dk'da bir. B3 paper `meta.sl_moves`: taşınan stop yalnız sonraki 1 dk
   mumlara. B4 onay penceresi geçmiş kaydı tutar (`state.modalPop`), geri tuşu = Vazgeç; kabuk `shell-v21`. B5
   `Storage.prune_signals` (heartbeat ile günde bir): yalnız sinyalsiz `analyzed` satırları 90 gün; diğerleri kalıcı.
-  **Faz 1 bitti** (kullanıcı 25.12.2026: "Faz 1'e başla"; `tests/test_faz1.py`, kabuk `shell-v22`, telefonda henüz görülmedi):
+  **Faz 1 bitti** (kullanıcı 25.12.2026: "Faz 1'e başla"; `tests/test_faz1.py`, kabuk `shell-v22`, telefonda güncellendi, testler geçti: kullanıcı 25.12.2026):
   `style.css` tek katman: renk/yazı/boşluk yalnız `:root`'ta, aynı seçici iki kez yazılmaz, JS'te renk yok (`cssVar`,
   `chartTheme`). Simge `icon("ad")` + index.html `<symbol id="i-ad">`; panelde emoji yok (Telegram metni `noEmoji`).
   Ekrandaki saat Türkiye (`fmt.ts_str` = `TRF.ts`), UTC yalnız `utc_str`/`TRF.utc`; hesap ve gün sınırı UTC kalır.
   Büyük tutar `fmt.big` = `TRF.big` (bin/milyon/milyar yazılı). Yeni `log_signal` kodu → `fmt.ACTION_TEXT`, yeni çıkış nedeni →
   `fmt.EXIT_TEXT` (yoksa test düşer). Uzun açıklama `<p class="hint help">` → başlıkta "?" penceresi. Geçmiş yığını: Ana
   Sayfa → bir sekme → coin → pencere (`switchTab` geçmişi yönetir, `showTab` yalnız çizer; kayıtlarda `nav: 1`).
+  **Faz 2 bitti** (kullanıcı 25.12.2026: "Faz 2'ye başla"; `tests/test_faz2.py`, kabuk `shell-v23`, telefonda henüz görülmedi):
+  Ana Sayfa = bakiye → `views.todo` (sabit öncelikli tek iş kartı) → stopa en yakın 3 işlem (`stop_dist_pct`) →
+  `views.why_no_trade` hunisi (panel `/api/why` = Telegram `/neden`) → 3 aday → piyasa satırı. `/api/home` = sağlık +
+  yapılacak + dominans; ikisi de ağ isteği atmaz. Elenen HER sinyal `signals`'a yazılır (`skipped_unreconciled/blocked/guard`,
+  `open_failed`; karar değişmedi): yeni bir eleme yeri eklersen `log_signal` yaz ve kodu `views._OUTCOMES` + `fmt.ACTION_TEXT`'e
+  ekle. Eski sürümün kayıtsız elemeleri "nedeni kaydedilmemiş" görünür. Takip listesinin tamamı Tarayıcı'da, trend/hareketliler
+  Piyasalar'da, logo + "Yakında" kartı Ayarlar → Hakkında'da. Üst şeritteki nokta sağlık penceresini açar.
   Ölçüm: ST modu 2021–2025 likit 2.871 işlem +0,107R, funding −0,006R/işlem; kanıt için ≈ 1.700 işlem (2025 hızıyla ~3 yıl).
   E044'ün gücü zayıf (6 ayda ancak ≈ 3,5R/ay fark görülür, taban ≈ 5R/ay). Karar bekleyen: `DOM_FILTER` hızlı girişi
   tur sonuna erteliyor (kapat ya da kod değişsin).

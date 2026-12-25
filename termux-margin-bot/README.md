@@ -739,6 +739,7 @@ Android, arka plandaki uygulamaları agresif biçimde öldürür:
 | `/kapat` | Her açık pozisyon için ayrı tuş (anlık K/Z ile) + "Tümünü kapat"; 60 sn geçerli, her tuş tek kullanımlık, tarama sürerken de hemen çalışır; sonuç her zaman tek özet mesajı ("3/3 kapatıldı · net …", kapanmayanlar nedeniyle) |
 | `/rapor` | Son 7 gün ve tüm zamanlar: isabet, net K/Z, kâr faktörü, maks. düşüş |
 | `/dominans` | BTC 24s + BTC.D durumu (R1 BTC sürüklüyor / R2 altlara akış / R3 savunma / R4 geniş satış), vekil ve gerçek BTC.D (CoinGecko), filtre ayarı. Geçmiş testte filtre anlamlı fark yaratmadı (E041/E042, ROADMAP §51) |
+| `/neden` | Neden yeni işlem yok? Son mum / 24 saat / 7 gün: taranan → sinyal → elenen (nedeniyle) → açılan (panel Ana Sayfa ile aynı hesap) |
 | `/saglik` | Tek mesajda bot sağlığı: yaşam işareti, son tur, kilitler, sapma, hızlı giriş, son yedek; en altta ✅ iyi / ⚠️ dikkat |
 | `/haftalik` | Son 7 günün özeti (her UTC Pazartesi kendiliğinden, sessiz): işlem, kazanan %, net $/R, en büyük düşüş, önceki haftaya fark, sapma, yedek hatırlatması, F1b gölge sayıları |
 | `/dur` / `/devam` | Yeni işlemleri duraklat / sürdür (`/devam` seri kayıp sayacını sıfırlar) |
@@ -802,7 +803,7 @@ uygulanmaz (canlı bot daha seçicidir). Funding ödemeleri dahil değildir.
 .venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
-861 test (ağ gerektirmez):
+883 test (ağ gerektirmez):
 
 | Test | Kapsam |
 |---|---|

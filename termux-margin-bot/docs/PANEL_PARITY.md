@@ -32,6 +32,7 @@ Tarih: 22.12.2026 · Görev: `docs/PANEL_ARGE_PROMPT.md` v2, P3. Bu belgeyle kod
 | 19 | Şema deneyi / R5 | `shadow.report(conn)` | `shadow.report(conn, "paper")` | `shadow_trades`, `trades` | Aynı (varsayılan mod paper) |
 | 20 | Kapatma | `close_trade` / `close_many` (P1) | aynı fonksiyonlar | `trades` | Aynı (P1'de birleşti) |
 | 21 | Zaman | "22.12 07:32" (Türkiye) | aynı; UTC, yaş yazısının ipucu metninde (telefonda görünmeyebilir) | `*_at` (ms, UTC) | Aynı (Faz 1, 25.12.2026) |
+| 22 | Neden işlem yok | `/neden` | Ana Sayfa hunisi (`/api/why`) | `signals` | Aynı (`views.why_no_trade`, Faz 2) |
 
 ## 2. Fark listesi (önem sırasıyla)
 

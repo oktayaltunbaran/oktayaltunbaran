@@ -140,6 +140,17 @@ class TolShadow:
         return n
 
 
+def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
+    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+    try:
+        start = conn.execute("SELECT value FROM kv WHERE key=?", (START_KEY,)).fetchone()
+        n = conn.execute("SELECT COUNT(*) FROM tol_shadow WHERE variant='esneme'").fetchone()[0]
+    except sqlite3.Error:
+        return False
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    return bool(start) and n >= READY_N and (now - int(start[0])) // 86_400_000 >= READY_DAYS
+
+
 def summary(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> str:
     """Ara ozet: YALNIZ sayilar (E044 on kaydi: getiri hazirlik dolunca tek bakista)."""
     head = "E044 esneme golgesi (0,1 x ATR payi, ileriye donuk)"
@@ -156,7 +167,6 @@ def summary(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> str:
     days = max(0, (now - st) // 86_400_000)
     cnt = dict(rows)
     tb, es = cnt.get("taban", 0), cnt.get("esneme", 0)
-    ready = days >= READY_DAYS and es >= READY_N
     return (f"{head}\nkapanan islem: taban {tb}, esneme {es} · hazirlik {min(days, READY_DAYS)}/{READY_DAYS} gun, "
-            f"{min(es, READY_N)}/{READY_N} islem" + (" · TEK BAKIS hazir: python -m orion e044 --karar" if ready else "")
+            f"{min(es, READY_N)}/{READY_N} islem" + (" · TEK BAKIS hazir: python -m orion e044 --karar" if ready(conn, now) else "")
             + "\nGetiri hazirlik dolana kadar gosterilmez (on kayit). Gercek islemlere dokunmaz.")

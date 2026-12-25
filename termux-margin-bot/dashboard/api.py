@@ -745,7 +745,7 @@ class DashboardAPI:
             wp[b] = {"last": hit[0], "ts": hit[1], "venue": hit[2], "change_pct": c.get("change_pct")} if hit else None
         return {"ts": now_ms(), "mode": mode,
                 "positions": [{"id": r["id"], "symbol": r["symbol"], "mark": r["mark"], "upnl": r["upnl"],
-                               "upnl_net": r["upnl_net"], "roi_pct": r["roi_pct"], "roi_net_pct": r["roi_net_pct"]}
+                               "upnl_net": r["upnl_net"], "stop_dist_pct": r["stop_dist_pct"], "roi_pct": r["roi_pct"], "roi_net_pct": r["roi_net_pct"]}
                               for r in rows],
                 "unrealized": sum(known) if len(known) == len(rows) else None, "equity": eq,
                 "prices": wp, "sig": self.db_signature(),
@@ -998,6 +998,45 @@ class DashboardAPI:
             if conn is not None:
                 conn.close()
         return wrap(h, "computed", self._mode())
+
+    DOM_TEXT = {"R1": "Bitcoin önde", "R2": "Altcoinlere akış", "R3": "Savunma", "R4": "Geniş satış", "R0": "Belirsiz"}
+
+    def home(self) -> Dict[str, Any]:
+        """Ana Sayfa: saglik + yapilacaklar + BTC/dominans durumu. Yalniz okur, ag istegi yok."""
+        from bot import addon_shadow, tol_shadow
+        h = self.health()["data"]
+        ready: List[str] = []
+        conn = self._db()
+        if conn is not None:
+            try:
+                ready = [n for n, m in (("F1b ek alım", addon_shadow), ("Esneme payı", tol_shadow)) if m.ready(conn)]
+            finally:
+                conn.close()
+        st = self._kv("dom:state")
+        dom = None
+        if isinstance(st, dict) and st.get("regime"):
+            dom = {"regime": st["regime"], "text": self.DOM_TEXT.get(st["regime"], "Belirsiz"), "btc": st.get("btc"),
+                   "alt": st.get("alt"), "btc_d": st.get("btc_d"), "ts": st.get("ts"), "filter": self.cfg.dom_filter,
+                   "stale": now_ms() - (st.get("ts") or 0) > self.cfg.timeframe_ms + 3_600_000}
+        prog = self._live().get("cycle_progress")
+        return wrap({"health": h, "dom": dom, "scanning": list(prog) if prog else None, "tf_ms": self.cfg.timeframe_ms,
+                     "todo": views.todo(h, pending=len(getattr(self.engine, "pending", None) or {}),
+                                        reconciled=getattr(self.engine, "reconciled", None), shadows_ready=ready)},
+                    "computed", "bot")
+
+    def why(self, period: str = "24h") -> Dict[str, Any]:
+        """'Neden islem yok?' hunisi: Telegram /neden ile ayni views.why_no_trade. Yalniz okur."""
+        if period not in views.WHY_PERIODS:
+            raise ValueError("gecersiz sure")
+
+        def calc():
+            conn = self._db()
+            try:
+                return views.why_no_trade(conn, self.cfg, period)
+            finally:
+                if conn is not None:
+                    conn.close()
+        return wrap(self._cached("why:" + period, 15, calc), "computed", "bot kayıtları")
 
     def risk(self) -> Dict[str, Any]:
         c = self.cfg

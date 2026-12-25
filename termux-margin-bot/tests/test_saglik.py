@@ -80,7 +80,7 @@ class TestHealthPure(unittest.TestCase):
     def test_warnings(self):
         h = views.health(**base_kw(alive_ms=NOW - 31 * MIN))
         self.assertFalse(h["ok"])
-        self.assertTrue(any("yasam" in w for w in h["warnings"]))
+        self.assertTrue(any("yaşam" in w for w in h["warnings"]))
         h = views.health(**base_kw(last_cycle_ms=NOW - 181 * MIN))
         self.assertTrue(any("son tur" in w for w in h["warnings"]))
         h = views.health(**base_kw(backup={"key": True, "files": ["orion-yedek-20251221-0300.orionbak"],
@@ -100,10 +100,10 @@ class TestHealthPure(unittest.TestCase):
         h = views.health(**base_kw(closed_today=day, recent_closed=day, max_streak=2))
         self.assertEqual(h["day_pnl"], views.day_pnl(day))
         self.assertEqual(h["loss_streak"], views.loss_streak(day))
-        self.assertTrue(any("gunluk kayip" in w for w in h["warnings"]))
-        self.assertTrue(any("kayip serisi" in w for w in h["warnings"]))
+        self.assertTrue(any("günlük kayıp" in w for w in h["warnings"]))
+        self.assertTrue(any("üst üste kayıp" in w for w in h["warnings"]))
         h = views.health(**base_kw(equity=1999.0))
-        self.assertTrue(any("MIN_EQUITY" in w for w in h["warnings"]))
+        self.assertTrue(any("alt sınır" in w for w in h["warnings"]))
         h = views.health(**base_kw(vault_locked=True))
         self.assertTrue(any("kasa" in w for w in h["warnings"]))
 

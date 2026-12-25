@@ -110,7 +110,7 @@ class TestIcons(unittest.TestCase):
     def test_every_icon_exists(self):
         have = set(re.findall(r'<symbol id="i-(\w+)"', HTML))
         want = set(re.findall(r'href="#i-(\w+)"', HTML)) | set(re.findall(r'\bicon\("(\w+)"', JS))
-        for a, b in re.findall(r'\bicon\([\w.]+ \? "(\w+)" : "(\w+)"\)', JS):
+        for a, b in re.findall(r'\bicon\([^()]+ \? "(\w+)" : "(\w+)"\)', JS):
             want |= {a, b}
         self.assertEqual(sorted(want - have), [])
         self.assertEqual(sorted(have - want), [])

@@ -113,6 +113,8 @@ def position_rows(trades: Iterable[Trade], price_of: Callable[[str], Optional[fl
             "risk": t.risk_usdt, "opened_at": t.opened_at, "breakeven": bool(t.breakeven_done),
             "tp_roi": roi_at(t, t.tp, leverage) if t.tp and t.tp > 0 else None,
             "sl_roi": roi_at(t, t.sl, leverage),
+            # stopa kalan yol (%): 0 = stopta/gecti; fiyat ya da stop yoksa None
+            "stop_dist_pct": max(0.0, t.direction * (mark - t.sl) / mark * 100) if mark and t.sl and t.sl > 0 else None,
         })
     return rows
 
@@ -273,7 +275,7 @@ def health(*, now_ms: int, mode: str, auto: bool, paused: bool, alive_ms: Option
            open_count: int, max_open: int, closed_today: Iterable[Trade], recent_closed: Iterable[Trade],
            max_daily_loss: float, max_streak: int, equity: Optional[float], min_equity: float,
            drift_state: Optional[Dict[str, Any]], fast_entry: bool, fast_entry_n: int,
-           backup_last_day: Optional[int], backup: Dict[str, Any], vault_locked: bool = False) -> Dict[str, Any]:
+           backup_last_day: Optional[int], backup: Dict[str, Any], vault_locked: bool = False, must_close: int = 0) -> Dict[str, Any]:
     """Saf hesap (ag/disk yok). Cikti yalniz JSON tipleri; bilinmeyen deger None (metinde '—')."""
     def as_ms(v):
         try:
@@ -307,34 +309,36 @@ def health(*, now_ms: int, mode: str, auto: bool, paused: bool, alive_ms: Option
         "backup_key": backup.get("key"), "backup_count": len(files) if files is not None else None,
         "backup_newest": newest,
         "backup_age_days": int((now_ms - newest_ms) // _DAY) if newest_ms else None,
-        "backup_error": backup.get("error"), "vault_locked": bool(vault_locked),
+        "backup_error": backup.get("error"), "vault_locked": bool(vault_locked), "must_close": int(must_close),
     }
     w: List[str] = []
+    if must_close:
+        w.append(f"{must_close} pozisyon stopsuz: bot kapatmayı deniyor, borsadan kontrol edin")
     if h["alive_age_min"] is not None and h["alive_age_min"] > ALIVE_WARN_MIN:
-        w.append(f"yasam isareti {h['alive_age_min']} dk once")
+        w.append(f"yaşam işareti {h['alive_age_min']} dk önce")
     if h["cycle_age_min"] is not None and h["cycle_age_min"] > CYCLE_WARN_MIN:
-        w.append(f"son tur {h['cycle_age_min'] // 60} saat once")
+        w.append(f"son tur {h['cycle_age_min'] // 60} saat önce")
     if backup.get("error"):
-        w.append("yedek klasoru/anahtari okunamadi")
+        w.append("yedek klasörü ya da anahtarı okunamadı")
     elif h["backup_key"] is False:
-        w.append("yedek kurulu degil (python main.py yedek kur)")
+        w.append("yedek kurulu değil (python main.py yedek kur)")
     elif h["backup_key"] and files is not None and newest_ms is None:
-        w.append("yedek dosyasi yok")
+        w.append("yedek dosyası yok")
     elif newest_ms is not None and now_ms - newest_ms > BACKUP_WARN_DAYS * _DAY:
-        w.append(f"son yedek {h['backup_age_days']} gun once")
+        w.append(f"son yedek {h['backup_age_days']} gün önce")
     # Kilitler: risk.check_guards ile ayni kurallar ve sira
     if paused:
-        w.append("kilit: duraklatildi")
+        w.append("kilit: yeni işlemler duraklatıldı")
     if equity is not None and equity < min_equity:
-        w.append("kilit: bakiye MIN_EQUITY altinda")
+        w.append("kilit: bakiye alt sınırın altında")
     if dpnl <= -max_daily_loss:
-        w.append("kilit: gunluk kayip limiti doldu")
+        w.append("kilit: günlük kayıp sınırı doldu")
     if streak >= max_streak:
-        w.append("kilit: kayip serisi limiti")
+        w.append("kilit: üst üste kayıp sınırı doldu")
     if vault_locked:
         w.append("kilit: kasa kilitli")
     if h["drift_status"] == "alt":
-        w.append("sapma bekcisi: bant alti")
+        w.append("sapma bekçisi: sonuç beklenen bandın altında")
     h["warnings"], h["ok"] = w, not w
     return h
 
@@ -429,4 +433,155 @@ def health_from_storage(storage, cfg, *, live: Optional[Dict[str, Any]] = None, 
         equity=float(equity) if equity is not None else None, min_equity=cfg.min_equity_usdt,
         drift_state=kv("drift:state"), fast_entry=bool(cfg.fast_entry and not cfg.is_live),
         fast_entry_n=cfg.fast_entry_n, backup_last_day=kv("backup:last_day"),
-        backup=backup_scan(cfg.data_dir, backup_base), vault_locked=vault_locked)
+        backup=backup_scan(cfg.data_dir, backup_base), vault_locked=vault_locked,
+        must_close=sum(1 for t in opened if (t.meta or {}).get("must_close")))
+
+
+# ---------------------------------------------------------------- Ana Sayfa: yapilacak karti (Faz 2)
+BACKUP_TODO_DAYS = 3
+
+
+def todo(h: Dict[str, Any], *, pending: int = 0, reconciled: Optional[bool] = True,
+         shadows_ready: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    """Kullanicinin yapmasi gerekenler, SABIT oncelik sirasiyla (tests/test_faz2.py). h = health(). Bos liste =
+    yapilacak is yok. go: panelde nereye gidilir (tab adi ya da 'health' / 'backup' / 'shadow' penceresi)."""
+    out: List[Dict[str, Any]] = []
+
+    def add(key, title, detail, label, go, level="warn"):
+        out.append({"key": key, "level": level, "title": title, "detail": detail, "label": label, "go": go})
+    if h.get("must_close"):
+        add("unprotected", f"{h['must_close']} pozisyon stopsuz", "Bot kapatmayı deniyor. Borsa uygulamasından kontrol edin.",
+            "Pozisyonlara git", "portfolio", "bad")
+    if h["vault_locked"]:
+        add("vault", "Kasa kilitli", "Canlı işlemler durdu. Kasayı açın.", "Kasayı aç", "settings", "bad")
+    if h["alive_age_min"] is not None and h["alive_age_min"] > ALIVE_WARN_MIN:
+        add("data", "Bot yanıt vermiyor", f"Son yaşam işareti {h['alive_age_min']} dk önce.", "Sağlığa bak", "health", "bad")
+    elif reconciled is False:
+        add("data", "Bot borsayla eşitlenemedi", "Eşitlenene kadar yeni işlem açılmaz.", "Sağlığa bak", "health", "bad")
+    elif h["cycle_age_min"] is not None and h["cycle_age_min"] > CYCLE_WARN_MIN:
+        add("data", "Tarama gecikti", f"Son tarama {h['cycle_age_min'] // 60} saat önce bitti.", "Sağlığa bak", "health", "bad")
+    if h["paused"]:
+        add("guard", "Yeni işlemler duraklatıldı", "Açık işlemler izlenmeye devam ediyor.", "Kontrol merkezi", "settings")
+    elif h["equity"] is not None and h["equity"] < h["min_equity"]:
+        add("guard", "Bakiye alt sınırın altında", "Koruma devrede: yeni işlem açılmaz.", "Sağlığa bak", "health")
+    elif h["day_pnl"] <= -h["max_daily_loss"]:
+        add("guard", "Günlük kayıp sınırı doldu", "Yeni işlem açılmaz; 03:00'te kendiliğinden sıfırlanır.", "Sağlığa bak", "health")
+    elif h["loss_streak"] >= h["max_streak"]:
+        add("guard", "Üst üste kayıp sınırı doldu", "Yeni işlem açılmaz. Sürdürmek için Telegram'da /devam yazın.", "Sağlığa bak", "health")
+    if pending:
+        add("pending", f"{pending} sinyal onay bekliyor", "Süre dolmadan onaylayın ya da geçin.", "Sinyale bak", "scanner")
+    if h["backup_error"]:
+        add("backup", "Yedek okunamadı", "Yedek klasörüne erişilemiyor.", "Ne yapmalıyım?", "backup")
+    elif h["backup_key"] is False:
+        add("backup", "Yedek kurulu değil", "Telefon bozulursa kayıtlar kaybolur.", "Nasıl kurulur?", "backup")
+    elif h["backup_key"] and h["backup_count"] == 0:
+        add("backup", "Henüz yedek dosyası yok", "Bot günde bir kez yedek alır.", "Ne yapmalıyım?", "backup")
+    elif h["backup_age_days"] is not None and h["backup_age_days"] > BACKUP_TODO_DAYS:
+        add("backup", f"Son yedek {h['backup_age_days']} gün önce", "Günlük yedek alınamıyor olabilir.", "Ne yapmalıyım?", "backup")
+    for name in shadows_ready:
+        add("shadow", f"{name} testi karar için hazır", "Yeterli kayıt toplandı; karar sizin.", "Ne demek?", "shadow", "info")
+    return out
+
+
+# ---------------------------------------------------------------- "Neden islem yok?" hunisi (Faz 2)
+# Tek hesap yeri: panel /api/why ve Telegram /neden. Kaynak yalniz `signals` tablosu (bot/engine.py yazar).
+WHY_PERIODS = {"last": "Son mum", "24h": "Son 24 saat", "7d": "Son 7 gün"}
+_OUTCOMES = ("opened", "awaiting_confirm", "user_skip", "expired", "risk_reject", "open_failed", "skipped_open_position",
+             "skipped_max_positions", "skipped_just_closed", "skipped_dominance", "skipped_guard", "skipped_blocked",
+             "skipped_unreconciled")
+
+
+def why_no_trade(conn, cfg, period: str = "24h", now_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Taranan -> sinyal -> elenen (nedeniyle) -> acilan. Ayni mum yeniden baslatmada iki kez taranirsa bir sayilir.
+    Sinyal = trend dondu ve EMA200 yonu uygun; stop siniri asan donus de sinyaldir ('stop mesafesi' ile elenir)."""
+    import json
+    import sqlite3
+    from .fmt import ACTION_TEXT
+    if period not in WHY_PERIODS:
+        raise ValueError("gecersiz sure")
+    now = _now_ms() if now_ms is None else now_ms
+    tf = cfg.timeframe_ms
+    cur = now // tf
+    out: Dict[str, Any] = {"period": period, "label": WHY_PERIODS[period], "now_ms": now, "since": None, "bars": 0,
+                           "bars_expected": 0, "coins": 0, "scanned": 0, "signals": 0, "opened": 0, "waiting": 0,
+                           "dropped": 0, "reasons": [], "items": [], "answer": "", "notes": []}
+    try:
+        # id sirasi = zaman sirasi; MIN/MAX butun tabloyu okurdu (telefonda yuz binlerce satir)
+        mm = [(conn.execute(f"SELECT ts FROM signals WHERE action='analyzed' ORDER BY id {o} LIMIT 1").fetchone() or (None,))[0]  # nosec B608 - sabit
+              for o in ("ASC", "DESC")] if conn is not None else (None, None)
+    except sqlite3.OperationalError:
+        mm = (None, None)
+    if not mm[1]:
+        out["answer"] = "Henüz tarama kaydı yok."
+        return out
+    if period == "last":
+        b0 = b1 = mm[1] // tf
+    else:
+        b0, b1 = cur - (86_400_000 if period == "24h" else 7 * 86_400_000) // tf + 1, cur
+        b0 = max(b0, mm[0] // tf)
+    out["since"] = b0 * tf
+    end = (b1 + 1) * tf
+    per_bar = dict(conn.execute("SELECT ts/?, COUNT(DISTINCT symbol) FROM signals WHERE ts>=? AND ts<? AND action='analyzed' "
+                                "GROUP BY 1", (tf, b0 * tf, end)).fetchall())
+    exp = b1 - b0 + 1
+    if b1 == cur and cur not in per_bar and now - cur * tf < 30 * 60_000:
+        exp -= 1        # bu mumun taramasi yeni basladi: eksik sayilmaz
+    out.update(bars=len(per_bar), bars_expected=exp, coins=max(per_bar.values(), default=0), scanned=sum(per_bar.values()))
+    sig: Dict[Any, Dict[str, Any]] = {}
+    for ts, sym, side, det in conn.execute(
+            "SELECT ts,symbol,side,detail FROM signals WHERE ts>=? AND ts<? AND action='analyzed' "
+            "AND (side IS NOT NULL OR detail LIKE '%> max %') ORDER BY id", (b0 * tf, end)):
+        try:
+            d = json.loads(det) or {}
+        except (TypeError, ValueError):
+            d = {}
+        sig[(sym, ts // tf)] = {"ts": ts, "symbol": sym, "side": side,
+                                "why": "wide" if side is None else "stale" if d.get("fresh") is False else None}
+    acts: Dict[str, List[Any]] = {}
+    marks = ",".join("?" * len(_OUTCOMES))
+    for ts, sym, act in conn.execute("SELECT ts,symbol,action FROM signals WHERE ts>=? AND action IN (" + marks + ") ORDER BY id",  # nosec B608 - yalniz ? isaretleri
+                                     (b0 * tf, *_OUTCOMES)):
+        acts.setdefault(sym, []).append((ts, act))
+    extra = {"wide": "stop mesafesi sınırdan geniş", "stale": "tarama geç bitti, sinyal bayatladı",
+             "unknown": "nedeni kaydedilmemiş (eski sürüm)"}
+    cnt: Dict[str, int] = {}
+    for s in sorted(sig.values(), key=lambda x: x["ts"]):
+        why = s["why"]
+        if why is None:
+            hit = [a for t, a in acts.get(s["symbol"], []) if s["ts"] <= t < s["ts"] + tf]
+            why = "opened" if "opened" in hit else hit[-1] if hit else "unknown"
+        cnt[why] = cnt.get(why, 0) + 1
+        out["items"].append({"ts": s["ts"], "symbol": s["symbol"], "side": s["side"], "why": why,
+                             "text": extra.get(why) or ACTION_TEXT.get(why, "diğer olay")})
+    out["items"] = out["items"][::-1][:20]
+    out["signals"], out["opened"], out["waiting"] = len(sig), cnt.pop("opened", 0), cnt.pop("awaiting_confirm", 0)
+    out["dropped"] = sum(cnt.values())
+    out["reasons"] = [{"why": k, "n": n, "text": extra.get(k) or ACTION_TEXT.get(k, "diğer olay")}
+                      for k, n in sorted(cnt.items(), key=lambda x: (-x[1], x[0]))]
+    if not out["scanned"]:
+        out["answer"] = "Bu sürede tarama yapılmadı; bot kapalı olabilir."
+    elif out["opened"]:
+        out["answer"] = f"{out['opened']} işlem açıldı."
+    elif out["waiting"]:
+        out["answer"] = f"{out['waiting']} sinyal onayınızı bekliyor."
+    elif out["signals"]:
+        out["answer"] = f"{out['signals']} sinyal çıktı, hepsi elendi."
+    else:
+        out["answer"] = "Hiçbir coinde trend dönmedi, bu yüzden işlem açılmadı."
+        if cfg.strategy == "supertrend" and not cfg.fixed:
+            out["notes"].append("Bu olağandır: geçmiş veride 12 saatlik dilimlerin %63'ünde hiç sinyal yoktu.")
+    miss = exp - len(per_bar)
+    if miss > 0 and out["scanned"]:
+        out["notes"].append(f"{exp} mumdan {miss} tanesi taranmadı; bot o sırada kapalıydı ya da ağ yoktu.")
+    return out
+
+
+def why_text(r: Dict[str, Any], esc: Callable[[Any], str] = str) -> str:
+    """Telegram /neden metni; sayilar panelle ayni."""
+    L = [f"❔ <b>Neden yeni işlem yok? · {r['label']}</b>", esc(r["answer"])]
+    if r["scanned"]:
+        L.append(f"{r['coins']} coin × {r['bars']} mum tarandı → {r['signals']} sinyal → {r['dropped']} elendi → {r['opened']} açıldı"
+                 + (f" ({r['waiting']} onay bekliyor)" if r["waiting"] else ""))
+    L += [f"• {x['n']} × {esc(x['text'])}" for x in r["reasons"]]
+    L += [f"<i>{esc(n)}</i>" for n in r["notes"]]
+    return "\n".join(L)

@@ -158,6 +158,17 @@ READY_N = 100                 # E040 on kaydi: en az 100 kapanan ek bacak
 READY_DAYS = 90               # ve ilk ek bacaktan en az 3 ay
 
 
+def ready(conn: sqlite3.Connection, now_ms: Optional[int] = None) -> bool:
+    """Hazirlik tamam mi (yalniz sayi; getiri okunmaz)."""
+    try:
+        n = conn.execute("SELECT COUNT(*) FROM addon_shadow WHERE status='kapali'").fetchone()[0]
+        first = conn.execute("SELECT MIN(add_ts) FROM addon_shadow WHERE status IN ('acik','kapali') AND add_ts>0").fetchone()[0]
+    except sqlite3.Error:
+        return False
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    return bool(first) and n >= READY_N and (now - first) // 86_400_000 >= READY_DAYS
+
+
 def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] = None) -> str:
     """Saf ozet metni (haftalik rapora baglanir). E040 on kaydi geregi ara raporda YALNIZ SAYILAR: getiri ancak
     hazirlik tamamken (>= READY_N kapanan VE ilk ek bacaktan >= READY_DAYS gun) TEK BAKIS icin gosterilir.
@@ -183,7 +194,7 @@ def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] 
     days = int((now - first) // 86_400_000) if first else 0
     out = [head, f"ek bacak {len(opened)} (acik {len(opened) - len(closed)}), kapanan {len(closed)}, stop {stops}",
            f"bosluk {gaps}, tetiklenmeyen islem {no_trig}, tetik bekleyen acik islem {waiting}"]
-    if len(closed) >= READY_N and days >= READY_DAYS:
+    if ready(conn, now):
         tot = sum(r["pnl"] or 0.0 for r in closed) / risk
         out.append(f"TEK BAKIS hazir: toplam {tot:+.2f}R, ortalama {tot / len(closed):+.3f}R (1R = {risk:g} $); "
                    "karar icin GA orion tarafinda bir kez hesaplanir")
