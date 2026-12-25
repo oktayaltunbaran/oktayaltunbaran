@@ -262,6 +262,9 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   esneme işlemi: `python -m orion e044 --karar --bot-db …` (tek bakış). Gerçek işlemlere dokunmaz.
   Telefonda 25.12.2026 12:47: `guncelle` 1d2d37a → 2d56284 (duman 143 test 7,7 sn, tam 826 test OK 83 sn, pid 14477),
   `golge-esneme`: taban 0 / esneme 0, hazırlık 0/180 gün, 0/300 → gölge başladı. Tur süresine etkisi henüz görülmedi.
+  25.12.2026 13:14 (son 36 saat): 294 coin tarandı, 3 sinyal, 3 açıldı, `skipped_dominance` yok; `panel:close_all` 1 ve
+  `paper_reset` 2 kullanıcının kendisi ("kapatmayı ben yaptım"). `dominans`: R1 (BTC +%4,4, alt sepeti +%0,8, BTC.D
+  54,6). Kullanıcı: "sıfırlamadan bırakıyorum" → paper birikimi bundan sonra kesintisiz (sapma bekçisi için önemli).
 
 ## 2c. Mobil panel Ar-Ge
 
