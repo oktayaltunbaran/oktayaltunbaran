@@ -132,13 +132,46 @@ class Trade:
         return 1 if self.side == "long" else -1
 
 
+class Conn(sqlite3.Connection):
+    """Botun veritabanina YAZAN her baglanti (motor, golgeler, demo hesap, bulgu karnesi; bkz. `connect`).
+
+    Python her yazmadan once BEGIN acar; yazma "database is locked" / "disk is full" ile duserse islemi ACIK birakir.
+    Baglanti o ana saplanir: sonraki BUTUN yazmalar aninda "database is locked" verir, okumalar eski veriyi gosterir
+    ve bot yeniden baslayana dek hicbir islemi kaydedemez. Burada hata veren yazma hemen geri alinir; bir sonraki
+    yazma temiz baslar."""
+
+    held = False   # Storage.atomic() icinde: geri almaya blok karar verir (yarisi yazilmasin)
+
+    def _or_undo(self, fn, *args):
+        try:
+            return fn(*args)
+        except sqlite3.Error:
+            if self.in_transaction and not self.held:
+                self.rollback()
+            raise
+
+    def execute(self, *args):
+        return self._or_undo(super().execute, *args)
+
+    def executemany(self, *args):
+        return self._or_undo(super().executemany, *args)
+
+    def commit(self):
+        return self._or_undo(super().commit)
+
+
+def connect(path, **kw) -> Conn:
+    conn = sqlite3.connect(str(path), timeout=30, factory=Conn, **kw)
+    conn.execute("PRAGMA journal_mode=WAL")
+    return conn
+
+
 class Storage:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self.conn = sqlite3.connect(str(path), timeout=30)
+        self.conn = connect(path)
         self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.executescript(SCHEMA)
         self.conn.commit()
@@ -151,12 +184,10 @@ class Storage:
         st.path, st.conn = None, conn
         return st
 
-    _held = False   # atomic() icinde: yazimlar birlikte kaydedilir
-
     @contextlib.contextmanager
     def atomic(self):
         """Icindeki yazimlar tek kayit: ya hepsi ya hicbiri (surec arada oldurulse ya da hata ciksa da)."""
-        self._held = True
+        self.conn.held = True
         try:
             yield
             self.conn.commit()
@@ -164,10 +195,10 @@ class Storage:
             self.conn.rollback()
             raise
         finally:
-            self._held = False
+            self.conn.held = False
 
     def _commit(self) -> None:
-        if not self._held:
+        if not self.conn.held:
             self.conn.commit()
 
     def close(self) -> None:

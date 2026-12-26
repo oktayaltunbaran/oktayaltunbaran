@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from bot.exchanges import asof, closed_candles, funding_8h, resolve_perp
+from bot.storage import connect
 from bot.venues import quote_volume
 
 from . import scorecard
@@ -152,8 +153,7 @@ class Scanner:
         try:
             if self._conn is None:
                 # Bu is parcacigina ait ayri baglanti (sqlite baglantilari paylasilmaz)
-                self._conn = sqlite3.connect(str(self.db_path), timeout=30, check_same_thread=False)
-                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn = connect(self.db_path, check_same_thread=False)
                 scorecard.ensure(self._conn)
             scorecard.evaluate(self._conn, prices, ts)
             scorecard.record(self._conn, results, ts, self.cfg.scan_timeframe, prices)

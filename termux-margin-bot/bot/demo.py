@@ -24,6 +24,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .fmt import g, money, num, px as px_txt, usd
 from .risk import liquidation_estimate
+from .storage import connect
 
 log = logging.getLogger("bot.demo")
 
@@ -70,9 +71,8 @@ class DemoAccount:
         self.notify = notify
         self.now = now
         self.lock = threading.RLock()
-        self.conn = sqlite3.connect(str(db_path), timeout=30, check_same_thread=False)
+        self.conn = connect(db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
         self.conn.commit()
         if self._get("cash") is None:

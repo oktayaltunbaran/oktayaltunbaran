@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import ccxt
 
+from .clock import elapsed
 from .config import Settings
 from .exchanges import MarketData, make_client, perp_symbol
 from .fmt import g, money, px as px_txt
@@ -349,7 +350,7 @@ class LiveBroker:
         self.storage = storage
         self.exname = cfg.exec_exchange
         self.ex = make_client(self.exname, "swap", cfg.keys.get(self.exname), testnet=cfg.use_testnet)
-        self._prepared: Dict[str, bool] = {}
+        self._prepared: Dict[str, float] = {}         # coin -> marjin turu ve kaldiracin son ayarlandigi an
         # OKX hesabi long/short modunda mi (iki yon ayri pozisyon)? None: henuz sorulmadi (yeniden baslatma)
         self.hedged: Optional[bool] = None if self.exname == "okx" else False
         self._known: Dict[Optional[int], float] = {}  # islem no -> pozisyonun botun oldugu en son ne zaman goruldu, bkz. _whose
@@ -384,9 +385,24 @@ class LiveBroker:
         bal = self.free_balance()
         return f"{self.name}: bağlantı OK, serbest USDT = {money(bal)}"
 
+    PREPARED_SEC = 600   # bundan sonraki giriste yeniden ayarlanir: kullanici borsa uygulamasindan degistirmis olabilir
+
+    def _check_isolated(self, psym: str, err: Exception) -> None:
+        """Borsa izole ayarini reddetti: coin zaten izole degilse (ya da okunamiyorsa) emir GONDERILMEZ. Giristen sonraki
+        denetim yetmez: Bybit pozisyonun marjin turunu bildirmez, digerinde de acip kapatmak komisyon yakar."""
+        if not self.cfg.require_isolated:
+            return
+        try:
+            mode = self.ex.fetch_margin_mode(psym).get("marginMode")
+        except Exception as e:  # noqa: BLE001
+            log.warning("marjin turu okunamadi %s: %s", psym, e)
+            mode = None
+        if mode != "isolated":
+            raise ExecutionError(f"İzole marjin ayarlanamadı: {err}") from err
+
     def prepare(self, symbol: str) -> None:
         psym = perp_symbol(symbol)
-        if self._prepared.get(psym):
+        if elapsed(self._prepared.get(psym, 0.0)) < self.PREPARED_SEC:
             return
         if self.ex.markets is None:
             self.ex.load_markets()
@@ -413,6 +429,7 @@ class LiveBroker:
             except Exception as e:  # noqa: BLE001
                 if not _benign(e):
                     log.warning("set_margin_mode: %s", e)
+                    self._check_isolated(psym, e)
         # 3) kaldirac
         try:
             if self.exname == "okx":
@@ -424,7 +441,7 @@ class LiveBroker:
         except Exception as e:  # noqa: BLE001
             if not _benign(e):
                 raise ExecutionError(f"Kaldıraç ayarlanamadı: {e}") from e
-        self._prepared[psym] = True
+        self._prepared[psym] = time.time()
 
     def _okx_is_hedged(self) -> bool:
         """Okunamazsa istisna: yanlis modda gonderilen emir reddedilir, ters yondeki pozisyon botunki sanilir."""
