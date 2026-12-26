@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from .fmt import g, money, px as px_txt, usd
+from .fmt import g, money, num, px as px_txt, usd
 from .risk import liquidation_estimate
 
 log = logging.getLogger("bot.demo")
@@ -124,10 +124,10 @@ class DemoAccount:
     def deposit(self, amount: float) -> Dict[str, Any]:
         self._check_enabled()
         if not (1 <= amount <= MAX_DEPOSIT):
-            raise DemoError(f"Tutar 1 ile {MAX_DEPOSIT:,.0f} USDT arasında olmalı.")
+            raise DemoError(f"Tutar 1 ile {num(MAX_DEPOSIT, 0)} USDT arasında olmalı.")
         with self.lock:
             self._deposit(amount, "kullanıcı ekledi")
-            return {"ok": True, "message": f"Demo hesaba {amount:,.2f} USDT eklendi. Bakiye {self.cash:,.2f} USDT."}
+            return {"ok": True, "message": f"Demo hesaba {money(amount)} USDT eklendi. Bakiye {money(self.cash)} USDT."}
 
     def open(self, symbol: str, side: str, margin: float, leverage: int,
              sl: Optional[float] = None, tp: Optional[float] = None) -> Dict[str, Any]:
@@ -232,40 +232,39 @@ class DemoAccount:
                         log.warning("demo bildirimi: %s", e)
         return events
 
+    MAX_GAP_MIN = 14 * 1440   # bundan uzun kapali kalinan surenin yalniz son 14 gunu sorulur
+
     def _check(self, p: sqlite3.Row) -> Optional[str]:
         d = 1 if p["side"] == "long" else -1
-        lows: List[float] = []
-        highs: List[float] = []
+        bars: List[tuple] = []  # (en dusuk, en yuksek), zaman sirasiyla
         since = int(p["checked_at"])
         newest = since
         if self.candles_1m is not None:
-            for c in self.candles_1m(p["symbol"], 10) or []:
+            # Son kontrolden beri gecen BUTUN dakikalar: bot kapaliyken gorulen stop/hedef/likidasyon da sayilir
+            gap = max(0, self._ms() - since) // 60_000
+            for c in self.candles_1m(p["symbol"], min(self.MAX_GAP_MIN, max(10, gap + 2))) or []:
                 ts = int(c[0])
                 # yalnizca pozisyon acildiktan SONRA baslayan ve tamamlanmis/akan mumlar
                 if ts < (int(p["opened_at"]) // 60_000 + 1) * 60_000 or ts + 60_000 <= since:
                     continue
-                lows.append(float(c[3]))
-                highs.append(float(c[2]))
+                bars.append((float(c[3]), float(c[2])))
                 newest = max(newest, ts)
         last = float(self.price(p["symbol"]))
         if last > 0:
-            lows.append(last)
-            highs.append(last)
-        if not lows:
-            return None
-        worst = min(lows) if d == 1 else max(highs)
-        best = max(highs) if d == 1 else min(lows)
+            bars.append((last, last))
         with self.lock:
             still = self.conn.execute("SELECT 1 FROM demo_positions WHERE id=? AND status='open'", (p["id"],)).fetchone()
             if not still:
                 return None
-            if d * (worst - p["liq"]) <= 0:
-                return self.close(p["id"], reason="liq")["message"]
-            if p["sl"] is not None and d * (worst - p["sl"]) <= 0:
-                fill = p["sl"] * (1 - d * self.cfg.slippage_pct / 100)
-                return self.close(p["id"], price=fill, reason="sl")["message"]
-            if p["tp"] is not None and d * (best - p["tp"]) >= 0:
-                return self.close(p["id"], price=p["tp"], reason="tp")["message"]
+            for low, high in bars:  # hangisi once olduysa o; ayni mumda ikisi de varsa zarar (kotumser)
+                worst, best = (low, high) if d == 1 else (high, low)
+                if d * (worst - p["liq"]) <= 0:
+                    return self.close(p["id"], reason="liq")["message"]
+                if p["sl"] is not None and d * (worst - p["sl"]) <= 0:
+                    fill = p["sl"] * (1 - d * self.cfg.slippage_pct / 100)
+                    return self.close(p["id"], price=fill, reason="sl")["message"]
+                if p["tp"] is not None and d * (best - p["tp"]) >= 0:
+                    return self.close(p["id"], price=p["tp"], reason="tp")["message"]
             self.conn.execute("UPDATE demo_positions SET checked_at=? WHERE id=?", (max(newest, since), p["id"]))
             self.conn.commit()
         return None

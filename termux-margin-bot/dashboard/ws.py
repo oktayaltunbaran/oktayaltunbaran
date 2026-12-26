@@ -79,9 +79,10 @@ class WebSocket:
         if u.scheme not in ("ws", "wss") or not u.hostname:
             raise WSError("geçersiz WebSocket adresi")
         port = u.port or (443 if u.scheme == "wss" else 80)
-        raw = socket.create_connection((u.hostname, port), timeout=timeout)
+        sock = socket.create_connection((u.hostname, port), timeout=timeout)
         try:
-            sock = _tls_context().wrap_socket(raw, server_hostname=u.hostname) if u.scheme == "wss" else raw
+            if u.scheme == "wss":
+                sock = _tls_context().wrap_socket(sock, server_hostname=u.hostname)
             key = base64.b64encode(os.urandom(16)).decode()
             path = (u.path or "/") + (("?" + u.query) if u.query else "")
             host = u.hostname + (f":{u.port}" if u.port else "")
@@ -108,7 +109,7 @@ class WebSocket:
             ws._buf = rest
             return ws
         except Exception:
-            raw.close()
+            sock.close()
             raise
 
     def settimeout(self, t: Optional[float]) -> None:

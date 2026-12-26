@@ -23,10 +23,13 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import ccxt
+
 from bot import indicators as ta
 from bot import fmt, views
+from bot.clock import elapsed
 from bot.demo import DemoAccount, DemoError
-from bot.exchanges import closed_candles, funding_8h, perp_symbol, resolve_perp
+from bot.exchanges import PAGE, asof, closed_candles, funding_8h, pages, perp_symbol, resolve_perp, split_multiplier
 from bot.risk import utc_day_start_ms
 from bot.storage import Storage, Trade
 from bot.strategy import Strategy
@@ -49,6 +52,18 @@ def _json(raw: Any) -> Any:
         return json.loads(raw) if raw else None
     except (TypeError, ValueError):
         return None
+
+
+def _no_table(e: Exception) -> bool:
+    """Bot henuz hic acilmamis: tablo yok = kayit yok. Baska veritabani hatasi (kilitli, bozuk) "acik pozisyon yok" ya da
+    baslangic bakiyesi gibi GOSTERILMEZ; hata olarak doner."""
+    return "no such table" in str(e)
+
+
+def _age(ts: float) -> Optional[int]:
+    """Verinin yasi (sn). None: telefon saati geri alinmis, yasi bilinmiyor (bayat sayilir)."""
+    a = elapsed(ts)
+    return int(a) if a < 1e9 else None
 
 
 def _clean(seq):
@@ -140,7 +155,9 @@ class DashboardAPI:
             sql = "SELECT * FROM trades WHERE " + where + " ORDER BY id DESC LIMIT ?"  # nosec B608 - sabit kalip
             rows = conn.execute(sql, (*args, int(limit))).fetchall()
             return [Storage._row_to_trade(r) for r in rows]
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as e:
+            if not _no_table(e):
+                raise
             return []
         finally:
             conn.close()
@@ -152,7 +169,9 @@ class DashboardAPI:
         try:
             row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
             return default if row is None else json.loads(row["value"])
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as e:
+            if not _no_table(e):
+                raise
             return default
         finally:
             conn.close()
@@ -164,21 +183,25 @@ class DashboardAPI:
         b = getattr(self.engine, "broker", None)
         return getattr(b, "mode", self.cfg.mode)
 
+    CACHE_KEEP_S = 900
+
     def _cached(self, key: str, ttl: float, fn: Callable[[], Any]) -> Any:
         """Tek ucus (single-flight): ayni anahtar icin ayni anda yalnizca BIR ag istegi yapilir;
         digerleri onu bekleyip sonucunu kullanir. Aksi halde yavas bir uc noktaya gelen her yenileme
         yeni bir istek baslatir, istekler kuyrukta birikir ve tarayicinin sunucu basina 6 baglanti
         siniri dolunca panelin hicbir sekmesi (Ayarlar dahil) veri alamaz."""
         hit = self._cache.get(key)
-        if hit and time.time() - hit[0] < ttl:
+        if hit and elapsed(hit[0]) < ttl:
             return hit[1]
         with self._key_locks_guard:
             klock = self._key_locks.setdefault(key, threading.Lock())
         with klock:
             hit = self._cache.get(key)
-            if hit and time.time() - hit[0] < ttl:
+            if hit and elapsed(hit[0]) < ttl:
                 return hit[1]
             val = fn()
+            for k in [k for k, v in list(self._cache.items()) if elapsed(v[0]) > self.CACHE_KEEP_S]:
+                self._cache.pop(k, None)     # bakilan her coinin mumlari bellekte birikmesin
             self._cache[key] = (time.time(), val)
             return val
 
@@ -270,7 +293,10 @@ class DashboardAPI:
             other = {}
             if any(f"{s}:USDT" not in tick for s in syms):
                 # EXEC borsasinda olmayan coinler (OKX/Bybit): coklu borsa listesinden (15 sn onbellek)
-                other = {r["symbol"]: r for r in (self.perps().get("data") or [])}
+                try:
+                    other = {r["symbol"]: r for r in (self.perps().get("data") or [])}
+                except Exception as e:  # noqa: BLE001 - eldeki fiyatlar yine de gosterilir
+                    log.info("panel fiyat (diger borsalar): %s", e)
             rows = []
             for s in syms:
                 t = tick.get(f"{s}:USDT")
@@ -297,10 +323,33 @@ class DashboardAPI:
         m = getattr(v, "map", None) or {}
         return m.get(symbol) or self._vmap.get(symbol) or self.cfg.exec_exchange
 
+    def _perp_names(self) -> Dict[str, str]:
+        """Coin adi -> bilinen vadeli cift (istek atmaz): BTC -> BTC/USDT, PEPE -> 1000PEPE/USDT."""
+        table = {**self._vmap, **(getattr(getattr(self.engine, "venues", None), "map", None) or {})}
+        names = [s.split("/")[0] for s in table]
+        return {**{split_multiplier(b)[0]: f"{b}/USDT" for b in names}, **{b: f"{b}/USDT" for b in names}}
+
+    def _ohlcv(self, venue: str, symbol: str, tf: str, limit: int):
+        """(mumlar, istendikleri an). Vadeli cifti olmayan coinde borsanin ham hatasi yerine okunur neden."""
+        with self._lock:
+            try:
+                return self.md.ohlcv(venue, symbol, tf, limit=limit), asof(self.md, venue, symbol, tf)
+            except ccxt.BadSymbol:
+                b = symbol.split("/")[0]
+                alt = self._perp_names().get(b, symbol).split("/")[0]
+                raise ValueError(f"{b} için USDT vadeli çifti yok" + (f"; borsada {alt} adıyla var" if alt != b else "")) from None
+
     def perps(self) -> Dict[str, Any]:
         """Binance + OKX + Bybit'teki TUM USDT vadeli ciftler (borsa basina tek istek, 15 sn
         onbellek). Ayni coin tek satir; hacim borsalarin toplami, fiyat secilen borsadan."""
         from bot.venues import build
+
+        def listing(tickers):
+            rows = build(tickers, self.cfg.exec_exchange, 0.0, live=self.cfg.is_live)
+            self._vmap = {**self._vmap, **{r.symbol: r.venue for r in rows}}   # o an ulasilamayan borsanin coinleri unutulmaz
+            return {"rows": [{"symbol": r.symbol, "venue": r.venue, "last": r.last, "change_pct": r.change_pct,
+                              "quote_volume": r.total_volume, "listed": sorted(r.listed)} for r in rows],
+                    "ok": sorted(tickers)}
 
         def from_feed():
             """Canli akis uc borsada da tazeyse borsaya gitmeden (telefonda ccxt yolu 7 sn olculdu)."""
@@ -317,11 +366,7 @@ class DashboardAPI:
                 if t is None:
                     return None
                 tickers[ex] = t
-            rows = build(tickers, self.cfg.exec_exchange, 0.0, live=self.cfg.is_live)
-            self._vmap = {r.symbol: r.venue for r in rows}
-            return {"rows": [{"symbol": r.symbol, "venue": r.venue, "last": r.last, "change_pct": r.change_pct,
-                              "quote_volume": r.total_volume, "listed": sorted(r.listed)} for r in rows],
-                    "ok": sorted(tickers), "errors": {}, "live": True}
+            return {**listing(tickers), "errors": {}, "live": True}
 
         def fetch():
             fast = from_feed()
@@ -337,33 +382,30 @@ class DashboardAPI:
                 except Exception as e:  # noqa: BLE001 - bir borsa duserse digerleri gosterilir
                     errors[ex] = type(e).__name__
                     log.info("panel perps %s: %s", ex, e)
-            rows = build(tickers, self.cfg.exec_exchange, 0.0, live=self.cfg.is_live)
-            self._vmap = {r.symbol: r.venue for r in rows}
-            return {"rows": [{"symbol": r.symbol, "venue": r.venue, "last": r.last, "change_pct": r.change_pct,
-                              "quote_volume": r.total_volume, "listed": sorted(r.listed)} for r in rows],
-                    "ok": sorted(tickers), "errors": errors}
+            if not tickers:      # bos liste "coin yok" demek degil: ekrandaki son liste kalir, neden yazilir
+                raise ConnectionError("borsalara ulaşılamadı: " + ", ".join(f"{k} ({v})" for k, v in errors.items()))
+            return {**listing(tickers), "errors": errors}
 
-        try:
-            d = self._cached("perps", 3 if self.feed is not None and self.feed.active else 15, fetch)
-            src = " + ".join(d["ok"]) + " vadeli" + (" · canlı akış" if d.get("live") else "") + \
-                (f" · erişilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
-            return wrap(d["rows"], "real", src)
-        except Exception as e:  # noqa: BLE001
-            return wrap([], "real", f"HATA: {type(e).__name__}")
+        d = self._cached("perps", 3 if self.feed is not None and self.feed.active else 15, fetch)
+        src = " + ".join(d["ok"]) + " vadeli" + (" · canlı akış" if d.get("live") else "") + \
+            (f" · erişilemedi: {', '.join(d['errors'])}" if d["errors"] else "")
+        return wrap(d["rows"], "real", src)
 
     def universe(self) -> Dict[str, Any]:
         u = getattr(self.engine, "universe", None)
         if u is None:
             return wrap({"top": [], "memes": []}, "real", "kapalı")
         from dataclasses import asdict
+        perp = self._perp_names()       # dokununca acilacak grafik: PEPE -> 1000PEPE/USDT (bilinmiyorsa None)
         memes = []
         for m in u.memes:
             rep = u.security.get(m.id)
             d = asdict(m)
             d["chain_name"] = m.chain_name
             d["security"] = asdict(rep) if rep else None
+            d["perp"] = perp.get(m.symbol)
             memes.append(d)
-        return wrap({"top": [asdict(c) for c in u.top], "memes": memes,
+        return wrap({"top": [{**asdict(c), "perp": perp.get(c.symbol)} for c in u.top], "memes": memes,
                      "top_ts": int(getattr(u, "_t_top", 0) * 1000), "memes_ts": int(getattr(u, "_t_meme", 0) * 1000)},
                     "real", u.source_name)
 
@@ -409,11 +451,10 @@ class DashboardAPI:
 
     def _block_due(self, key: str, ttl: float) -> bool:
         blocks = self.__dict__.setdefault("_blocks", {})
-        now = time.time()
         hit = blocks.get(key)
-        retry_wait = hit is not None and now - hit.get("fetched_try", 0) < 60  # hatadan sonra 1 dk bekle
-        return (hit is None and now - blocks.get("_fail:" + key, 0) >= 60) or (
-            hit is not None and now - hit["fetched"] >= ttl and not retry_wait)
+        if hit is None:
+            return elapsed(blocks.get("_fail:" + key, 0)) >= 60
+        return elapsed(hit["fetched"]) >= ttl and elapsed(hit.get("fetched_try", 0)) >= 60  # hatadan sonra 1 dk bekle
 
     def _block_refresh(self, key: str, ttl: float, fn: Callable[[], Any]) -> None:
         blocks = self.__dict__.setdefault("_blocks", {})
@@ -433,7 +474,6 @@ class DashboardAPI:
 
     def _block_view(self, key: str, ttl: float, source: str, loading: bool = False) -> Dict[str, Any]:
         blocks = self.__dict__.setdefault("_blocks", {})
-        now = time.time()
         hit = blocks.get(key)
         if hit is None and loading:
             return {"ok": False, "loading": True, "data": None, "ts": None, "age_s": None, "stale": False,
@@ -441,9 +481,8 @@ class DashboardAPI:
         if hit is None:  # basarisiz denemeden sonra bekleme suresi
             return {"ok": False, "data": None, "ts": None, "age_s": None, "stale": False, "source": source,
                     "error": blocks.get("_err:" + key, "veri yok")}
-        age = now - hit["fetched"]
-        return {"ok": True, "data": hit["data"], "ts": int(hit["fetched"] * 1000), "age_s": int(age),
-                "stale": age > ttl * 3 or hit.get("error") is not None, "source": source, "error": hit.get("error")}
+        return {"ok": True, "data": hit["data"], "ts": int(hit["fetched"] * 1000), "age_s": _age(hit["fetched"]),
+                "stale": elapsed(hit["fetched"]) > ttl * 3 or hit.get("error") is not None, "source": source, "error": hit.get("error")}
 
     def _cg_global(self) -> Dict[str, Any]:
         d = self._get_json(f"{self.CG}/global")["data"]
@@ -587,7 +626,7 @@ class DashboardAPI:
     # ---------------------------------------------------------------- demo hesap
     def _demo_price(self, sym: str) -> float:
         hit = self._px_cache.get(sym)
-        if hit and time.time() - hit[0] < 3:
+        if hit and elapsed(hit[0]) < 3:
             return hit[1]
         with self._lock:
             ex = self.md.swap[self._venue(sym)]
@@ -597,10 +636,13 @@ class DashboardAPI:
         return px
 
     def _demo_candles(self, sym: str, n: int) -> list:
+        venue = self._venue(sym)
+        page = PAGE.get(venue, 300)
         with self._lock:
-            ex = self.md.swap[self._venue(sym)]
+            ex = self.md.swap[venue]
             self.md._ensure(ex)
-            return ex.fetch_ohlcv(perp_symbol(sym), "1m", limit=n)
+            now = ex.milliseconds()
+            return pages(ex, venue, perp_symbol(sym), "1m", now - n * 60_000, now, page, n // page + 3, first=min(n + 1, page))
 
     def _demo_resolve(self, raw: str) -> Optional[str]:
         """Once EXEC_EXCHANGE (canliya gecince ayni yer), yoksa OKX/Bybit listesinden."""
@@ -613,22 +655,17 @@ class DashboardAPI:
             return found[0]
         if not self._vmap:
             self.perps()
-        from bot.exchanges import split_multiplier
-        want = split_multiplier(base)[0]
-        for sym in self._vmap:
-            if split_multiplier(sym.split("/")[0])[0] == want:
-                return sym
-        return None
+        names = self._perp_names()
+        return names.get(base) or names.get(split_multiplier(base)[0])
 
     @property
     def demo(self) -> DemoAccount:
         with self._demo_lock:
             if self._demo is None:
-                notify = getattr(self.engine, "notify", None)
+                q = getattr(self.engine, "panel_notices", None)  # Telegram istemcisi yalniz ana dongude kullanilir
                 self._demo = DemoAccount(
                     self.cfg, self.db_path, price=self._demo_price, candles_1m=self._demo_candles,
-                    resolve=self._demo_resolve,
-                    notify=(lambda m: notify(m, silent=False)) if callable(notify) else None)
+                    resolve=self._demo_resolve, notify=q.put if q is not None else None)
             return self._demo
 
     def demo_state(self) -> Dict[str, Any]:
@@ -680,9 +717,9 @@ class DashboardAPI:
             return wrap({"enabled": False}, "computed", "kapalı")
         lt = sc.latest
         c = self.cfg
-        age = (now_ms() - lt["ts"]) / 1000 if lt.get("ts") else None
-        stale = age is not None and age > c.scan_interval_min * 60 * 2.5
-        data = {**lt, "enabled": True, "running": sc.running_scan, "age_s": age, "stale": stale,
+        at = lt["ts"] / 1000 if lt.get("ts") else None
+        stale = at is not None and elapsed(at) > c.scan_interval_min * 60 * 2.5
+        data = {**lt, "enabled": True, "running": sc.running_scan, "age_s": _age(at) if at else None, "stale": stale,
                 "config": {"interval_min": c.scan_interval_min, "timeframe": c.scan_timeframe,
                            "min_volume": c.scan_min_volume_usd, "max_pairs": c.scan_max_pairs,
                            "watchlist": c.scan_watchlist, "alert_min_score": c.scan_alert_min_score}}
@@ -855,12 +892,8 @@ class DashboardAPI:
             symbol += "/USDT"
         limit = max(50, min(int(limit), 1000))
 
-        def fetch():
-            with self._lock:
-                return self.md.ohlcv(venue, symbol, tf, limit=max(limit, 400))
-
-        venue = self._venue(symbol)
-        raw = self._cached(f"c:{venue}:{symbol}:{tf}:{max(limit, 400)}", 20, fetch)
+        venue, n = self._venue(symbol), max(limit, 400)
+        raw, at = self._cached(f"c:{venue}:{symbol}:{tf}:{n}", 20, lambda: self._ohlcv(venue, symbol, tf, n))
         h = [c[2] for c in raw]
         lo = [c[3] for c in raw]
         cl = [c[4] for c in raw]
@@ -876,18 +909,19 @@ class DashboardAPI:
         out_c = [{"t": c[0], "o": c[1], "h": c[2], "l": c[3], "c": c[4], "v": c[5]} for c in raw[cut:]]
         out_i = {k: (_clean(v[cut:]) if k != "st_dir" else v[cut:]) for k, v in ind.items()}
         # Bu sembolde botun islemleri (grafik isaretleri)
-        trades = self._trades("symbol", (symbol,), 50)
+        mode = self._mode()
+        trades = [t for t in self._trades("symbol", (symbol,), 50) if t.mode == mode]
         marks = []
         for t in trades:
             marks.append({"t": t.opened_at, "type": "entry", "side": t.side, "price": t.entry_price, "id": t.id})
             if t.closed_at:
                 marks.append({"t": t.closed_at, "type": "exit", "side": t.side, "price": t.exit_price,
                               "pnl": t.pnl_usdt, "reason": t.exit_reason, "id": t.id})
-        closed_n = len(closed_candles(raw, int(self.md.swap[venue].parse_timeframe(tf) * 1000)))
+        closed_n = len(closed_candles(raw, int(self.md.swap[venue].parse_timeframe(tf) * 1000), at))
         return wrap({"symbol": symbol, "tf": tf, "candles": out_c, "ind": out_i, "marks": marks,
                      "live_bar_open": closed_n < len(raw), "volumes": vol[cut:], "venue": venue,
                      "open": [{"id": t.id, "side": t.side, "entry": t.entry_price, "sl": t.sl, "tp": t.tp or None}
-                              for t in trades if t.status == "open" and t.mode == self._mode()]},
+                              for t in trades if t.status == "open"]},
                     "real", f"{venue} vadeli")
 
     def analysis(self, symbol: str) -> Dict[str, Any]:
@@ -895,9 +929,8 @@ class DashboardAPI:
         if "/" not in symbol:
             symbol += "/USDT"
         venue = self._venue(symbol)
-        with self._lock:
-            raw = self.md.ohlcv(venue, symbol, self.cfg.timeframe, limit=1000)
-        an = self.strategy.analyze(symbol, closed_candles(raw, self.cfg.timeframe_ms), None, None,
+        raw, at = self._ohlcv(venue, symbol, self.cfg.timeframe, 1000)
+        an = self.strategy.analyze(symbol, closed_candles(raw, self.cfg.timeframe_ms, at), None, None,
                                    require_market=False)
         d = analysis_to_dict(an)
         d["note"] = ("Piyasa filtreleri (funding/baz/sapma) panel analizinde uygulanmaz; "
@@ -915,8 +948,9 @@ class DashboardAPI:
                                       "WHERE action != 'analyzed' ORDER BY id DESC LIMIT 60"):
                     log_rows.append({"ts": r["ts"], "symbol": r["symbol"], "side": r["side"], "action": r["action"],
                                      "text": fmt.action_text(r["action"], _json(r["detail"]))})
-            except sqlite3.OperationalError:
-                pass
+            except sqlite3.OperationalError as e:
+                if not _no_table(e):
+                    raise
             finally:
                 conn.close()
         current.sort(key=lambda a: (a.get("signal") is None, a.get("symbol")))
@@ -959,6 +993,10 @@ class DashboardAPI:
         trades = self._trades("open_mode", (mode,))
         trades.sort(key=lambda t: t.id or 0)
         prices = {p["symbol"]: p["last"] for p in (self.prices()["data"] or []) if p.get("last")}
+        for t in trades if self.feed is not None else ():      # islemin kendi borsasi: canli akisla ayni fiyat
+            hit = self.feed.price(t.symbol, t.exchange)
+            if hit:
+                prices[t.symbol] = hit[0]
         rows = views.position_rows(trades, prices.get, self.cfg.leverage,
                                    fee_rate=self.cfg.fee_rate, slip_pct=self.cfg.slippage_pct)
         return wrap(rows, "simulated" if mode == "paper" else "real", mode)

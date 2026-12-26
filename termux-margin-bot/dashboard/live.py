@@ -21,6 +21,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, Optional, Set
 
+from bot.clock import elapsed
+
 log = logging.getLogger(__name__)
 
 PRIMARY_EVERY = 2.0     # ana borsa (EXEC_EXCHANGE) fiyat ucu
@@ -199,14 +201,17 @@ class LiveFeed:
             return bool(self._subs) or self.clock() < self._lease_until
 
     # ---------------------------------------------------------------- veri
+    def _age(self, ts: float) -> float:
+        """Gecen sure (sn). Telefon saati geri alindiysa sonsuz: eski fiyat 'taze' sayilmaz, yoklama durmaz."""
+        return elapsed(ts, self.clock())
+
     def price(self, symbol: str, venue: Optional[str] = None, max_age: float = MAX_AGE):
         """(son_fiyat, olcum_ms, borsa) ya da None. Once istenen borsa, sonra ana borsa, sonra digerleri."""
-        now = self.clock()
         with self._lock:
             order = [v for v in (venue, self.primary) if v] + [v for v in self._data if v not in (venue, self.primary)]
             for v in order:
                 d = self._data.get(v)
-                if d and now - d["ts"] <= max_age and symbol in d["prices"]:
+                if d and self._age(d["ts"]) <= max_age and symbol in d["prices"]:
                     return d["prices"][symbol], int(d["ts"] * 1000), v
         return None
 
@@ -214,14 +219,13 @@ class LiveFeed:
         """Borsanin (varsayilan ana borsa) son basarili okumasi taze mi?"""
         with self._lock:
             d = self._data.get(venue or self.primary)
-            return bool(d and d["prices"] and self.clock() - d["ts"] <= max_age)
+            return bool(d and d["prices"] and self._age(d["ts"]) <= max_age)
 
     def tickers(self, venue: str, max_age: float = MAX_AGE) -> Optional[Dict[str, Dict[str, Any]]]:
         """ccxt fetch_tickers bicimi ({'BTC/USDT:USDT': {last, percentage, quoteVolume}}); taze degilse None."""
         with self._lock:
             d = self._data.get(venue)
-            now = self.clock()
-            if not d or not d["prices"] or now - d["ts"] > max_age or now - d.get("chg_ts", 0) > 90:
+            if not d or not d["prices"] or self._age(d["ts"]) > max_age or self._age(d.get("chg_ts", 0)) > 90:
                 return None
             return {f"{s}:USDT": {"last": p, "percentage": d["chg"].get(s), "quoteVolume": d["vol"].get(s)}
                     for s, p in d["prices"].items()}
@@ -238,7 +242,7 @@ class LiveFeed:
             return out
 
     def _ws_live_locked(self) -> bool:
-        return bool(self.ws["last"]) and self.clock() - self.ws["last"] <= WS_FRESH
+        return bool(self.ws["last"]) and self._age(self.ws["last"]) <= WS_FRESH
 
     def ws_live(self) -> bool:
         with self._lock:
@@ -248,7 +252,7 @@ class LiveFeed:
         """24 saatlik degisim/hacim (sym -> {change_pct, quote_volume}); bayatsa bos."""
         with self._lock:
             d = self._data.get(venue or self.primary)
-            if not d or self.clock() - d.get("chg_ts", 0) > max_age:
+            if not d or self._age(d.get("chg_ts", 0)) > max_age:
                 return {}
             return {s: {"change_pct": d["chg"].get(s), "quote_volume": d["vol"].get(s)} for s in d["chg"]}
 
@@ -284,17 +288,17 @@ class LiveFeed:
             every = PRIMARY_EVERY if v == self.primary else OTHER_EVERY
             if v == self.primary and self.ws_urls and self.ws_live():
                 # yayin canli: REST fiyat ucu yok; yalniz seyrek tam liste tazeleme (asagida 24 saat ucu)
-                if now - self._last.get("binance:24h", -1e9) < RESYNC_EVERY - 0.05:
+                if self._age(self._last.get("binance:24h", -1e9)) < RESYNC_EVERY - 0.05:
                     continue
                 self._last[v] = -1e9
-            if now - self._last.get(v, -1e9) < every - 0.05:
+            if self._age(self._last.get(v, -1e9)) < every - 0.05:
                 continue
             self._last[v] = now
             t0 = self.clock()
             try:
                 ex = self._client(v)
                 if v == "binance":
-                    need_chg = now - self._last.get("binance:24h", -1e9) >= CHANGE_EVERY - 0.05
+                    need_chg = self._age(self._last.get("binance:24h", -1e9)) >= CHANGE_EVERY - 0.05
                     if need_chg:
                         self._last["binance:24h"] = now
                         self._count("binance:ticker/24hr")
@@ -396,7 +400,10 @@ class LiveFeed:
                 self._wake.clear()
                 self._wake.wait(30)   # abone yok: borsaya istek yok
                 continue
-            self.poll_once()
+            try:
+                self.poll_once()
+            except Exception as e:  # noqa: BLE001 - is parcacigi olurse fiyat akisi bot kapanana kadar durur
+                log.warning("canli akis yoklama: %s: %s", type(e).__name__, e)
             self._stop.wait(0.5)
 
     def start(self) -> "LiveFeed":

@@ -17,6 +17,7 @@ denendi ve tutmadi (T1, R4); sinyale sokmak ancak on kayitli deney + ileriye don
 
 from __future__ import annotations
 
+import codecs
 import json
 import time
 from pathlib import Path
@@ -109,6 +110,7 @@ def iter_leaderboard(fp, chunk: int = 1 << 16) -> Iterator[Dict[str, Any]]:
     """Sira listesini satir satir okur (~40 MB dosyanin tamami bellege alinmaz).
     fp: bayt ya da metin donduren ``read(n)`` nesnesi."""
     dec = json.JSONDecoder()
+    utf8 = codecs.getincrementaldecoder("utf-8")("replace")   # ad parca sinirinda bolunebilir (cok baytli harf, emoji)
     buf = ""
     started = False
     eof = False
@@ -119,7 +121,7 @@ def iter_leaderboard(fp, chunk: int = 1 << 16) -> Iterator[Dict[str, Any]]:
         if not b:
             eof = True
             return False
-        buf += b.decode("utf-8") if isinstance(b, (bytes, bytearray)) else b
+        buf += utf8.decode(b) if isinstance(b, (bytes, bytearray)) else b
         return True
 
     while not started:

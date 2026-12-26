@@ -103,7 +103,7 @@ class TestEndpoints(unittest.TestCase):
         env = Env()
         t = env.h.st.open_trades()[0]
         bars = [[T0 + i * 7_200_000, 100.0, 101.0, 99.0, 100.0, 5.0] for i in range(400)]
-        with mock.patch.object(env.api, "_cached", return_value=bars), mock.patch.object(env.api, "_venue", return_value="binance"), \
+        with mock.patch.object(env.api, "_cached", return_value=(bars, None)), mock.patch.object(env.api, "_venue", return_value="binance"), \
                 mock.patch.object(type(env.api.md.swap["binance"]), "parse_timeframe", lambda s, tf: 7200, create=True):
             o = env.api.candles(t.symbol, "2h")["data"]["open"]
             self.assertEqual((o[0]["id"], o[0]["entry"], o[0]["sl"]), (t.id, t.entry_price, t.sl))
