@@ -209,7 +209,8 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   doğrulama +0,156 → +0,149R. Altın kayıtta yalnız `tol_shadow` (E044 simüle) çıkışları değişti. `bot/drift_ref.json`
   YENİDEN ÜRETİLMEDİ: eski referans 2026 aylarını içeriyor, bulut kopyasında 2026 yok/okunmaz (≈ 0,006R/işlem iyimser,
   bandın genişliği yanında küçük); yeniden üretim 2026 verisi olan ortamda kullanıcı onayıyla
-  `k0 --yaz --pozisyon 27 --bakiye 10000`. E032/E044/E040 kayıtlarına yöntem notu eklendi.
+  `k0 --yaz --pozisyon 27 --bakiye 10000`. E032/E044/E040 kayıtlarına yöntem notu eklendi. Kullanıcı "Gönder" →
+  telefon dalına 8358984 gönderildi (26.12.2026); telefonda `guncelle` henüz görülmedi.
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan
