@@ -86,7 +86,8 @@ def scan(candles: List[List[float]], qv_ok: Sequence[bool], cfg=None, lo: int = 
             stop = pl.sl
             hit = (lw <= stop) if d == 1 else (h >= stop)
             ex = stop * (1 - d * slip) if hit else c * (1 - d * slip)
-            ev.update(base=0.0, stop_entry=r_of(side, fill, ex, stop, fee), retest=0.0, stop_hit=hit)
+            ev.update(base=0.0, stop_entry=r_of(side, fill, ex, stop, fee), retest=0.0, stop_hit=hit,
+                      stop=stop, close=c)        # stop/close: 1 dk teyit yolu (orion/lab/tetik1dk.py)
             out.append(ev)
             continue
         res = L._simulate(cfg, strat, ind, candles, i, side, sig.sl_dist)

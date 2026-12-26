@@ -53,7 +53,7 @@ def _coins(arg: str, conn=None):
 
 
 # Sayacak kaydi arsivde arayan komutlar -> tablo (bos arsivde Python dokumu yerine ne yapilacagi yazilir)
-_NEEDS = {**dict.fromkeys(("dakika", "e032", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
+_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
           "esneme": "klines"}
 
 
@@ -145,6 +145,8 @@ def main(argv=None) -> int:
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
+    t1 = sub.add_parser("tetik1dk", help="T1: tetikte 1 dk kapanis teyidiyle piyasa girisi sayimi (1 dk arsivi indirir)")
+    t1.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
     sub.add_parser("tetik", help="G1: tetikten giris (stop-giris / geri-test limiti) sayimi, salt okunur")
     dk = sub.add_parser("dakika", help="M1: 1 dk dusus + sert donus teyidiyle giris sayimi (1 dk arsivi indirir)")
     dk.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
@@ -332,6 +334,14 @@ def main(argv=None) -> int:
             print(dakika.text(dakika.run(conn, cache, progress=lambda m: print(m, flush=True))))
         finally:
             cache.close()
+        return 0
+    if a.cmd == "tetik1dk":
+        from .lab import tetik1dk
+        cache = sqlite3.connect(a.onbellek)
+        out = tetik1dk.run(conn, cache, progress=lambda m: print(m, flush=True))
+        print(tetik1dk.text(out))
+        (db_path().parent / "orion_tetik1dk.json").write_text(json.dumps(out, ensure_ascii=False, default=str),
+                                                              encoding="utf-8")
         return 0
     if a.cmd == "tetik":
         from .lab import tetik
