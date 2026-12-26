@@ -331,10 +331,9 @@ class Settings:
         # Stop, likidasyondan once tetiklenmeli: max SL < likidasyon mesafesinin %70'i
         liq_pct = (1.0 / self.leverage - self.maint_margin_rate) * 100
         if self.max_sl_pct >= 0.7 * liq_pct:
-            errs.append(
-                f"MAX_SL_PCT ({self.max_sl_pct}%) likidasyon mesafesine (~{liq_pct:.1f}%) çok yakın; "
-                f"{0.7 * liq_pct:.1f}%'in altında olmalı"
-            )
+            from .fmt import num
+            errs.append(f"MAX_SL_PCT (%{num(self.max_sl_pct, 1)}) likidasyon mesafesine (~%{num(liq_pct, 1)}) çok yakın; "
+                        f"%{num(0.7 * liq_pct, 1)} altında olmalı")
         if self.tp_r_mult <= 0:
             errs.append("TP_R_MULT > 0 olmalı")
         if self.breakeven_at_r < 0:

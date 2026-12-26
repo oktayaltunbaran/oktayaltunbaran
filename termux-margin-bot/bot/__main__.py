@@ -130,10 +130,12 @@ def universe_text(cfg) -> str:
     """Taranan coin evreni. SYMBOLS=ALL/VOLn/TOPn iken liste her turda borsalardan kurulur; cfg.symbols yalniz yedek."""
     if not cfg.auto_symbols:
         return "sabit liste: " + ", ".join(cfg.symbols)
+    from .fmt import big
+
     src = ", ".join(cfg.data_exchanges)
     if cfg.volume_symbols:
         n = "tüm coinler" if cfg.volume_count >= 1000 else f"hacme göre ilk {cfg.volume_count}"
-        return f"{n} ({src}; toplam 24s hacim >= {cfg.volume_min_usd / 1e6:g}M$), liste her turda yenilenir"
+        return f"{n} ({src}; toplam 24s hacim ≥ {big(cfg.volume_min_usd)}), liste her turda yenilenir"
     return f"CoinGecko hacmine göre ilk {cfg.universe_size} ({src}), liste her turda yenilenir"
 
 
@@ -167,9 +169,10 @@ def cmd_check() -> int:
         print(f"[piyasa] HATA {scrub(str(e))}")
     try:
         from .exchanges import closed_candles
+        from .fmt import num
         c = closed_candles(md.ohlcv(cfg.exec_exchange, sym, cfg.timeframe, 1000), cfg.timeframe_ms)
         an = Strategy(cfg).analyze(sym, c, None, None, require_market=False)
-        print(f"[strateji] OK  {sym} close={an.close} bias={an.bias} rsi={an.rsi:.1f} adx={an.adx:.1f}")
+        print(f"[strateji] OK  {sym} close={an.close} bias={an.bias} rsi={num(an.rsi, 1)} adx={num(an.adx, 1)}")
     except Exception as e:  # noqa: BLE001
         ok = False
         print(f"[strateji] HATA {scrub(str(e))}")
@@ -390,8 +393,9 @@ def cmd_paper_reset(args, cfg=None) -> int:
             return 3
         print(reset_paper_equity(st, amount))
         if opened:
+            from .fmt import num
             used = sum(t.notional_usdt / cfg.leverage for t in opened)
-            print(f"{len(opened)} açık pozisyon korundu (marjin {used:.2f} USDT yeni bakiyeden kullanılıyor); "
+            print(f"{len(opened)} açık pozisyon korundu (marjin {num(used)} USDT yeni bakiyeden kullanılıyor); "
                   "kapanınca K/Z'leri YENİ bakiyeye eklenir.")
     finally:
         st.close()
@@ -775,6 +779,7 @@ def cmd_whales(args, cfg=None, opener=None) -> int:
     hesaplari data/hl_whales.json'a yazar. Panel bu dosyayi okur; panel listeyi kendisi asla indirmez."""
     from dashboard import hyperliquid as hl
 
+    from .fmt import big
     n = hl.WHALE_N
     if args:
         try:
@@ -793,7 +798,7 @@ def cmd_whales(args, cfg=None, opener=None) -> int:
         return 1
     print(f"{out['scanned']} hesap tarandı; {len(out['wallets'])} cüzdan seçildi -> {out['path']}")
     for w in out["wallets"]:
-        print(f"  {w['address'][:10]}…  hesap {w['account_value'] / 1e6:.1f}M$  30 gün K/Z {w['month_pnl'] / 1e6:+.1f}M$")
+        print(f"  {w['address'][:10]}…  hesap {big(w['account_value'])}  30 gün K/Z {big(w['month_pnl'])}")
     print("Panel: Piyasa -> Balina takibi (pozisyonlar dakikada bir okunur).")
     return 0
 

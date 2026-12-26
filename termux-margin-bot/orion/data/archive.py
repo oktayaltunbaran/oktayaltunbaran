@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS files (
 
 def connect(path: Path) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), timeout=30)   # saatlik toplayici ile uzun komut ayni anda yazabilir
     conn.executescript(SCHEMA)
     return conn
 
@@ -84,13 +84,22 @@ def allowed(url: str) -> bool:
         p.hostname == h and p.path.startswith(pre) for h, pre in ALLOWED)
 
 
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    """Yonlendirme de izin listesine uyar: izinli bir adres baska yere yonlendirirse istek GITMEZ."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed(newurl):
+            raise ValueError(f"izinli olmayan yonlendirme: {newurl[:200]}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def http_get(url: str, timeout: float = 90.0) -> bytes:
     url = urllib.parse.quote(url, safe=":/?&=%-_.~")  # Cince adli coinler vb.
     if not allowed(url):
         raise ValueError(f"izinli olmayan adres: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "orion-research/1"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 - adres yukarida dogrulandi
+        with urllib.request.build_opener(_Redirect).open(req, timeout=timeout) as r:
             data = r.read(MAX_ZIP_BYTES + 1)
     except urllib.error.HTTPError as e:
         if e.code == 404:

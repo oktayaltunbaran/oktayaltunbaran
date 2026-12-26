@@ -119,17 +119,20 @@ class TolShadow:
         t0, n, since = time.time(), 0, self.start
         rows_written = []
         for sym in symbols:
-            rows = self.candles(sym)
-            if len(rows) < 400 or rows[-1][0] < since or self.done.get(sym) == rows[-1][0]:
-                continue
-            self.done[sym] = rows[-1][0]
-            qv = daily_qv(rows, len(rows) - 1, self.cfg.timeframe_ms)
-            if qv is None or qv < MIN_QV / 2:      # telefon yuku: belirgin illikit coin hic calistirilmaz (iki sisteme ayni)
-                continue
-            for name, c in (("taban", self.base), ("esneme", self.var)):
-                for t in trades_for(c, rows, sym, since):
-                    rows_written.append((sym, name, t["entry_ts"], t["side"], t["entry"], t["exit_ts"], t["exit"],
-                                         t["reason"], t["r"], t["fee_r"], self.now()))
+            try:       # bir coinin hatasi digerlerinin kaydini durdurmaz; o coin sonraki turda yeniden denenir
+                rows = self.candles(sym)
+                if len(rows) < 400 or rows[-1][0] < since or self.done.get(sym) == rows[-1][0]:
+                    continue
+                qv = daily_qv(rows, len(rows) - 1, self.cfg.timeframe_ms)
+                found = []
+                if qv is not None and qv >= MIN_QV / 2:  # telefon yuku: belirgin illikit coin hic calistirilmaz (iki sisteme ayni)
+                    for name, c in (("taban", self.base), ("esneme", self.var)):
+                        found += [(sym, name, t["entry_ts"], t["side"], t["entry"], t["exit_ts"], t["exit"], t["reason"], t["r"],
+                                   t["fee_r"], self.now()) for t in trades_for(c, rows, sym, since)]
+                rows_written += found      # iki sistem birlikte: biri yazilip digeri eksik kalmaz
+                self.done[sym] = rows[-1][0]
+            except Exception as e:  # noqa: BLE001
+                log.warning("E044 golge %s: %s: %s", sym, type(e).__name__, e)
         if rows_written:
             cur = self.storage.conn.executemany(
                 "INSERT OR IGNORE INTO tol_shadow(symbol,variant,entry_ts,side,entry,exit_ts,exit,reason,r,fee_r,created) "

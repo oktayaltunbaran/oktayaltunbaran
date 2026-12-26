@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from bot.exchanges import closed_candles, funding_8h, resolve_perp
+from bot.exchanges import asof, closed_candles, funding_8h, resolve_perp
 from bot.venues import quote_volume
 
 from . import scorecard
@@ -103,20 +103,18 @@ class Scanner:
             for sym, info in chosen.items():
                 if self._stop.is_set():
                     break
-                try:
+                try:    # bir coinin hatasi (ag, bozuk veri, yeni listelenmis coin) taramayi dusurmez
                     raw = self.md.ohlcv(cfg.exec_exchange, sym, cfg.scan_timeframe, limit=160)
-                    candles = closed_candles(raw, tf_ms)
+                    candles = closed_candles(raw, tf_ms, asof(self.md, cfg.exec_exchange, sym, cfg.scan_timeframe))
+                    hits = detect_all(candles, self.params)
+                    fh = funding_hit(funding.get(sym), self.params)
+                    if fh:
+                        hits.append(fh)
+                    if hits and candles:
+                        results.append(self._row(sym, info, candles, hits, funding.get(sym)))
                 except Exception as e:  # noqa: BLE001
                     failed += 1
-                    log.info("tarayici %s: %s", sym, e)
-                    continue
-                hits = detect_all(candles, self.params)
-                fh = funding_hit(funding.get(sym), self.params)
-                if fh:
-                    hits.append(fh)
-                if not hits:
-                    continue
-                results.append(self._row(sym, info, candles, hits, funding.get(sym)))
+                    log.info("tarayici %s: %s: %s", sym, type(e).__name__, e)
 
             # Acik pozisyon degisimi: yalnizca en guclu bulgular icin (istek tasarrufu)
             results.sort(key=lambda r: r["score"], reverse=True)
@@ -161,6 +159,8 @@ class Scanner:
             scorecard.record(self._conn, results, ts, self.cfg.scan_timeframe, prices)
         except Exception as e:  # noqa: BLE001
             log.warning("bulgu karnesi: %s", e)
+            if self._conn is not None:
+                self._conn.rollback()     # yarim yazma acik kalirsa veritabani botun kendisine kilitli kalirdi
 
     def _row(self, sym: str, info: Dict[str, Any], candles, hits, fund: Optional[float]) -> Dict[str, Any]:
         r = {

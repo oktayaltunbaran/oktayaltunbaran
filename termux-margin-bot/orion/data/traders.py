@@ -69,6 +69,18 @@ class Unsupported(Exception):
     """Coin bu borsada yok / sembol gecersiz (yeniden deneme anlamsiz)."""
 
 
+# Binance/Bybit dusuk fiyatli coini carpanla listeler; OKX sade adla (oran sozlesme buyuklugunden bagimsiz).
+# Onekler bot.exchanges._MULT_PREFIXES ile ayni (testli); ccxt'yi yuklememek icin burada ayri.
+_MULTS = ("1000000", "1M", "100000", "10000", "1000")
+
+
+def okx_base(symbol: str) -> str:
+    for m in _MULTS:
+        if symbol.startswith(m) and symbol[len(m):len(m) + 1].isalpha():
+            return symbol[len(m):]
+    return symbol
+
+
 def ensure(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
 
@@ -78,9 +90,7 @@ def url_for(exchange: str, metric: str, symbol: str) -> str:
     if exchange == "binance":
         q = {"symbol": f"{symbol}USDT", "period": "1h", "limit": "500"}
     elif exchange == "okx":
-        # Binance/Bybit "1000PEPE" = OKX "PEPE" (oran sozlesme buyuklugunden bagimsiz); kayit Binance adiyla
-        base = symbol[4:] if symbol.startswith("1000") and len(symbol) > 4 else symbol
-        q = {"instId": f"{base}-USDT-SWAP", "period": "1H", "limit": "100"}
+        q = {"instId": f"{okx_base(symbol)}-USDT-SWAP", "period": "1H", "limit": "100"}   # kayit Binance adiyla
     else:
         q = {"category": "linear", "symbol": f"{symbol}USDT", "period": "1h", "limit": "500"}
     return f"https://{host}{path}?{urllib.parse.urlencode(q)}"

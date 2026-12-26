@@ -214,7 +214,7 @@ def vol_expansion(s: Series, p: Params) -> Optional[Hit]:
     now = widths[-1]
     a0, a20 = s.atr[i], s.atr[i - 20]
     d = BULL if s.c[i] > s.bb_mid[i] else BEAR  # type: ignore[operator]
-    if recent_min <= cutoff and now >= p.expand_mult * recent_min:  # type: ignore[operator]
+    if 0 < recent_min <= cutoff and now >= p.expand_mult * recent_min:  # type: ignore[operator]  # 0: fiyat hic oynamamis
         return Hit("vol_expansion", d, min(1.0, now / recent_min / 3), {  # type: ignore[operator]
             "tur": "sıkışmadan çıkış", "bb_genislik_kati": _r(now / recent_min, 2)})  # type: ignore[operator]
     if a0 and a20 and a0 / a20 >= p.atr_jump:
@@ -263,12 +263,11 @@ def funding_hit(rate_8h: Optional[float], p: Params) -> Optional[Hit]:
 def oi_hit(oi_change_pct: Optional[float], price_change_pct: Optional[float], p: Params) -> Optional[Hit]:
     if oi_change_pct is None or abs(oi_change_pct) < p.oi_change_pct:
         return None
-    same = price_change_pct is not None and (oi_change_pct > 0) == (price_change_pct > 0)
-    if oi_change_pct > 0:
-        d = (BULL if price_change_pct and price_change_pct > 0 else BEAR) if price_change_pct is not None else NEUTRAL
+    if oi_change_pct < 0:
+        d, why = NEUTRAL, "pozisyon kapanışı"  # yon bilgisi zayif
+    elif not price_change_pct:
+        d, why = NEUTRAL, "yeni pozisyon, fiyat yatay ya da bilinmiyor"
     else:
-        d = NEUTRAL  # pozisyon kapanisi: yon bilgisi zayif
+        d, why = (BULL, "yeni pozisyon + fiyat aynı yönde") if price_change_pct > 0 else (BEAR, "yeni pozisyon, fiyat ters yönde")
     return Hit("oi_change", d, min(1.0, abs(oi_change_pct) / (p.oi_change_pct * 3) + 0.3),
-               {"oi_24s_pct": _r(oi_change_pct, 1), "fiyat_24s_pct": _r(price_change_pct, 2),
-                "yorum": "yeni pozisyon + fiyat aynı yönde" if same and oi_change_pct > 0 else
-                         "pozisyon kapanışı" if oi_change_pct < 0 else "yeni pozisyon, fiyat ters yönde"})
+               {"oi_24s_pct": _r(oi_change_pct, 1), "fiyat_24s_pct": _r(price_change_pct, 2), "yorum": why})

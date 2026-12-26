@@ -6,7 +6,9 @@ Varsayimlar (bilerek kotumser):
 * supertrend: stop fitilde (kotumser), cikis 2s kapanista ST donusu; stop
   yalnizca mum kapanisindan sonra ve lehte tasinir (bakis-ileri yok).
 * Breakeven tetiklendigi mumda degil, bir sonraki mumdan itibaren gecerlidir.
-* Komisyon her iki bacakta FEE_RATE, kayma SLIPPAGE_PCT.
+* Komisyon her iki bacakta FEE_RATE, kayma SLIPPAGE_PCT (giriste ve stopta). Trend donusu cikisi mumun kapanis
+  fiyatindandir, kayma sayilmaz: simulasyon islemine gore ~0,006R/islem iyimser (2021-2025 olcumu). Degistirilirse
+  ORION etiket surumu artmali; calisan E044 golgesi de bu motoru kullanir.
 * Turev filtresi (funding/OI/baz) gecmis veride uygulanmaz -> canli davranis
   bundan daha secici olur.
 """

@@ -469,7 +469,7 @@ class CommandsMixin:
             return
         from scanner.service import alert_text
         head = (f"{lt['scanned']} çift tarandı ({lt['liquid_pairs']}/{lt['total_pairs']} likit) · "
-                f"{fmt.ts_str(lt['ts'])} · {lt['duration_s']} sn")
+                f"{fmt.ts_str(lt['ts'])} · {fmt.num(lt['duration_s'], 0)} sn")
         self.notify(alert_text(lt["results"][:10], lt["timeframe"], len(lt["results"])) + "\n" + esc(head))
 
     def cmd_saglik(self, args):

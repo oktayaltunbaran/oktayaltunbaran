@@ -13,7 +13,7 @@ class TestCheckUniverse(unittest.TestCase):
         t = universe_text(cfg)
         self.assertNotIn("BTC/USDT", t)
         self.assertIn("binance, bybit, okx", t)
-        self.assertIn("5M$", t)
+        self.assertIn("5,0 milyon $", t)
         self.assertIn("her turda", t)
 
     def test_fixed_list_shown(self):

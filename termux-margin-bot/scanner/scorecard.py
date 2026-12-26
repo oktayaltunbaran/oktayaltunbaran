@@ -5,6 +5,8 @@ Amac kanit toplamak, sinyal uretmek DEGIL. Kurallar (sonuclari sisirmemek icin):
 * Kayit: her taramada bulgu cikan cift kaydedilir; ayni cift + ayni yon icin
   DEDUP_H saat icinde ikinci kayit acilmaz (art arda taramalar ayni hareketi
   defalarca sayip ornegi yapay olarak buyutmesin).
+* Baslangic fiyati: kayit anindaki piyasa fiyati (BTC kiyasi gibi). Mum kapanisi kullanilsaydi kapanistan taramaya
+  kadarki hareket de bulgunun basarisi sayilirdi.
 * Olcum: ek istek YOK. Her taramanin zaten cektigi toplu fiyat listesi
   (fetch_tickers) kullanilir. Hedef zaman (kayit + 4s / 24s) gectikten sonraki ilk
   taramada olculur; tolerans asildiysa (bot kapaliydi vb.) olcum "kacirildi"
@@ -71,7 +73,7 @@ def record(conn: sqlite3.Connection, results: Iterable[Dict[str, Any]], ts: int,
     since = ts - DEDUP_H * H_MS
     n = 0
     for r in results:
-        price = r.get("price")
+        price = prices.get(r["symbol"]) or r.get("price")
         if not price or price <= 0:
             continue
         dup = conn.execute("SELECT 1 FROM scan_findings WHERE symbol=? AND bias=? AND ts>? LIMIT 1",

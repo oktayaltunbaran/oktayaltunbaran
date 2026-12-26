@@ -106,7 +106,7 @@ def _smoke(c: _Ctx, py: str) -> int:
         for ln in _fail_lines(text):
             c.say("  " + ln)
         raise _Stop(f"duman testi kırmızı ({dt:.0f} sn), servis yeniden başlatılmadı. Kayıt: data/son-duman.log")
-    c.say(f"duman testi OK: {n} test, {dt:.1f} sn")
+    c.say(f"duman testi OK: {n} test, {dt:.0f} sn")
     return n
 
 

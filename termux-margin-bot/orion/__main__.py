@@ -52,6 +52,32 @@ def _coins(arg: str, conn=None):
     return coins
 
 
+# Sayacak kaydi arsivde arayan komutlar -> tablo (bos arsivde Python dokumu yerine ne yapilacagi yazilir)
+_NEEDS = {**dict.fromkeys(("dakika", "e032", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
+          "esneme": "klines"}
+
+
+def _need(conn, table: str) -> None:
+    try:
+        ok = conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()  # nosec B608 - tablo adi _NEEDS'ten
+    except sqlite3.OperationalError as e:
+        if "no such table" not in str(e):
+            raise
+        ok = None
+    if not ok:
+        raise SystemExit("Arsiv bos: once `python -m orion veri-indir`" +
+                         (", sonra `python -m orion etiketle`" if table == "signals" else "") + " calistirin")
+
+
+def _online(get, *args, **kw):
+    """Ag yoksa Python dokumu yerine tek satir; indirilenler kalir, ayni komut kaldigi yerden surer."""
+    try:
+        return get(*args, **kw)
+    except OSError as e:
+        raise SystemExit(f"Binance arsivine ulasilamadi ({getattr(e, 'reason', None) or e}); internet gelince ayni "
+                         "komutu yeniden calistirin") from None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m orion")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -121,7 +147,7 @@ def main(argv=None) -> int:
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
     sub.add_parser("tetik", help="G1: tetikten giris (stop-giris / geri-test limiti) sayimi, salt okunur")
     dk = sub.add_parser("dakika", help="M1: 1 dk dusus + sert donus teyidiyle giris sayimi (1 dk arsivi indirir)")
-    dk.add_argument("--onbellek", default="data/orion_1m.sqlite3", help="1 dk mum onbellek DB")
+    dk.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
     km = sub.add_parser("k2mc", help="K2 sigorta kurallari E037-E039: on kayit ve esli Monte Carlo")
     km.add_argument("--on-kayit", action="store_true", help="E037-E039 on kaydini yaz (TESTING)")
     km.add_argument("--kaydet", action="store_true", help="sonucu kayit defterine yaz (tek bakis)")
@@ -205,8 +231,8 @@ def main(argv=None) -> int:
         conn_b = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5)
         try:
             d = e044.load(conn_b)
-        except sqlite3.Error:
-            raise SystemExit("tol_shadow tablosu yok: golge henuz baslamadi (bot guncel mi?)")
+        except sqlite3.Error as e:
+            raise SystemExit(f"tol_shadow okunamadi ({e}); golge henuz baslamadi mi, bot guncel mi?")
         finally:
             conn_b.close()
         print(e044.record(reg, d) if a.karar else e044.text(d))
@@ -241,19 +267,21 @@ def main(argv=None) -> int:
             return 1
         return 0
     conn = archive.connect(db_path())
+    if a.cmd in _NEEDS and not getattr(a, "on_kayit", False):
+        _need(conn, _NEEDS[a.cmd])
     if a.cmd == "veri-indir":
         kinds = ["klines", "funding"] + (["metrics"] if a.metrics else [])
         t0 = time.time()
         workers = min(max(a.workers, 1), 8)
         if (a.coin or "ALL").upper() == "ALL":
-            u = universe.refresh(conn, archive.http_text)
+            u = _online(universe.refresh, conn, archive.http_text)
             print(f"arsivde {u['pairs']} USDT vadeli: kripto {u['coin']}, kripto-disi {u['noncrypto']} "
                   f"(Binance siniflandirmasi {'alindi' if u['exchange_info'] else 'ALINAMADI, elle liste kullanildi'})",
                   flush=True)
         coins = _coins(a.coin, conn)
         print(f"{len(coins)} coin icin arsiv dosya listesi aliniyor...", flush=True)
-        listed = universe.listings(conn, coins, archive.http_text, workers=workers,
-                                   progress=lambda m: print(m, flush=True))
+        listed = _online(universe.listings, conn, coins, archive.http_text, workers=workers,
+                         progress=lambda m: print(m, flush=True))
         st = archive.fetch(conn, coins, since=a.since, kinds=kinds, metrics_since=a.metrics or None,
                            metrics_until=a.metrics_until or None, workers=workers, retry_missing=a.retry_missing, listed=listed,
                            progress=lambda s: print(s, flush=True))
@@ -291,7 +319,6 @@ def main(argv=None) -> int:
     if a.cmd == "r4":
         return r4_cmd(conn, a)
     if a.cmd == "dakika":
-        import sqlite3
         from .lab import dakika
         cache = sqlite3.connect(a.onbellek)
         try:
