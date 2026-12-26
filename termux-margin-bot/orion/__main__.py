@@ -169,6 +169,13 @@ def main(argv=None) -> int:
     yo.add_argument("--kaydet", action="store_true", help="Y2 dogrulama sonucunu kayda yaz")
     yo.add_argument("--likidite", type=float, default=20)
     yo.add_argument("--mc", type=int, default=300)
+    dfp = sub.add_parser("defter", help="research/experiments.csv'yi deney kaydindan yeniden yaz (research/AGENT.md)")
+    dfp.add_argument("--cikti", default=str(ROOT / "research" / "experiments.csv"))
+    f4p = sub.add_parser("f4", help="F4/E045: coinin gunluk ST yonuyle hizali sinyaller (research/AGENT.md)")
+    f4p.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
+    f4p.add_argument("--likidite", type=float, default=20, help="milyon $ (30 gunluk ortalama hacim)")
+    f4p.add_argument("--mc", type=int, default=300, help="portfoy Monte Carlo tekrari (on kayit: 300)")
+    f4p.add_argument("--kaydet", action="store_true", help="sonucu kayda yaz (tek bakis)")
     es = sub.add_parser("esneme", help="E043: Supertrend esneme payi %1 (docs/orion/ESNEME_PROMPT.md)")
     es.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="E043 on kaydini yaz (bir kez)")
     es.add_argument("--dogrulama", action="store_true", help="dogrulama donemini de ac (on kayittan sonra, bir kez)")
@@ -378,6 +385,16 @@ def main(argv=None) -> int:
         return yon_cmd(conn, a)
     if a.cmd == "dominans":
         return dom_cmd(conn, a)
+    if a.cmd == "f4":
+        return f4_cmd(conn, a)
+    if a.cmd == "defter":
+        from .lab import defter
+        out = Path(a.cikti)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        exps = Registry(REGISTRY).experiments()
+        out.write_text(defter.to_csv(exps), encoding="utf-8")
+        print(f"{len(exps)} deney -> {out}")
+        return 0
     if a.cmd == "esneme":
         from .lab import esneme
         reg = Registry(REGISTRY)
@@ -623,6 +640,33 @@ def dom_cmd(conn, a) -> int:
         reg.add_result(eid, r)
         st, why = r["decision"]
         reg.set_status(eid, st, why, actor="motor")
+    return 0
+
+
+def f4_cmd(conn, a) -> int:
+    from .lab import f4
+    reg = Registry(REGISTRY)
+    if a.on_kayit:
+        print("on kayit: " + f4.preregister(reg))
+        return 0
+    if reg.get(f4.EID)["status"] not in ("RESEARCHING", "TESTING"):
+        raise SystemExit(f"{f4.EID} {reg.get(f4.EID)['status']}: sonuc zaten kayitli; yeniden calistirma veri butcesini bozar")
+    t0 = time.time()
+    out = f4.run(conn, a.likidite * 1e6, a.mc, progress=lambda m: print(m, flush=True))
+    f4.finalize(out["result"], a.likidite * 1e6)
+    print(f4.text(out))
+    path = db_path().parent / "orion_f4.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    r = out["result"]
+    if reg.get(f4.EID)["status"] == "RESEARCHING":
+        reg.set_status(f4.EID, "TESTING", "F4 motoru", actor="motor")
+    reg.add_result(f4.EID, r)
+    st, why = r["decision"]
+    reg.set_status(f4.EID, st, why, actor="motor")
     return 0
 
 

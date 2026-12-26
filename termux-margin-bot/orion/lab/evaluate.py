@@ -120,7 +120,7 @@ def evaluate_filter(recs: Sequence[dict], keep: Callable[[dict], Optional[bool]]
     from ..features.behavior import NAMES as _B
     from ..features.levels import NAMES as _LV
     from ..features.market import NAMES as _MK
-    NAMES = tuple(_B) + tuple(_LV) + tuple(_MK) + ("dom_rel", "dom_regime")   # + B1 dominans vekili; bilinen olculer: Faz 3 + D1 destek/direnc + Y1 piyasa yonu (hepsinin bakis-ileri testi var)
+    NAMES = tuple(_B) + tuple(_LV) + tuple(_MK) + ("dom_rel", "dom_regime", "daily_st")   # + B1 dominans vekili + F4 gunluk yon (E045); B1 dominans vekili; bilinen olculer: Faz 3 + D1 destek/direnc + Y1 piyasa yonu (hepsinin bakis-ileri testi var)
     if scheme not in ("fx", "st"):
         raise GateError("scheme fx ya da st")
     key, fee_key = f"{scheme}_r", f"{scheme}_fee"
