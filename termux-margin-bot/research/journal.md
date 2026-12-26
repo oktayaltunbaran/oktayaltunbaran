@@ -74,3 +74,9 @@ veriden yeni eşik seçmek yasak).
   - Risk: E033'te piyasa trendine hizalanmak sonucu KÖTÜLEŞTİRDİ; aynısı coin düzeyinde de olabilir; filtre büyük
     kazananı kesebilir.
 - Ön kayıt sonuç görülmeden yazıldı ve commit'lendi. Sonuç: aşağıda (motor çıktısı).
+- **Sonuç E045 — FAILED (aşama 1, motor kararı):** eğitimde 2.415 sinyalin 1.580'i hizalı; fark −0,013R
+  [−0,092, +0,059], p 0,72, KF artışı −0,034. Doğrulama açılmadı (veri bütçesi korundu), 2026 kapalı.
+  Eğitim sinyal sayısı dominans B1 tablosuyla (2.415) aynı → yeniden indirilen arşiv önceki ölçümleri tutarlı üretiyor.
+- Ders: üst zaman dilimi yönüyle süzmek (piyasa: E033/E035, dominans: E041/E042, coin: E045) bu stratejide
+  kazanç vermiyor. Bu "filtre" damarı tükenmiş sayılmalı; sonraki turlar giriş/çıkış mekaniğine (F5) ya da
+  ileriye dönük gölgelere yönelmeli.
