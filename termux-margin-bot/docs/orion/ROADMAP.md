@@ -1459,3 +1459,25 @@ belirgin aşan daha sık tutar). Ama tutacağı tahmin edilen olaylar, erken gir
 ötesinde, mumun sonlarında). Tanınabilirlik ile erken giriş kazancı ters yönlü → ekonomik kazanç yok.
 Sınırlılık: D'nin teyitli olaylarda mum içi stopu A stopu (T1 tanımı); 16 teyitli işlemin çıkışı 2026 fiyatıyla.
 Entegrasyon (S4–S5) yapılmadı; tasarım belgesi gelecekte geçen bir aday için duruyor.
+
+## 56. Maliyet dökümü + E047 F3 kesitsel momentum (26.12.2026, kullanıcı: "kazancı artırmak için ne deneyebiliriz" → "ikisini de yap")
+
+**Maliyet dökümü** (`python -m orion maliyet`, sayım; botun ST modu, 2021–2025, R = 21 $):
+
+| Evren | İşlem | Brüt | Komisyon | Kayma | Funding | Net |
+|---|---|---|---|---|---|---|
+| ≥ 20M$ | 3.385 | +0,171R | −0,026 (%15) | −0,016 (%9) | −0,006 | **+0,123R** |
+| ≥ 5M$ | 6.071 | +0,152R | −0,025 (%16) | −0,015 (%10) | −0,004 | **+0,109R** |
+
+Maliyetler brütün ≈ %29'u. Komisyon %0,06 → %0,05 (Binance VIP0 taker) yalnız +0,004R/işlem, %0,02 (tümü limit, dolum
+varsayımıyla) +0,017R: kaldıraç değil. **Bulgu:** `bot/backtest.py` / etiketler ST dönüş çıkışını (mum kapanışında) KAYMASIZ
+hesaplıyor; paper (`bot/execution.py` `close_position`) ve canlı piyasa emri kaymalı → simülasyon ≈ 0,006R/işlem iyimser
+(düzeltilmiş net ≥ 20M$ +0,118R). Etiket/backtest değiştirilmedi (değişirse `LABEL_VERSION` + K0 referansı yeniden üretilmeli;
+kullanıcı kararı). En iyi %10 işlem net toplamın ≈ 3 katı: kalanı zararda (bilinen tablo).
+
+**E047 F3 kesitsel momentum** (`docs/orion/F3_MOMENTUM.md`, `orion/lab/f3.py`, `python -m orion f3`): ön kayıt koşudan önce
+commit'lendi; denetçi koşu öncesi çeyrek kapısında fazladan maliyet sayan hatayı yakaladı (düzeltildi, testli). Sızıntı 0.
+Eğitim 178 hafta, bacak başı ≈ 23 coin: haftalık net **−0,147%** GA [−0,645%, +0,514%], toplam −26,1%, en büyük düşüş %56,7,
+ST korelasyonu +0,04 → **FAILED**, doğrulama açılmadı. Long bacak kazanıyor (+0,46%/hafta) ama short bacak (güçlü düşenleri
+short) daha çok kaybediyor (−0,54%): kriptoda 2 haftalık "en zayıflar" toparlanıyor. Betimleme: L = 7 +0,161% (GA ∋ 0),
+L = 28 −0,065%; kapı değil, birden çok bakış. Bot değişmedi; 2026 açılmadı.

@@ -198,6 +198,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `docs/orion/SAHTE_PROMPT.md`, `orion/data/minute.py` (1 dk hacim+taker önbelleği `k1mx`), `orion/features/breakout.py`
   (x1–x9, `plan_sl` = mumdan önce bilinen stop; `e["stop"]` ölçüde KULLANILMAZ), `orion/lab/sahte.py`, `python -m orion sahte`.
   AUC 0,72 ama H − A GA [−0,010, +0,003] → FAILED (ROADMAP §55). Bot değişmedi; gölge tasarımı `SAHTE_ENTEGRASYON.md`.
+- Maliyet dökümü + F3 (kullanıcı 26.12.2026: "kazancı artırmak için ne deneyebiliriz" → "ikisini de yap"; ROADMAP §56):
+  `python -m orion maliyet` (sayım): maliyet brütün ≈ %29'u, komisyon düşürmek kaldıraç değil (%0,05 → +0,004R).
+  `bot/backtest.py` ST dönüş çıkışında kayma YOK (paper/canlıda var) → simülasyon ≈ 0,006R/işlem iyimser; değiştirilmedi.
+  E047 F3 kesitsel momentum (`orion/lab/f3.py`, `python -m orion f3`): haftalık −0,147%, GA ∋ 0, düşüş %57 → FAILED.
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan

@@ -97,3 +97,10 @@ veriden yeni eşik seçmek yasak).
 - Sahteyi ele veren işaretler (eğitim): geniş stop mesafesi, mum içinde zaten çok koşmuş fiyat (yorgun kırılım);
   tetiği belirgin aşan ve mumun sonuna yakın kırılım daha sık tutuyor. Kırılım dakikası hacmi, ADX ve BTC katkısız.
 - Toplam deney 47 (E000–E046). Aktif aday yok. Mainnet kapıları: hiçbiri geçilmedi.
+
+### 26.12.2026 — Maliyet dökümü + E047 F3 kesitsel momentum
+- Telefon ölçümü: hızlı giriş sonrası gecikme ortanca 54 sn (önce 11,5 dk); gecikme artık kaldıraç değil.
+- Maliyet dökümü (sayım): komisyon+kayma+funding brütün ≈ %29'u; komisyon kademesi işlem başı +0,004R. Simülasyonda ST
+  dönüş çıkışı kaymasız (≈ 0,006R iyimser) — bulgu, kod değişmedi.
+- E047 F3: momentum long/short haftalık −0,147% (GA ∋ 0), düşüş %57 → FAILED. Short bacak kaybettiriyor.
+- 48 deney; aday yok. Mainnet kapıları: hiçbiri geçilmedi.
