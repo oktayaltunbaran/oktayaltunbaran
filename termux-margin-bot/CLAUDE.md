@@ -186,6 +186,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `giris-gecikmesi paper --sonra <açılış tarihi>`.
   Kullanıcı 24.12.2026: "Güncelledim, hızlı girişi açtım" (telefon çıktısı sohbette görülmedi; doğrulama: log'da
   "hizli giris:" satırı, `grep FAST_ENTRY .env`).
+- Tetikte 1 dk teyit (kullanıcı 26.12.2026: "2 saatlikte tetiğe gelince hemen 1 dakikalık mumda teyit alıp market
+  buy atmalı"): `docs/orion/TETIK1DK_PROMPT.md` (T0–T4), `python -m orion tetik1dk` (ROADMAP §54). Taban +412,4R; 1 dk
+  kapanış teyidiyle piyasa girişi +172,5R, GA [−0,030, −0,011]: 1 dk şartı sahte kırılımların yalnız %18'ini eler.
+  Kapı geçmedi; bot kuralı DEĞİŞMEDİ. Paper ayarı (T3) yalnız kullanıcı kanıta rağmen açıkça isterse.
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan

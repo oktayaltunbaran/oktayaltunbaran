@@ -80,3 +80,11 @@ veriden yeni eşik seçmek yasak).
 - Ders: üst zaman dilimi yönüyle süzmek (piyasa: E033/E035, dominans: E041/E042, coin: E045) bu stratejide
   kazanç vermiyor. Bu "filtre" damarı tükenmiş sayılmalı; sonraki turlar giriş/çıkış mekaniğine (F5) ya da
   ileriye dönük gölgelere yönelmeli.
+
+### 26.12.2026 — Ek sayım T1 (kullanıcı isteği, ekran görüntüsüyle)
+- Soru: 2s mum içinde tetiğe gelinince 1 dk mum tetiğin ötesinde kapanır kapanmaz piyasa emriyle girmek daha iyi mi?
+- Sayım (görülmüş 2021–2025, ≥ 20M$, 11.397 tetik dokunuşu): taban +412,4R, 1 dk teyitli giriş +172,5R;
+  fark/olay GA [−0,030, −0,011] (eğitim ve doğrulama ayrı ayrı da negatif) → kapı geçmedi, bot değişmedi.
+- Neden: 1 dk kapanış teyitlerinin büyük çoğunluğu 2s kapanışta geri dönüyor (sahte kırılım); 1 dk şartı sahtelerin
+  yalnız %18'ini eliyor. Teyitli işlemlerde erken giriş +294R kazandırıyor ama sahteler −534R kaybettiriyor.
+- Kayıt defterine deney yazılmadı (sayım; G1/M1 gibi). ROADMAP §54.

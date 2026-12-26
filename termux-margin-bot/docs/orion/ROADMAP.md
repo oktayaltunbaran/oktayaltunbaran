@@ -1405,3 +1405,23 @@ oluşmadan (TESTING): pay 0,1 × ATR, donmuş coin koruması (3 × ATR ≥ %1), 
 esneme işlemi; tek bakış `python -m orion e044 --karar --bot-db <telefon DB kopyası>`. Ayrıntı `ESNEME_PROMPT.md`.
 Yaklaşıklıklar (iki sisteme eşit): hacim = mum hacmi × kapanış (OKX vadelide kontrat adedi olabilir); coin son mumda
 sınırın yarısından illikitse o tur atlanır; backtest son ~1000 mumda koşar (pencere başı etkisi küçük).
+
+## 54. T1: tetikte 1 dk kapanış teyidiyle piyasa girişi (26.12.2026, kullanıcı: "2 saatlikte tetiğe gelince hemen 1 dakikalık mumda teyit alıp fiyat nereden olursa market buy atmalı"; sayım)
+
+Görev metni `docs/orion/TETIK1DK_PROMPT.md` (T0–T4; yol ve kapı sonuçtan önce commit'lendi). Komut `python -m orion tetik1dk`
+(`orion/lab/tetik1dk.py`; 1 dk mumlar Binance günlük arşivinden, 7.227 dokunuş günü, önbellek `data/orion_1m.sqlite3`).
+Görülmüş 2021-03..2025-12, ≥ 20M$ (tüm arşiv), botun ST modu, tek tek, R net. G1 sayıları birebir tekrar üretildi.
+
+| | A taban | D 1 dk teyit | B dokunuşta (G1) | D − A fark/olay GA |
+|---|---|---|---|---|
+| Tümü | **+412,4R** | +172,5R (teyitli +706,3, sahte −533,8) | +81,4R | [−0,030, −0,011] |
+| Eğitim | +249,0R | +88,2R | +23,9R | [−0,031, −0,006] |
+| Doğrulama | +163,4R | +84,3R | +57,5R | [−0,035, −0,015] |
+
+- 11.397 dokunuşun 8.341'i sahte kırılım. 1 dk kapanış şartı bunların yalnız **1.519'unu** (%18) eler; **6.812** sahte
+  kırılımda yine işleme girilir ve 2s kapanışta zararla çıkılır (−533,8R).
+- Teyitli işlemlerde D gerçekten kazandırıyor: ortanca **78 dk erken**, fiyat tabandan ortanca %0,21 iyi; teyitli
+  toplam +706,3R (A'nın +412,4R'si). En iyi %10'da da D iyi (+1.280,7R / A +1.166,3R).
+- Ama sahte kırılımların bedeli bu kazancın tamamını ve fazlasını yiyor. Net: D tabandan −240R kötü; GA eğitimde ve
+  doğrulamada tamamen sıfırın altında.
+- Kapı geçmedi → ön kayıt/gölge önerilmedi, bot değişmedi. Sınırlılık: slot/funding yok, telefon gecikmesi yok.
