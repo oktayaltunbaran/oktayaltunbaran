@@ -57,7 +57,10 @@ class TestFamilies(unittest.TestCase):
     def test_time_stop_at_close_of_bar_n(self):
         path = [bar(101, 99, cl=100 + i / 10) for i in range(60)]
         legs = self.run_("time", 48, path)
-        self.assertEqual(legs, [(47, 104.7, 1.0, "ZAMAN")])
+        self.assertEqual(len(legs), 1)
+        self.assertEqual(legs[0][0], 47)
+        self.assertAlmostEqual(legs[0][1], 104.7 * (1 - ST.slippage_pct / 100))   # piyasa emri: kaymali
+        self.assertEqual(legs[0][2:], (1.0, "ZAMAN"))
 
     def test_horizon_close_and_open_path(self):
         path = [bar(101, 99, cl=100.5)] * 5

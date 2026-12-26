@@ -196,7 +196,7 @@ def replay_st(path, entry: float, side: str, sl_dist: float, cfg, free: float):
         if (lo <= sl) if d == 1 else (hi >= sl):
             x, why = sl * (1 - d * slip), ("IZ-STOP" if sl != initial else "SL")
         elif math.isnan(stop):
-            x, why = cl, "ST-DONUS"
+            x, why = cl * (1 - d * slip), "ST-DONUS"
         elif math.isfinite(stop) and d * (stop - sl) > 0:
             sl = stop
         if x is not None:

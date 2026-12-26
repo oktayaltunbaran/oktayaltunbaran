@@ -70,10 +70,10 @@ def run_exit(kind: str, param, path: Sequence[tuple], entry: float, side: str, s
             tp_done = True
         # 3) kapanis olaylari
         if kind in ("st", "partial", "be", "time") and math.isnan(stop):
-            legs.append((j, cl, left, "ST-DONUS"))
+            legs.append((j, cl * (1 - d * slip), left, "ST-DONUS"))
             return legs
         if kind == "time" and j == int(param) - 1:
-            legs.append((j, cl, left, "ZAMAN"))
+            legs.append((j, cl * (1 - d * slip), left, "ZAMAN"))
             return legs
         # 4) stop tasima (sonraki mumdan gecerli, yalnizca lehte)
         cand = []

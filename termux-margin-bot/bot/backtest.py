@@ -131,7 +131,7 @@ def run_backtest(
                 exit_px = pos.sl * (1 - d * cfg.slippage_pct / 100)
                 reason = "IZ-STOP" if pos.sl != pos.initial_sl else "SL"
             elif ind["std"][i] is not None and ind["std"][i] != d:  # 2s kapanis ST donusu
-                exit_px, reason = cl, "ST-DONUS"
+                exit_px, reason = cl * (1 - d * cfg.slippage_pct / 100), "ST-DONUS"   # piyasa emri: kaymali
             else:  # stopu yalnizca lehte tasi (sonraki mumdan gecerli)
                 if ind["std"][i] == d and ind["stl"][i] is not None and ind["atr"][i] is not None:
                     ns = strat.st_stop(ind["stl"][i], ind["atr"][i], pos.side)
@@ -161,7 +161,8 @@ def run_backtest(
             elif lo <= pos.tp:
                 exit_px, reason = pos.tp, "TP"
         if exit_px is None and not cfg.fixed and cfg.max_hold_candles > 0 and i - entry_idx + 1 >= cfg.max_hold_candles:
-            exit_px, reason = cl, "ZAMAN"
+            dd = 1 if pos.side == "long" else -1
+            exit_px, reason = cl * (1 - dd * cfg.slippage_pct / 100), "ZAMAN"   # piyasa emri: kaymali
         if exit_px is None and not cfg.fixed and cfg.breakeven_at_r > 0 and not be_armed:
             r = pos.r
             fav = (hi - pos.entry) if pos.side == "long" else (pos.entry - lo)

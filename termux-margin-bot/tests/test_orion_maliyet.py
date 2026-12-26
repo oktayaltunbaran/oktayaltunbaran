@@ -13,8 +13,9 @@ class TestBreakdown(unittest.TestCase):
         entry = o * (1 + d * slip)
         ex = 110.0 if side == "long" else 90.0
         if reason == "SL":
-            sl = 95.0 if side == "long" else 105.0
-            ex = sl * (1 - d * slip)
+            ex = (95.0 if side == "long" else 105.0) * (1 - d * slip)
+        else:
+            ex = ex * (1 - d * slip)                    # l5: ST donus cikisi kaymali
         pnl, _ = realized_pnl(side, entry, ex, q, fr)
         return M.breakdown(side, entry, ex, reason, pnl, -1.5, fr, slip, risk), pnl, entry, ex, q, o, risk
 
@@ -25,16 +26,12 @@ class TestBreakdown(unittest.TestCase):
                 self.assertAlmostEqual(b["gross"] - b["fee"] - b["slip"] - b["funding"], b["net"], places=9)
                 self.assertAlmostEqual(b["fee"] * risk, 0.0006 * (entry + ex) * q, places=6)
                 self.assertAlmostEqual(b["funding"], 1.5 / risk)       # -1,5 $ funding = maliyet
-                if reason == "SL":
-                    self.assertEqual(b["miss"], 0.0)
-                    self.assertGreater(b["slip"] * risk, abs(entry - o) * q)   # giris + cikis kaymasi
-                else:
-                    self.assertAlmostEqual(b["slip"] * risk, abs(entry - o) * q, places=6)
-                    self.assertAlmostEqual(b["miss"] * risk, ex * 0.0005 * q, places=6)
+                self.assertEqual(b["miss"], 0.0)
+                self.assertGreater(b["slip"] * risk, abs(entry - o) * q)       # giris + cikis kaymasi
 
     def test_gross_is_price_move(self):
         b, pnl, entry, ex, q, o, risk = self._case("long", "ST-DONUS")
-        self.assertAlmostEqual(b["gross"] * risk, (ex - o) * q, places=6)
+        self.assertAlmostEqual(b["gross"] * risk, (ex / (1 - 0.0005) - o) * q, places=6)
 
     def test_fee_scenarios(self):
         rows = [dict(gross=1.0, fee=0.1, slip=0.05, funding=0.01, net=0.84, miss=0.02, notional=100.0,

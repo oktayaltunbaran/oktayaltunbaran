@@ -217,6 +217,23 @@ class TestStBacktest(unittest.TestCase):
                 self.assertLessEqual(-t.pnl, cfg.risk_per_trade_usdt * 1.02)
         self.assertAlmostEqual(res.end_equity, cfg.paper_start_equity + sum(t.pnl for t in res.trades), places=6)
 
+    def test_flip_exit_pays_slippage_like_paper(self):
+        """ROADMAP §56: ST donus cikisi piyasa emri; paper close_position gibi kaymali olmali (eskiden kapanisin kendisi)."""
+        from tests.test_data_backtest import random_rows
+
+        cfg = st_settings()
+        rows = random_rows(3000)
+        close = {r[0]: r[4] for r in rows}
+        res = run_backtest(cfg, rows, "X")
+        flips = [t for t in res.trades if t.reason == "ST-DONUS"]
+        self.assertTrue(flips)
+        slip = cfg.slippage_pct / 100
+        for t in flips:
+            d = 1 if t.side == "long" else -1
+            cl = close[t.exit_ts - TF]
+            self.assertAlmostEqual(t.exit, cl * (1 - d * slip))
+            self.assertNotAlmostEqual(t.exit, cl)
+
     def test_supertrend_matches_pine_reference(self):
         from tests.test_data_backtest import random_rows
 

@@ -1,9 +1,8 @@
 """Maliyet dokumu (sayim, deney degil; kullanici 26.12.2026: "kazanci artirmak icin ne deneyebiliriz").
 
 Botun gercek Supertrend modu (stop <= MAX_SL_PCT, e031.load ile ayni secim), 2021-2025 (2026 okunmaz):
-islem basina brut R, komisyon, kayma, funding. Etiketler bot/backtest.py ile birebir; orada ST donus cikisi
-(mum kapanisinda) KAYMASIZ hesaplaniyor, oysa paper (bot/execution.py close_position) ve canlida piyasa emri kaymali.
-Bu eksik kayma ayrica "eksik_kayma" olarak gosterilir (etiket degismez)."""
+islem basina brut R, komisyon, kayma, funding. Etiketler bot/backtest.py ile birebir. l3'e kadar ST donus cikisi
+kaymasizdi (ROADMAP §56); l5'ten beri her cikis kaymali (paper close_position ile ayni), "miss" artik 0."""
 
 from __future__ import annotations
 
@@ -27,12 +26,8 @@ def breakdown(side: str, entry: float, exit_: float, reason: str, pnl: float, fu
     fee = fr * (entry + exit_) * q
     open_px = entry / (1 + d * slip)
     s_in = abs(entry - open_px) * q
-    if reason in STOP_REASONS:
-        s_out = abs(exit_ / (1 - d * slip) - exit_) * q
-        miss = 0.0
-    else:
-        s_out = 0.0
-        miss = exit_ * slip * q
+    s_out = abs(exit_ / (1 - d * slip) - exit_) * q      # l5: stop ve ST donusu ikisi de kaymali
+    miss = 0.0
     gross = pnl + fee + s_in + s_out
     return {"gross": gross / risk, "fee": fee / risk, "slip": (s_in + s_out) / risk, "funding": -funding / risk,
             "net": (pnl + funding) / risk, "miss": miss / risk, "notional": (entry + exit_) * q / risk}

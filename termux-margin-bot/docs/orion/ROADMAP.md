@@ -1481,3 +1481,39 @@ Eğitim 178 hafta, bacak başı ≈ 23 coin: haftalık net **−0,147%** GA [−
 ST korelasyonu +0,04 → **FAILED**, doğrulama açılmadı. Long bacak kazanıyor (+0,46%/hafta) ama short bacak (güçlü düşenleri
 short) daha çok kaybediyor (−0,54%): kriptoda 2 haftalık "en zayıflar" toparlanıyor. Betimleme: L = 7 +0,161% (GA ∋ 0),
 L = 28 −0,065%; kapı değil, birden çok bakış. Bot değişmedi; 2026 açılmadı.
+
+## 57. Simülasyonda ST dönüş çıkışı kayması düzeltildi (26.12.2026, kullanıcı: "simülasyondaki kayma hatasını düzelt")
+
+§56'daki bulgu: `bot/backtest.py` ve ondan türeyen etiketler, Supertrend dönüşüyle (2s kapanışta piyasa emri) ve süre
+dolunca kapanan işlemleri **kaymasız** kapanış fiyatından hesaplıyordu; paper (`bot/execution.py close_position`) ve canlı
+piyasa emri kaymalı. Düzeltme (piyasa emriyle her çıkış `kapanış × (1 − yön × %0,05)`; limit TP değişmedi):
+
+- `bot/backtest.py` (ST-DONUS, ZAMAN) · `orion/lab/labels.py` (LABEL_VERSION l3 → **l5**) · `orion/lab/paths.py`
+  `replay_st` · `orion/lab/exits.py` (ST-DONUS, ZAMAN) · `orion/lab/maliyet.py` (eksik kayma artık 0).
+- Regresyon testi `tests/test_supertrend.TestStBacktest.test_flip_exit_pays_slippage_like_paper` (eski kodda kırmızı,
+  yenide yeşil); `test_orion_exits` zaman çıkışı beklentisi güncellendi.
+- Etiketler yeniden: `etiketle --tam`, 824 coin, 93.695 sinyal (sayı aynı), 283 sn. Yol tablosu bu bulut kopyasında yok →
+  `yol --kontrol` burada çalışmadı (birim testleri yeniden oynatmayı sınıyor).
+- Altın kayıt yeniden üretildi; yapısal fark yalnız `paper_dominans/db/tol_shadow` 6 simüle işlemin `exit`/`r` alanı
+  (−%0,05). Gerçek emirler, işlemler, mesajlar aynı.
+
+Etki (botun ST modu, 2021–2025, R/işlem):
+
+| | l3 (eski) | l5 (yeni) |
+|---|---|---|
+| ≥ 20M$ eğitim (2.415) | +0,110 | +0,105 |
+| ≥ 20M$ doğrulama (970) | +0,156 | +0,149 |
+| ≥ 5M$ eğitim (4.121) | +0,094 | +0,089 |
+| ≥ 5M$ doğrulama (1.950) | +0,139 | +0,132 |
+
+Maliyet dökümü (l5, ≥ 20M$ eğitim): komisyon %16, kayma %14 (önce %10), funding; net +0,105R.
+
+**Yapılmayanlar / dikkat:**
+- `bot/drift_ref.json` (K0 bandı) YENİDEN ÜRETİLMEDİ: dönemi 2021-01..2026-12 (2026 dahil); bu bulut kopyasında 2026 verisi
+  yok ve okunmaz. Yanlılık ≈ 0,006R/işlem (100 işlemde ≈ 0,6R; %5 bant alt sınırı −21,9R) → bekçi pratikte aynı. Yeniden
+  üretim 2026 verisi olan ortamda, kullanıcı onayıyla: `python -m orion k0 --yaz --pozisyon 27 --bakiye 10000`.
+- Kayıtlı geçmiş deney sonuçları (l3 ile ölçülmüş) değişmez (kayıt yalnız eklenir); yeniden çalıştırılmaz.
+- Gölge deneyler: E032 signals tablosundan ölçülür (pencere tamamı yeni tanımla, iki kol eşit); E044 `tol_shadow` bu
+  sürümden sonra yazılan işlemlerde kaymalı, öncekiler kaymasız (iki kol eşit; karar raporunda sınırlılık); E040 gerçek
+  paper çıkış fiyatını kullanır (etkilenmez). Kayıtlara yöntem notu eklendi.
+- Telefona gelmesi için kodun `claude/telegram-margin-long-short-bot-w7fh3f` dalına alınması gerekir (kullanıcı izni).

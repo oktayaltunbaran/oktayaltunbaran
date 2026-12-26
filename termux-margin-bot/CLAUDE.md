@@ -93,7 +93,7 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   Dokunulmaz test (2026) deney başına bir kez açılır.
 - Sinyal hafızası (`orion/lab/labels.py`) çıkışları `bot/backtest.py` ile birebir aynı olmalı
   (`tests/test_orion_labels.py`); backtest değişirse etiket sürümü (`LABEL_VERSION`) artırılır.
-- Etiket `l2`: gerçek funding ayrı sütunda (`*_funding`, bilinmiyorsa NULL → raporda dışarıda, sayılır).
+- Etiket sürümü `l5` (26.12.2026, §57: ST dönüş çıkışı kaymalı). Etiket `l2`: gerçek funding ayrı sütunda (`*_funding`, bilinmiyorsa NULL → raporda dışarıda, sayılır).
   `etiketle` varsayılan kısmi (yalnız yeni kısım); kısmi = tam eşitliği testte. Şüphede `etiketle --tam`.
 - Bölümler `orion/lab/walkforward.py`'de sabit; 2026 (dokunulmaz) raporlara kilitli.
 - Durum modeli: RESEARCHING → TESTING → FAILED/REJECTED/PROMISING → SHADOW_TESTING → PAPER_TRADING →
@@ -200,8 +200,16 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   AUC 0,72 ama H − A GA [−0,010, +0,003] → FAILED (ROADMAP §55). Bot değişmedi; gölge tasarımı `SAHTE_ENTEGRASYON.md`.
 - Maliyet dökümü + F3 (kullanıcı 26.12.2026: "kazancı artırmak için ne deneyebiliriz" → "ikisini de yap"; ROADMAP §56):
   `python -m orion maliyet` (sayım): maliyet brütün ≈ %29'u, komisyon düşürmek kaldıraç değil (%0,05 → +0,004R).
-  `bot/backtest.py` ST dönüş çıkışında kayma YOK (paper/canlıda var) → simülasyon ≈ 0,006R/işlem iyimser; değiştirilmedi.
+  `bot/backtest.py` ST dönüş çıkışında kayma yoktu (paper/canlıda var) → simülasyon ≈ 0,006R/işlem iyimserdi; §57'de düzeltildi.
   E047 F3 kesitsel momentum (`orion/lab/f3.py`, `python -m orion f3`): haftalık −0,147%, GA ∋ 0, düşüş %57 → FAILED.
+- Kayma düzeltmesi (kullanıcı 26.12.2026: "simülasyondaki kayma hatasını düzelt"; ROADMAP §57): piyasa emriyle kapanan
+  her simüle çıkış (ST dönüşü, zaman) artık kaymalı = paper `close_position`: `bot/backtest.py`, `orion/lab/labels.py`
+  (**LABEL_VERSION l5**, `etiketle --tam` 283 sn), `paths.replay_st`, `exits.run_exit`; limit TP kaymasız kalır. Yeni bir
+  piyasa-emri çıkışı eklersen kayma uygula (`tests/test_supertrend` regresyon testi). ST modu ≥ 20M$: eğitim +0,110 → +0,105R,
+  doğrulama +0,156 → +0,149R. Altın kayıtta yalnız `tol_shadow` (E044 simüle) çıkışları değişti. `bot/drift_ref.json`
+  YENİDEN ÜRETİLMEDİ: eski referans 2026 aylarını içeriyor, bulut kopyasında 2026 yok/okunmaz (≈ 0,006R/işlem iyimser,
+  bandın genişliği yanında küçük); yeniden üretim 2026 verisi olan ortamda kullanıcı onayıyla
+  `k0 --yaz --pozisyon 27 --bakiye 10000`. E032/E044/E040 kayıtlarına yöntem notu eklendi.
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan

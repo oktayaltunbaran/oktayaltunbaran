@@ -39,7 +39,7 @@ from bot.strategy import Strategy
 from .. import TF_MS
 from ..features import behavior as B
 
-LABEL_VERSION = "l3"   # l3: olcu surumu f2 (trader konumlanmasi)
+LABEL_VERSION = "l5"   # l5: ST donus cikisi kaymali (bot/backtest.py ile ayni; l3: olcu surumu f2)
 WARMUP_BARS = 3000           # ~250 gun: EMA200 tohum etkisi e^-30 duzeyinde
 FUNDING_GAP_MS = 9 * 3_600_000   # en seyrek (8s) funding araligi + pay
 PENDING_DAYS = 90            # kismi hesapta geri bakilan bekleyen (acik / funding'i gelmemis) islem penceresi
@@ -112,7 +112,7 @@ def _simulate(cfg, strat, ind, candles, i: int, side: str, sl_dist: float):
                 exit_px = sl * (1 - d * slip)
                 reason = "IZ-STOP" if sl != initial else "SL"
             elif ind["std"][j] is not None and ind["std"][j] != d:
-                exit_px, reason = cl, "ST-DONUS"
+                exit_px, reason = cl * (1 - d * slip), "ST-DONUS"   # l5: piyasa emri kaymali
             elif ind["std"][j] == d and ind["stl"][j] is not None and ind["atr"][j] is not None:
                 ns = strat.st_stop(ind["stl"][j], ind["atr"][j], side)
                 if d * (ns - sl) > 0:
