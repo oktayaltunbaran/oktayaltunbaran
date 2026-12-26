@@ -198,7 +198,7 @@ class TradesMixin:
             self.notify(f"🚨🚨 <b>{esc(symbol)} pozisyonu KAPATILAMADI</b>: {esc(unsafe)}\nİşlem kaydedildi; bot kapatmayı "
                         "yeniden deneyecek. Borsa uygulamasından elle kontrol edin!")
             return t
-        self.notify(fmt.trade_open_text(t, self.broker.name))
+        self.notify(fmt.trade_open_text(t, self.broker_label(symbol)))
         return t
 
     # ------------------------------------------------------------ sonucu belirsiz giris emirleri (yalniz canli)

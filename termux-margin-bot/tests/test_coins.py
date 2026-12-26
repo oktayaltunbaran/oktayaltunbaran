@@ -7,11 +7,13 @@ import time
 import unittest
 from pathlib import Path
 
+from bot import venues
 from bot.coins import (MEDIUM, RISKY, SAFE, UNKNOWN, CoinGecko, CoinInfo, CoinMarketCap, CoinUniverse,
                        RateLimited, SecurityScanner, classify, looks_stable, split_multiplier_safe)
 from bot.engine import Engine
 from bot.exchanges import MarketData, resolve_perp, split_multiplier
 from bot.storage import Storage
+from orion.data import traders
 from tests.helpers import FakeTelegram, settings
 
 FX = Path(__file__).parent / "fixtures"
@@ -292,6 +294,20 @@ class TestSymbols(unittest.TestCase):
         self.assertEqual(split_multiplier("BTC"), ("BTC", 1))
         self.assertEqual(split_multiplier("1INCH"), ("1INCH", 1))  # rakamla baslayan gercek ad
         self.assertEqual(split_multiplier_safe("1000PEPE"), "PEPE")
+
+    def test_shib_is_one_coin_on_all_exchanges(self):
+        """Binance 1000SHIB, Bybit SHIB1000, OKX SHIB: ayri sayilirsa ayni coinde iki islem birden acilir."""
+        self.assertEqual(split_multiplier("SHIB1000"), ("SHIB", 1000))
+        bybit = MarketsEx({"SHIB1000/USDT:USDT": {"linear": True}, "1000PEPE/USDT:USDT": {"linear": True}})
+        for asked in ("SHIB", "1000SHIB", "shib1000"):
+            self.assertEqual(resolve_perp(bybit, asked), ("SHIB1000/USDT", 1000), asked)
+        tick = {e: {f"{n}/USDT:USDT": {"quoteVolume": v, "last": 0.01, "percentage": 0.0}}
+                for e, n, v in (("binance", "1000SHIB", 3e6), ("bybit", "SHIB1000", 1.5e6), ("okx", "SHIB", 1e6))}
+        row, = venues.build(tick, "binance", 5e6)
+        self.assertEqual((row.symbol, row.venue, row.total_volume, sorted(row.listed)),
+                         ("1000SHIB/USDT", "binance", 5.5e6, ["binance", "bybit", "okx"]))
+        self.assertIn("symbol=SHIB1000USDT&", traders.url_for("bybit", "crowd_ls", "1000SHIB"))
+        self.assertIn("symbol=1000PEPEUSDT&", traders.url_for("bybit", "crowd_ls", "1000PEPE"))
 
     def test_resolve_perp(self):
         ex = MarketsEx({"BTC/USDT:USDT": {"linear": True}, "1000PEPE/USDT:USDT": {"linear": True},

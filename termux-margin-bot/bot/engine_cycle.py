@@ -62,6 +62,10 @@ class CycleMixin:
         ex = self.storage.open_exchange(symbol, self.broker.mode)
         return ex if ex in self.md.swap else self.venues.venue(symbol)
 
+    def broker_label(self, symbol: str) -> str:
+        """Islem mesajindaki borsa adi. Simulasyonda fiyatin alindigi borsa: coin islem borsasinda yoksa Bybit / OKX."""
+        return f"{self.venue(symbol)} (paper)" if self.broker.mode == "paper" else self.broker.name
+
     def _volume_symbols(self) -> List[str]:
         """SYMBOLS=VOLn / ALL: Binance+OKX+Bybit USDT vadeli ciftlerinin birlesimi; toplam 24s
         hacmi VOLUME_MIN_USD ustunde olan en hacimli n tanesi (30 dk onbellek). 'Riskli' meme
@@ -494,7 +498,7 @@ class CycleMixin:
             return
 
         if self.auto:
-            self.notify(fmt.signal_text(an, plan, snap, oi, self.cfg, self.broker.name, None))
+            self.notify(fmt.signal_text(an, plan, snap, oi, self.cfg, self.broker_label(s.symbol), None))
             self.execute(an)
             return
         pid = secrets.token_hex(4)
@@ -503,7 +507,8 @@ class CycleMixin:
             {"text": "✅ Pozisyonu aç", "callback_data": f"open:{pid}"},
             {"text": "❌ Geç", "callback_data": f"skip:{pid}"},
         ]]
-        mid = self.notify(fmt.signal_text(an, plan, snap, oi, self.cfg, self.broker.name, self.cfg.confirm_timeout_min),
+        mid = self.notify(fmt.signal_text(an, plan, snap, oi, self.cfg, self.broker_label(s.symbol),
+                                          self.cfg.confirm_timeout_min),
                           buttons=buttons)
         self.pending[pid]["msg_id"] = mid
         self.storage.log_signal(s.symbol, s.side, "awaiting_confirm", {"pid": pid})

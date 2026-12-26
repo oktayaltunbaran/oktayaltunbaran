@@ -107,6 +107,20 @@ class TestRouting(unittest.TestCase):
             pass  # bos mum: yetersiz mum; onemli olan hangi borsadan istendigi
         self.assertEqual(seen, ["bybit"])
 
+    def test_messages_name_the_exchange_the_price_came_from(self):
+        """Coin islem borsasinda yoksa fiyat Bybit / OKX'ten gelir; mesaj "binance (paper)" demez."""
+        from tests.test_supertrend import StHarness
+        for auto in (True, False):
+            h = StHarness()
+            h.eng.venues.map = {"X/USDT": "bybit"}
+            h.eng.storage.set("auto_trade", auto)
+            h.eng.handle_signal(h.eng.analyze_symbol("X/USDT")[0], None, None)
+            texts = [m["text"] for m in h.tg.sent if "X/USDT" in m["text"]]
+            self.assertEqual(len(texts), 2 if auto else 1)
+            for t in texts:
+                self.assertIn("<i>bybit (paper)</i>", t)
+        self.assertEqual(h.eng.broker_label("Y/USDT"), "binance (paper)")
+
     def test_config_all_and_sources(self):
         import shutil
         from bot.config import load_settings

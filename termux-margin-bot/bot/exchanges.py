@@ -45,10 +45,14 @@ def perp_symbol(spot_symbol: str) -> str:
 
 # Dusuk fiyatli coinler vadelide carpanla listelenir (Binance 1000PEPE, 1000000MOG, 1MBABYDOGE)
 _MULT_PREFIXES = (("1000000", 1_000_000), ("1M", 1_000_000), ("100000", 100_000), ("10000", 10_000), ("1000", 1_000))
+# Bybit SHIB'de carpani sona yazar: taninmazsa ayni coin iki ayri coin sayilir (hacmi bolunur, iki islem birden acilabilir)
+_MULT_NAMES = {"SHIB1000": ("SHIB", 1_000)}
 
 
 def split_multiplier(base: str) -> Tuple[str, int]:
-    """'1000PEPE' -> ('PEPE', 1000); 'BTC' -> ('BTC', 1)."""
+    """'1000PEPE' -> ('PEPE', 1000); 'SHIB1000' -> ('SHIB', 1000); 'BTC' -> ('BTC', 1)."""
+    if base in _MULT_NAMES:
+        return _MULT_NAMES[base]
     for pre, m in _MULT_PREFIXES:
         if base.startswith(pre) and len(base) > len(pre) and base[len(pre)].isalpha():
             return base[len(pre):], m
@@ -59,11 +63,11 @@ def resolve_perp(ex, raw_base: str, quote: str = "USDT") -> Optional[Tuple[str, 
     """Borsada ham coin adi icin USDT perpetual'i bulur: ('1000PEPE/USDT', 1000) gibi."""
     markets = ex.markets or {}
     raw, _ = split_multiplier(raw_base.upper())
-    for pre, m in (("", 1),) + tuple((p, mm) for p, mm in _MULT_PREFIXES):
-        sym = f"{pre}{raw}/{quote}:{quote}"
-        mk = markets.get(sym)
+    names = [(raw, 1)] + [(pre + raw, m) for pre, m in _MULT_PREFIXES] + [(n, m) for n, (r, m) in _MULT_NAMES.items() if r == raw]
+    for name, m in names:
+        mk = markets.get(f"{name}/{quote}:{quote}")
         if mk is not None and mk.get("active", True) is not False and mk.get("linear", True) is not False:
-            return f"{pre}{raw}/{quote}", m
+            return f"{name}/{quote}", m
     return None
 
 
