@@ -53,7 +53,7 @@ def _coins(arg: str, conn=None):
 
 
 # Sayacak kaydi arsivde arayan komutlar -> tablo (bos arsivde Python dokumu yerine ne yapilacagi yazilir)
-_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "sahte", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
+_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "sahte", "k0", "k1", "k2", "k3", "maliyet", "portfoy", "seviye", "tetik", "usta"), "signals"),
           "esneme": "klines"}
 
 
@@ -144,6 +144,7 @@ def main(argv=None) -> int:
     e2 = sub.add_parser("e032", help="E032: E013 ileriye donuk golge (on kayit ROADMAP §34); getiri tek bakista")
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
+    sub.add_parser("maliyet", help="Maliyet dokumu: komisyon/kayma/funding payi (sayim, salt okunur)")
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
     sh = sub.add_parser("sahte", help="E046: sahte kirilim tahmini + H yolu (docs/orion/SAHTE_PROMPT.md)")
     sh.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
@@ -351,6 +352,10 @@ def main(argv=None) -> int:
     if a.cmd == "tetik":
         from .lab import tetik
         print(tetik.text(tetik.run(conn, progress=lambda m: print(m, flush=True))))
+        return 0
+    if a.cmd == "maliyet":
+        from .lab import maliyet
+        print(maliyet.text(maliyet.run(conn)))
         return 0
     if a.cmd == "k3":
         from .lab import k3
