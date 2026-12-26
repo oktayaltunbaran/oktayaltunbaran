@@ -186,6 +186,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `giris-gecikmesi paper --sonra <açılış tarihi>`.
   Kullanıcı 24.12.2026: "Güncelledim, hızlı girişi açtım" (telefon çıktısı sohbette görülmedi; doğrulama: log'da
   "hizli giris:" satırı, `grep FAST_ENTRY .env`).
+  Telefon ölçümü 26.12.2026 17:52 (`giris-gecikmesi paper --sonra 2026-12-24`, ekran görüntüsü): 9 işlem (3 kapanmış),
+  gecikme ortanca **54 sn** (en uzun 64 sn; önce 11,5 dk), fiyat etkisi toplam −1,50 $ (ort. −%0,04, ≈ −0,008R/işlem;
+  önce ≈ −0,037R), 6/9 aleyhte, simüle kayma −2,04 $. Gecikme sorunu büyük ölçüde kapandı; n küçük. Kapanan 3 işlem
+  −7,25 $ (yorum için çok az).
 - Tetikte 1 dk teyit (kullanıcı 26.12.2026: "2 saatlikte tetiğe gelince hemen 1 dakikalık mumda teyit alıp market
   buy atmalı"): `docs/orion/TETIK1DK_PROMPT.md` (T0–T4), `python -m orion tetik1dk` (ROADMAP §54). Taban +412,4R; 1 dk
   kapanış teyidiyle piyasa girişi +172,5R, GA [−0,030, −0,011]: 1 dk şartı sahte kırılımların yalnız %18'ini eler.
