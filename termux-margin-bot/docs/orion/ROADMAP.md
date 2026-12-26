@@ -1430,3 +1430,32 @@ Görülmüş 2021-03..2025-12, ≥ 20M$ (tüm arşiv), botun ST modu, tek tek, R
   hep %28–39: 1–30. dk %33, 31–60 %30, 61–90 %28, 91–105 %29, 106–115 %33, 116–120 %39; D her dilimde A'dan kötü ya da
   farksız (hiçbir dilimde GA alt > 0 değil). Mumun sonuna yakın girmek de sahte kırılımı ayırmıyor. Kural seçilmedi.
   Teyitli işlemi en hızlı almanın gerçek yolu kapanıştan sonraki gecikmeyi kısaltmak: G2 hızlı giriş (`FAST_ENTRY`, telefonda açık).
+
+## 55. E046 sahte kırılım tahmini (26.12.2026, kullanıcı: "sahte kırılımları nasıl anlarız ve sisteme entegre ederiz, ekibini aktif kullan")
+
+Görev metni `docs/orion/SAHTE_PROMPT.md` (S0–S5). Ekip: veri mühendisi (`orion/data/minute.py`, 1 dk hacim + taker, 8.031 gün),
+kantitatif araştırmacı (`orion/features/breakout.py`, x1–x9 + bakış-ileri testi), baş mühendis (`orion/lab/sahte.py`,
+`python -m orion sahte`), denetçi (koşu öncesi: x7'nin teyitli olayda kapanış sonrası stoptan hesaplandığını yakaladı →
+`tetik.scan` `plan_sl`, düzeltilip yeniden denetlendi, sızıntı 0), yazılım mühendisi (`docs/orion/SAHTE_ENTEGRASYON.md`).
+E046 ön kaydı koşudan önce commit'lendi. 11.397 dokunuş, 1 dk verisi eksik 0.
+
+**Aşama 1 — eğitim, kat dışı (2022 / 2023 / 2024-H1):**
+
+| | Değer |
+|---|---|
+| AUC (2s teyidi tahmini) | **0,72** (katlar 0,74 / 0,72 / 0,73) |
+| Erken girilen | 2.182 / 6.761 olası; teyit payı %46,8 (tüm 1 dk teyitlerde %31,0) |
+| Toplam R | A +263,8 · H +233,9 |
+| H − A fark/olay GA | [−0,010, +0,003] → **FAILED**, doğrulama açılmadı |
+
+Kalibrasyon (p dilimi → gerçek teyit, D − A): 0,09→%4 −29,6R · 0,19→%20 −54,2R · 0,28→%35 −43,3R · 0,41→%47 −20,3R ·
+0,70→%48 −13,0R. Erken giriş hiçbir dilimde kazandırmıyor; model üst dilimde aşırı güvenli (0,70 der, %48 tutar).
+
+Katsayılar (yalnız eğitim, standart; artı = teyit olasılığı artar): stop genişliği **−0,71**, mum içi hareket **−0,59**,
+tetik aşımı **+0,33**, hacim temposu −0,17, geçen süre +0,14, taker +0,07, BTC +0,04, kırılım dakikası hacmi 0, ADX 0.
+
+Okuma: sahte kırılım kısmen öngörülebilir (geniş stoplu ve mum içinde zaten çok koşmuş kırılımlar daha sık sahte; tetiği
+belirgin aşan daha sık tutar). Ama tutacağı tahmin edilen olaylar, erken girişin primi zaten küçük olanlar (tetiğin çok
+ötesinde, mumun sonlarında). Tanınabilirlik ile erken giriş kazancı ters yönlü → ekonomik kazanç yok.
+Sınırlılık: D'nin teyitli olaylarda mum içi stopu A stopu (T1 tanımı); 16 teyitli işlemin çıkışı 2026 fiyatıyla.
+Entegrasyon (S4–S5) yapılmadı; tasarım belgesi gelecekte geçen bir aday için duruyor.

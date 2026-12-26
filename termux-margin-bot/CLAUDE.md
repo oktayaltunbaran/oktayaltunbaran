@@ -190,6 +190,10 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   buy atmalı"): `docs/orion/TETIK1DK_PROMPT.md` (T0–T4), `python -m orion tetik1dk` (ROADMAP §54). Taban +412,4R; 1 dk
   kapanış teyidiyle piyasa girişi +172,5R, GA [−0,030, −0,011]: 1 dk şartı sahte kırılımların yalnız %18'ini eler.
   Kapı geçmedi; bot kuralı DEĞİŞMEDİ. Paper ayarı (T3) yalnız kullanıcı kanıta rağmen açıkça isterse.
+- Sahte kırılım tahmini E046 (kullanıcı 26.12.2026: "sahte kırılımları nasıl anlarız, ekibini aktif kullan"):
+  `docs/orion/SAHTE_PROMPT.md`, `orion/data/minute.py` (1 dk hacim+taker önbelleği `k1mx`), `orion/features/breakout.py`
+  (x1–x9, `plan_sl` = mumdan önce bilinen stop; `e["stop"]` ölçüde KULLANILMAZ), `orion/lab/sahte.py`, `python -m orion sahte`.
+  AUC 0,72 ama H − A GA [−0,010, +0,003] → FAILED (ROADMAP §55). Bot değişmedi; gölge tasarımı `SAHTE_ENTEGRASYON.md`.
 - 1 dk dönüş teyidi (kullanıcı 24.12.2026: "1 dk mumda düşüş, ikincide sert dönüşte girse kazanç ne olur"):
   `docs/orion/DAKIKA_PROMPT.md` (M0–M3), `python -m orion dakika [--onbellek data/orion_1m.sqlite3]` (M1 sayım, ROADMAP
   §46; 1 dk mumları Binance günlük arşivinden yalnız sinyal günleri). Çekirdek 25 coin 2021–2025: taban +235,5R; yutan

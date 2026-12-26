@@ -88,3 +88,12 @@ veriden yeni eşik seçmek yasak).
 - Neden: 1 dk kapanış teyitlerinin büyük çoğunluğu 2s kapanışta geri dönüyor (sahte kırılım); 1 dk şartı sahtelerin
   yalnız %18'ini eliyor. Teyitli işlemlerde erken giriş +294R kazandırıyor ama sahteler −534R kaybettiriyor.
 - Kayıt defterine deney yazılmadı (sayım; G1/M1 gibi). ROADMAP §54.
+
+### 26.12.2026 — E046 sahte kırılım tahmini (ekip çalışması)
+- Kullanıcı isteği: "sahte kırılımları nasıl anlarız ve sisteme entegre ederiz". Ekip: veri mühendisi, kantitatif
+  araştırmacı, baş mühendis, denetçi, yazılım mühendisi. Denetçi koşudan önce bir etiket sızıntısı (x7) yakaladı; düzeltildi.
+- Sonuç: model sahte kırılımı kısmen tanıyor (AUC 0,72) ama erken giriş kazancı yok: H − A GA [−0,010, +0,003] → FAILED,
+  doğrulama açılmadı. Neden: tutacağı belli olan kırılımlar zaten tetiğin çok ötesinde ve geç; erken girmenin primi küçük.
+- Sahteyi ele veren işaretler (eğitim): geniş stop mesafesi, mum içinde zaten çok koşmuş fiyat (yorgun kırılım);
+  tetiği belirgin aşan ve mumun sonuna yakın kırılım daha sık tutuyor. Kırılım dakikası hacmi, ADX ve BTC katkısız.
+- Toplam deney 47 (E000–E046). Aktif aday yok. Mainnet kapıları: hiçbiri geçilmedi.
