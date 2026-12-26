@@ -14,12 +14,12 @@ Varsayimlar (bilerek kotumser):
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, List, Optional
 
 from .config import Settings
+from .fmt import money, num, px, usd
 from .risk import RiskReject, realized_pnl, size_fixed, size_position
 from .strategy import Strategy
 
@@ -46,23 +46,13 @@ class BTTrade:
 
 
 def fetch_history(ex, symbol: str, timeframe: str, days: int) -> List[List[float]]:
-    tf_ms = ex.parse_timeframe(timeframe) * 1000
-    since = ex.milliseconds() - days * 86_400_000
-    out: List[List[float]] = []
-    while True:
-        batch = ex.fetch_ohlcv(symbol, timeframe, since=since, limit=1000)
-        if not batch:
-            break
-        if out and batch[0][0] <= out[-1][0]:
-            batch = [c for c in batch if c[0] > out[-1][0]]
-            if not batch:
-                break
-        out += batch
-        since = batch[-1][0] + tf_ms
-        if since > ex.milliseconds():
-            break
-        time.sleep(ex.rateLimit / 1000)
+    from .exchanges import PAGE, pages
+
+    name = "binance" if str(ex.id).startswith("binance") else str(ex.id)
+    page = PAGE.get(name, 300)
+    tf_ms = int(ex.parse_timeframe(timeframe) * 1000)
     now = ex.milliseconds()
+    out = pages(ex, name, symbol, timeframe, now - days * 86_400_000, now, page, days * 86_400_000 // tf_ms // page + 3)
     return [c for c in out if c[0] + tf_ms <= now]
 
 
@@ -225,35 +215,35 @@ def report_lines(res: BTResult, start_equity: float, symbol: str, timeframe: str
         out.append("Bu dönemde kurallara uyan işlem olmadı.")
         if res.rejected:
             out.append(f"Asgari tutar/risk nedeniyle açılamayan sinyal: {res.rejected}")
-        out.append(f"Al-tut (fiyat değişimi): %{bh:+.1f}")
+        out.append(f"Al-tut (fiyat değişimi): %{num(bh, 1, True)}")
         return out
     st = _stats(tr, start_equity)
     ret = (res.end_equity - start_equity) / start_equity * 100
-    pf = "sonsuz" if st["pf"] == float("inf") else f"{st['pf']:.2f}"
+    pf = "sonsuz" if st["pf"] == float("inf") else num(st["pf"])
     hold_h = sum((t.exit_ts - t.entry_ts) for t in tr) / len(tr) / 3_600_000
     out += [
-        f"Sermaye   {start_equity:.2f} -> {res.end_equity:.2f} USDT ({ret:+.1f}%)",
-        f"İşlem     {st['n']} (ayda ~{st['n'] / max(days / 30, 1e-9):.1f}) | İsabet %{st['win']:.1f}",
-        f"Kâr fakt. {pf} | Maks. düşüş %{st['mdd']:.1f}",
-        f"Ort.kazanç {st['avg_win']:+.2f} | Ort.kayıp {st['avg_loss']:+.2f} | Ort.süre {hold_h:.0f} sa",
-        f"İşlem başı {sum(t.r_mult for t in tr) / len(tr):+.2f}R (R = stopta riske edilen tutar)",
+        f"Sermaye   {money(start_equity)} -> {money(res.end_equity)} USDT ({num(ret, 1, True)}%)",
+        f"İşlem     {st['n']} (ayda ~{num(st['n'] / max(days / 30, 1e-9), 1)}) | İsabet %{num(st['win'], 1)}",
+        f"Kâr fakt. {pf} | Maks. düşüş %{num(st['mdd'], 1)}",
+        f"Ort.kazanç {usd(st['avg_win'])} | Ort.kayıp {usd(st['avg_loss'])} | Ort.süre {num(hold_h, 0)} sa",
+        f"İşlem başı {num(sum(t.r_mult for t in tr) / len(tr), 2, True)}R (R = stopta riske edilen tutar)",
     ]
     for side in ("long", "short"):
         sub = [t for t in tr if t.side == side]
         if sub:
             ss = _stats(sub, start_equity)
-            out.append(f"{side.upper():<5}     {ss['n']} işlem | isabet %{ss['win']:.0f} | net {ss['net']:+.2f}")
+            out.append(f"{side.upper():<5}     {ss['n']} işlem | isabet %{num(ss['win'], 0)} | net {usd(ss['net'])}")
     by: dict = {}
     for t in tr:
         by[t.reason] = by.get(t.reason, 0) + 1
     out.append("Çıkış     " + ", ".join(f"{k} {v}" for k, v in sorted(by.items())))
     if res.rejected:
         out.append(f"Açılamayan sinyal (asgari tutar/risk): {res.rejected}")
-    out.append(f"Al-tut    fiyat %{bh:+.1f}")
+    out.append(f"Al-tut    fiyat %{num(bh, 1, True)}")
     out.append("")
     out.append(f"Son {min(last_n, len(tr))} işlem (giriş -> çıkış):")
     for t in tr[-last_n:]:
-        out.append(f"{_d(t.entry_ts)} {t.side[0].upper()} {t.entry:.6g} -> {t.exit:.6g} {t.reason:<5} {t.pnl:+.2f}")
+        out.append(f"{_d(t.entry_ts)} {t.side[0].upper()} {px(t.entry)} -> {px(t.exit)} {t.reason:<5} {usd(t.pnl)}")
     return out
 
 
@@ -262,9 +252,9 @@ def summarize(trades: List[BTTrade], start_equity: float, end_equity: float) -> 
         return "İşlem yok."
     st = _stats(trades, start_equity)
     return (
-        f"İşlem: {st['n']}  İsabet: %{st['win']:.1f}  Kâr faktörü: {st['pf']:.2f}\n"
-        f"Net: {st['net']:+.2f} USDT  Başlangıç {start_equity:.2f} -> Bitiş {end_equity:.2f}\n"
-        f"Maks. düşüş: %{st['mdd']:.1f}"
+        f"İşlem: {st['n']}  İsabet: %{num(st['win'], 1)}  Kâr faktörü: {num(st['pf'])}\n"
+        f"Net: {usd(st['net'])} USDT  Başlangıç {money(start_equity)} -> Bitiş {money(end_equity)}\n"
+        f"Maks. düşüş: %{num(st['mdd'], 1)}"
     )
 
 

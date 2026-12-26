@@ -32,7 +32,7 @@ import sys
 import time
 
 from .config import ConfigError, load_settings
-from .logger import register_secrets, setup_logging
+from .logger import register_secrets, scrub, setup_logging
 
 
 def _secrets(cfg):
@@ -66,6 +66,13 @@ def acquire_lock(path) -> bool:
     return True
 
 
+def release_lock() -> None:
+    global _LOCK
+    if _LOCK is not None:
+        _LOCK.close()
+        _LOCK = None
+
+
 def cmd_run() -> int:
     cfg = load_settings()
     setup_logging(cfg.data_dir / "logs")
@@ -80,7 +87,10 @@ def cmd_run() -> int:
 
     log = logging.getLogger("bot")
     log.info("Baslatiliyor: mode=%s exchange=%s symbols=%s", cfg.mode, cfg.exec_exchange, cfg.symbols)
-    eng = Engine(cfg)
+    try:
+        eng = Engine(cfg)
+    except Exception as e:  # noqa: BLE001 - or. bozuk veritabani
+        return _crashed(cfg, e)
     if eng.locked and sys.stdin.isatty() and not os.environ.get("BOT_SUPERVISED"):
         import getpass
         for _ in range(3):  # elle baslatildiysa parola burada da girilebilir (gizli giris)
@@ -91,8 +101,29 @@ def cmd_run() -> int:
             print(msg)
             if ok:
                 break
-    eng.run()
+    try:
+        eng.run()
+    except Exception as e:  # noqa: BLE001 - ana dongu hatalari kendi yakalar; buraya yalniz acilis hatasi gelir
+        return _crashed(cfg, e)
     return 0
+
+
+def _crashed(cfg, e: Exception) -> int:
+    """Bot acilamadi: loga yaz, saatte en cok bir kez Telegram'a haber ver. Servis hemen yeniden baslatir; saniyede bir
+    cokme dongusune (pil, log) girmemek icin beklenir."""
+    from .clock import elapsed
+    from .telegram_api import Telegram, esc
+
+    logging.getLogger("bot").error("bot acilamadi", exc_info=e)
+    mark = cfg.data_dir / "acilis-hatasi"  # DB acilamamis olabilir: isaret dosyada
+    if not mark.exists() or elapsed(mark.stat().st_mtime) > 3600:
+        mark.touch()
+        Telegram(cfg.telegram_token, cfg.telegram_chat_id).send(
+            "🚨 <b>Bot açılamadı</b>, tarama ve izleme yapılmıyor: "
+            f"<code>{esc(scrub(f'{type(e).__name__}: {e}')[:300])}</code>\nAyrıntı: Termux'ta <code>tail -50 data/logs/bot.log</code>")
+    if os.environ.get("BOT_SUPERVISED"):
+        time.sleep(60)
+    return 1
 
 
 def universe_text(cfg) -> str:
@@ -123,7 +154,7 @@ def cmd_check() -> int:
         tg.send("✅ Bağlantı testi: bot bu sohbete mesaj gönderebiliyor.")
     except Exception as e:  # noqa: BLE001
         ok = False
-        print(f"[telegram] HATA {e}")
+        print(f"[telegram] HATA {scrub(str(e))}")
     md = MarketData(cfg.data_exchanges)
     sym = cfg.symbols[0]
     try:
@@ -133,7 +164,7 @@ def cmd_check() -> int:
         print(f"[piyasa] sapma=%{snap.divergence_pct} baz=%{snap.basis_pct}")
     except Exception as e:  # noqa: BLE001
         ok = False
-        print(f"[piyasa] HATA {e}")
+        print(f"[piyasa] HATA {scrub(str(e))}")
     try:
         from .exchanges import closed_candles
         c = closed_candles(md.ohlcv(cfg.exec_exchange, sym, cfg.timeframe, 1000), cfg.timeframe_ms)
@@ -141,7 +172,7 @@ def cmd_check() -> int:
         print(f"[strateji] OK  {sym} close={an.close} bias={an.bias} rsi={an.rsi:.1f} adx={an.adx:.1f}")
     except Exception as e:  # noqa: BLE001
         ok = False
-        print(f"[strateji] HATA {e}")
+        print(f"[strateji] HATA {scrub(str(e))}")
     if cfg.is_live and cfg.vault_file.exists():
         import getpass
 
@@ -169,7 +200,7 @@ def cmd_check() -> int:
                 print(f"  {mi.symbol}: contractSize={mi.contract_size} minAmount={mi.min_amount} minCost={mi.min_cost}")
         except Exception as e:  # noqa: BLE001
             ok = False
-            print(f"[borsa-ozel] HATA {e}")
+            print(f"[borsa-ozel] HATA {scrub(str(e))}")
     print("SONUÇ:", "HER ŞEY HAZIR" if ok else "HATALAR VAR")
     return 0 if ok else 1
 
@@ -217,22 +248,19 @@ KEEP_KEYS = (
 )
 
 
-def cmd_env_update() -> int:
+def cmd_env_update(base=None) -> int:
     """Mevcut .env'deki kimlik/mod degerlerini koruyup geri kalan her seyi yeni
     .env.example'daki (test edilmis) varsayilanlara gunceller. Yedek: .env.bak"""
     from pathlib import Path
 
     from .config import parse_env_file
 
-    base = Path(__file__).resolve().parent.parent
+    base = Path(base) if base else Path(__file__).resolve().parent.parent
     env, example = base / ".env", base / ".env.example"
     old = parse_env_file(env)
     if not old:
         print(".env bulunamadı veya boş.")
         return 1
-    bak = base / ".env.bak"
-    bak.write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
-    os.chmod(bak, 0o600)  # token/anahtar icerir
     out = []
     kept = []
     for line in example.read_text(encoding="utf-8").splitlines():
@@ -243,13 +271,29 @@ def cmd_env_update() -> int:
                 kept.append(key)
         else:
             out.append(line)
-    env.write_text("\n".join(out) + "\n", encoding="utf-8")
-    os.chmod(env, 0o600)
+    if not _replace_env(base, "\n".join(out) + "\n"):
+        return 3
     print("Korunan: " + ", ".join(kept))
-    print("Diğer ayarlar yeni varsayılanlara güncellendi. Eski dosya: .env.bak")
-    load_settings()  # dogrula
-    print("Doğrulama OK.")
+    print("Diğer ayarlar yeni varsayılanlara güncellendi ve doğrulandı. Eski dosya: .env.bak")
     return 0
+
+
+def _replace_env(base, text: str) -> bool:
+    """Yeni .env once tamamen dogrulanir; hata varsa .env'ye dokunulmaz. Eski dosya .env.bak (600: anahtar icerebilir)."""
+    env, bak, tmp = base / ".env", base / ".env.bak", base / ".env.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    try:
+        load_settings(env_path=tmp)
+    except ConfigError as e:
+        tmp.unlink()
+        print(str(e))
+        print(".env DEĞİŞMEDİ.")
+        return False
+    bak.write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
+    os.chmod(bak, 0o600)
+    os.replace(tmp, env)
+    return True
 
 
 SET_VALUE_RE = r"^[A-Za-z0-9_.,/:-]{0,200}$"
@@ -299,9 +343,8 @@ def cmd_set(args, base=None) -> int:
         # Dolar stop istendi: yuzde stop (SL_ROI_PCT, varsayilan 7) onu ezmesin
         changes["SL_ROI_PCT"] = "0"
         print("Not: SL_LOSS_USDT verildiği için SL_ROI_PCT=0 yapıldı (stop dolar cinsinden).")
-    old_text = env.read_text(encoding="utf-8")
     out, done = [], set()
-    for line in old_text.splitlines():
+    for line in env.read_text(encoding="utf-8").splitlines():
         key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
         if key in changes:
             out.append(f"{key}={changes[key]}")
@@ -309,21 +352,9 @@ def cmd_set(args, base=None) -> int:
         else:
             out.append(line)
     out += [f"{k}={v}" for k, v in changes.items() if k not in done]
-    tmp = base / ".env.tmp"
-    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    try:
-        load_settings(env_path=tmp)
-    except ConfigError as e:
-        tmp.unlink()
-        print(str(e))
-        print(".env DEĞİŞMEDİ.")
+    old = parse_env_file(env)
+    if not _replace_env(base, "\n".join(out) + "\n"):
         return 3
-    bak = base / ".env.bak"
-    bak.write_text(old_text, encoding="utf-8")
-    os.chmod(bak, 0o600)
-    os.replace(tmp, env)
-    old = parse_env_file(bak)
     for k, v in changes.items():
         print(f"  {k}: {old.get(k, '(varsayılan)')} -> {v}")
     print("Kaydedildi ve doğrulandı (eski dosya: .env.bak).")
@@ -600,11 +631,16 @@ def cmd_restore(args, ask=None, base=None) -> int:
     base = Path(base) if base else Path(__file__).resolve().parent.parent
     cfg = load_settings(validate=False, env_path=base / ".env") if (base / ".env").exists() else None
     data_dir = cfg.data_dir if cfg else base / "data"
+    if data_dir.exists() and not acquire_lock(data_dir / "bot.lock"):
+        print("HATA: bot çalışıyor; açık veritabanının altından dosyalar değiştirilemez. Önce durdurun: sv -w 30 down marginbot")
+        return 3
     try:
         r = B.restore(Path(args[0]), ask("Yedek parolası: "), base, data_dir)
     except (B.BackupError, OSError) as e:
         print(f"HATA: {e}")
         return 1
+    finally:
+        release_lock()
     print(f"Geri yüklendi: {r['files']} dosya (yedek tarihi {r['created']}).")
     for m in r["moved"]:
         print(f"  eski hâli saklandı: {m}")

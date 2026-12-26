@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 SERVICE = "marginbot"
+UNFINISHED = Path("data") / "guncelleme-yarim"  # icinde calisan (eski) botun surumu; guncelleme bitince silinir
 SMOKE_FILE = Path("tests") / "smoke_list.txt"
 PULL_TIMEOUT = 180
 SMOKE_TIMEOUT = 300
@@ -151,6 +152,11 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
     if rc != 0:
         raise _Stop("git pull başarısız (yerel değişiklik ya da ağ?); kod değişmedi, bot dokunulmadı")
     new = _head(c, git)
+    mark = c.root / UNFINISHED
+    if old == new and mark.exists():  # kod inmis ama test kirmizi / islem yarida kalmis: calisan bot hala eski
+        old = mark.read_text(encoding="utf-8").strip() or old
+        c.say(f"önceki güncelleme tamamlanmamış ({old[:7]} -> {new[:7]}): tam akış")
+        force = True
     o, n = old[:7], new[:7]
     if old == new:
         if not force:
@@ -160,6 +166,9 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
         rc, text = c.call([git, "rev-list", "--count", f"{old}..{new}"], 30)
         cnt = text.strip() if rc == 0 and text.strip().isdigit() else "?"
         c.say(f"{cnt} yeni commit: {o} -> {n}")
+        if not mark.exists():
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.write_text(old, encoding="utf-8")
 
     py = python_for(c.root)
     _smoke(c, py)
@@ -177,6 +186,7 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
     sv = which("sv")
     svc = Path(prefix) / "var" / "service" / SERVICE if prefix else None
     if not sv or svc is None or not svc.is_dir():
+        mark.unlink(missing_ok=True)
         return f"{o} -> {n}, {total} test OK, servis kurulu değil: botu elle yeniden başlatın"
     c.say(f"==> sv -w 30 restart {SERVICE}")
     rc, text = c.call([sv, "-w", "30", "restart", SERVICE], SV_TIMEOUT)
@@ -187,6 +197,7 @@ def _guncelle(c: _Ctx, force: bool, prefix: str, which) -> str:
         c.say("  " + ln)
     if rc != 0:
         raise _Stop(f"servis yeniden başlatılamadı (sv çıkış {rc}); kontrol: sv status {SERVICE}")
+    mark.unlink(missing_ok=True)
     return f"{o} -> {n}, {total} test OK, bot yeniden başladı"
 
 

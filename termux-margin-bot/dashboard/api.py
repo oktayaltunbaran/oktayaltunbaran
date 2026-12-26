@@ -26,10 +26,11 @@ from typing import Any, Callable, Dict, List, Optional
 from bot import indicators as ta
 from bot import fmt, views
 from bot.demo import DemoAccount, DemoError
-from bot.exchanges import closed_candles, perp_symbol, resolve_perp
+from bot.exchanges import closed_candles, funding_8h, perp_symbol, resolve_perp
 from bot.risk import utc_day_start_ms
 from bot.storage import Storage, Trade
 from bot.strategy import Strategy
+from bot.venues import quote_volume
 
 log = logging.getLogger("bot.dashboard")
 TF_ALLOWED = ("5m", "15m", "30m", "1h", "2h", "4h", "1d")
@@ -275,7 +276,7 @@ class DashboardAPI:
                 t = tick.get(f"{s}:USDT")
                 if t:
                     rows.append({"symbol": s, "last": t.get("last"), "change_pct": t.get("percentage"),
-                                 "high": t.get("high"), "low": t.get("low"), "quote_volume": t.get("quoteVolume"),
+                                 "high": t.get("high"), "low": t.get("low"), "quote_volume": quote_volume(t) or None,
                                  "ts": t.get("timestamp")})
                 else:
                     o = other.get(s) or {}  # bulunamazsa bos kalir (uydurulmaz)
@@ -485,9 +486,8 @@ class DashboardAPI:
             for sym, t in tick.items():
                 if not sym.endswith("/USDT:USDT") or t.get("percentage") is None:
                     continue
-                qv = t.get("quoteVolume") or 0
                 rows.append({"symbol": sym.split("/")[0], "last": t.get("last"), "change_pct": t["percentage"],
-                             "quote_volume": qv})
+                             "quote_volume": quote_volume(t)})
         liquid = [r for r in rows if r["quote_volume"] >= 5e6]
         liquid.sort(key=lambda r: r["change_pct"])
         vol = sorted(rows, key=lambda r: r["quote_volume"], reverse=True)
@@ -500,19 +500,12 @@ class DashboardAPI:
         with self._lock:
             ex = self.md.swap[self.cfg.exec_exchange]
             self.md._ensure(ex)
-            fr = ex.fetch_funding_rates()
-        rows = []
-        for sym, f in fr.items():
-            rate = f.get("fundingRate")
-            if not sym.endswith("/USDT:USDT") or rate is None:
-                continue
-            iv = f.get("interval") or "8h"
-            try:
-                hours = float(str(iv).rstrip("h"))
-            except ValueError:
-                hours = 8.0
-            rows.append({"symbol": sym.split("/")[0], "rate": float(rate), "rate_8h": float(rate) * 8.0 / hours,
-                         "interval": iv})
+            rows = []
+            for sym, f in ex.fetch_funding_rates().items():
+                rate_8h, hours = funding_8h(ex, f, sym)
+                if sym.endswith("/USDT:USDT") and rate_8h is not None:
+                    rows.append({"symbol": sym.split("/")[0], "rate": float(f["fundingRate"]), "rate_8h": rate_8h,
+                                 "interval": f"{hours:g}h"})
         rows.sort(key=lambda r: r["rate_8h"])
         avg = sum(r["rate_8h"] for r in rows) / len(rows) if rows else None
         return {"count": len(rows), "avg_8h": avg,

@@ -23,6 +23,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
+from .clock import elapsed
+from .fmt import num
+
 log = logging.getLogger("bot.coins")
 
 SAFE, MEDIUM, RISKY, UNKNOWN = "GUVENLI", "ORTA", "RISKLI", "BILINMIYOR"
@@ -124,7 +127,7 @@ class Http:
 
     def get(self, url: str, params: Optional[dict] = None, headers: Optional[dict] = None, host_gap: float = 0.0) -> Any:
         host = url.split("/")[2]
-        wait = self._last.get(host, 0) + host_gap - time.time()
+        wait = host_gap - elapsed(self._last.get(host, 0))    # saat geri alinirsa beklenmez (ana dongu uyumasin)
         if wait > 0:
             time.sleep(wait)
         self._last[host] = time.time()
@@ -157,7 +160,7 @@ class CoinGecko:
 
     def excluded_ids(self) -> set:
         """Stablecoin, tokenize altin/emtia ve wrapped tokenlar (gunde bir yenilenir)."""
-        if time.time() - self._excl[0] < 86_400 and self._excl[1]:
+        if elapsed(self._excl[0]) < 86_400 and self._excl[1]:
             return self._excl[1]
         ids: set = set()
         for cat in ("stablecoins", "tokenized-gold", "tokenized-commodities", "wrapped-tokens"):
@@ -216,7 +219,7 @@ class CoinMarketCap:
 
     def _listings(self) -> List[dict]:
         # 500 sonuc = 3 kredi; 30 dk onbellek -> ~4.300 kredi/ay (ucretsiz kota 10.000)
-        if time.time() - self._cache[0] < 1800 and self._cache[1]:
+        if elapsed(self._cache[0]) < 1800 and self._cache[1]:
             return self._cache[1]
         d = self.http.get(f"{self.BASE}/v1/cryptocurrency/listings/latest",
                           {"limit": 500, "sort": "volume_24h", "sort_dir": "desc", "convert": "USD"},
@@ -385,7 +388,7 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
         if max(bt, stx) > 10:
             crit.append(f"Yüksek vergi (alış %{bt:.0f} / satış %{stx:.0f})")
         elif max(bt, stx) > 0:
-            warn.append(f"Alım/satım vergisi var (%{bt:.1f}/%{stx:.1f})")
+            warn.append(f"Alım/satım vergisi var (%{num(bt, 1)}/%{num(stx, 1)})")
         if str(evm.get("is_open_source")) == "0":
             crit.append("Kontrat kaynak kodu doğrulanmamış")
         if not renounced:
@@ -396,7 +399,7 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
                 crit.append("Sahibi yeni token basabilir (mint)")
             if _flag(evm.get("transfer_pausable")) or _flag(evm.get("is_blacklisted")) \
                     or _flag(evm.get("slippage_modifiable")):
-                warn.append("Sahibi transferi durdurabilir / kâra liste / vergi değiştirebilir")
+                warn.append("Sahibi transferi durdurabilir / kara liste / vergi değiştirebilir")
         else:
             ok.append("Kontrat sahipliği bırakılmış (renounced)")
         if _flag(evm.get("is_proxy")):
@@ -444,7 +447,7 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
         else:
             ok.append(f"Dağılım makul (ilk 10 cüzdan %{t10:.0f})")
     if rep.holders is not None and rep.holders < 2000:
-        warn.append(f"Az sayıda holder ({rep.holders})")
+        warn.append(f"Az sayıda holder ({num(rep.holders, 0)})")
 
     # Likidite ve yas (DexScreener)
     if dex:
@@ -455,9 +458,9 @@ def classify(feats: Dict[str, Any]) -> SecurityReport:
             rep.age_days = (time.time() * 1000 - min(created)) / 86_400_000
         if not on_cex:
             if liq < 100_000:
-                crit.append(f"DEX likiditesi çok düşük (${liq:,.0f})")
+                crit.append(f"DEX likiditesi çok düşük ({num(liq, 0)} $)")
             elif liq < 1_000_000:
-                warn.append(f"DEX likiditesi düşük (${liq:,.0f})")
+                warn.append(f"DEX likiditesi düşük ({num(liq, 0)} $)")
         if rep.age_days is not None and rep.age_days < 30:
             warn.append(f"Çok yeni token ({rep.age_days:.0f} günlük)")
 
@@ -493,7 +496,10 @@ class CoinUniverse:
         self._t_top = float(storage.get("u_top_ts", 0))
         self._t_meme = float(storage.get("u_meme_ts", 0))
         self.last_error: Optional[str] = None
-        self._pause_until = 0.0  # hata/429 sonrasi geri cekilme
+        self._pause = (0.0, 0.0)  # hata/429 sonrasi geri cekilme: (baslangic, sure)
+        self._failed: Dict[str, float] = {}  # taranamayan coin -> deneme ani; digerleri onu beklemesin
+
+    COIN_RETRY_S = 3600
 
     @property
     def source_name(self) -> str:
@@ -524,25 +530,30 @@ class CoinUniverse:
 
     def tick(self) -> Optional[str]:
         """Bir adim is yap; ne yapildigini dondurur (log/test icin)."""
-        if self.now() < self._pause_until:
+        t = self.now()
+        if elapsed(self._pause[0], t) < self._pause[1]:
             return None
+        coin = None
         try:
-            if self.now() - self._t_top > self.cfg.universe_refresh_min * 60 or not self.top:
+            if elapsed(self._t_top, t) > self.cfg.universe_refresh_min * 60 or not self.top:
                 self.refresh_top()
                 return "top"
-            if self.now() - self._t_meme > self.cfg.meme_refresh_min * 60 or not self.memes:
+            if elapsed(self._t_meme, t) > self.cfg.meme_refresh_min * 60 or not self.memes:
                 self.refresh_memes()
                 return "memes"
             # Hacim sirasiyla ilerle: once agi bul, hemen ardindan o coini tara
             # (sonuclar kademeli gelir; hiz limiti ilk coinlerin sonucunu geciktirmez).
             ttl = self.cfg.security_ttl_min * 60
             for m in self.memes:
+                if m.id in self._failed and elapsed(self._failed[m.id], t) < self.COIN_RETRY_S:
+                    continue
+                coin = m.id
                 if m.chain is None and not m.native:
                     self.src.fill_platform(m)
                     self._save()
                     return f"platform:{m.id}"
                 rep = self.security.get(m.id)
-                if rep is None or self.now() - rep.checked_at > ttl:
+                if rep is None or t - rep.checked_at > ttl:
                     self.security[m.id] = self.scanner.scan(m)
                     self._save()
                     return f"scan:{m.id}"
@@ -550,12 +561,14 @@ class CoinUniverse:
             return None
         except RateLimited as e:
             self.last_error = str(e)
-            self._pause_until = self.now() + max(60.0, e.retry_after)
+            self._pause = (self.now(), max(60.0, e.retry_after))
             log.info("CoinUniverse: %s", e)
             return "ratelimited"
         except Exception as e:  # noqa: BLE001
+            if coin is not None:    # yalniz bu coin 1 saat sonra; sonraki coinlerin taramasi surer
+                self._failed[coin] = self.now()
             self.last_error = f"{type(e).__name__}: {e}"
-            self._pause_until = self.now() + 120
+            self._pause = (self.now(), 120.0)
             log.warning("CoinUniverse: %s", self.last_error)
             return "error"
 

@@ -10,12 +10,15 @@ import threading
 import time
 from typing import Any, Dict
 
+import ccxt
+
 from . import dominance, fmt, views
-from .clock import now_ms
+from .clock import elapsed, now_ms
 from .coins import UNKNOWN
-from .exchanges import closed_candles, resolve_perp
+from .exchanges import resolve_perp
+from .logger import scrub
 from .risk import utc_day_start_ms
-from .telegram_api import esc
+from .telegram_api import esc, plain
 
 log = logging.getLogger("bot.engine")
 
@@ -94,7 +97,10 @@ class CommandsMixin:
             if chat != self.cfg.telegram_chat_id:
                 log.warning("Yetkisiz callback: chat=%s", chat)
                 return
-            self.on_callback(cq)
+            try:
+                self.on_callback(cq)
+            except Exception as e:  # noqa: BLE001 - tur icinden de cagrilir; tarama yarida kalmasin
+                self._failed("tuş", e)
             return
         msg = u.get("message") or {}
         chat = (msg.get("chat") or {}).get("id")
@@ -114,11 +120,14 @@ class CommandsMixin:
         try:
             handler(args)
         except Exception as e:  # noqa: BLE001
-            # Kullanici komutu sessizce kaybolmasin: hata bildirimi kisitlamasindan bagimsiz yanit ver.
-            before = self._last_err_notice
-            self.notify_error(f"/{cmd}", e)
-            if self._last_err_notice == before:  # genel hata bildirimi kisitlandi: yine de yanit ver
-                self.notify(f"⚠️ /{esc(cmd)} çalıştırılamadı: <code>{esc(type(e).__name__)}: {esc(str(e)[:200])}</code>")
+            self._failed(f"/{cmd}", e)
+
+    def _failed(self, what: str, e: Exception) -> None:
+        """Kullanicinin istegi sessizce kaybolmasin: hata bildirimi kisitlamasindan bagimsiz yanit verilir."""
+        before = self._last_err_notice
+        self.notify_error(what, e)
+        if self._last_err_notice == before:  # genel hata bildirimi kisitlandi
+            self.notify(f"⚠️ {esc(what)} çalıştırılamadı: <code>{esc(type(e).__name__)}: {esc(str(e)[:200])}</code>")
 
     def on_callback(self, cq: Dict[str, Any]) -> None:
         data = cq.get("data") or ""
@@ -171,21 +180,38 @@ class CommandsMixin:
         shown = ", ".join(names[:25]) + (f" … (+{len(names) - 25})" if len(names) > 25 else "")
         return f"Semboller ({len(syms)}): {esc(shown)} · {self.cfg.timeframe}"
 
+    def _coin(self, name: str) -> str:
+        """Kullanicinin yazdigi ad -> bot sembolu: 'pepe' -> '1000PEPE/USDT' (listede yoksa yazildigi gibi)."""
+        return self.venues.resolve(name) or (name.upper() if "/" in name else f"{name.upper()}/USDT")
+
+    def _between_coins(self) -> bool:
+        """Uzun komutta coinler arasinda: izleme, kapat tuslari ve panel acil komutlari beklemez. False: bot kapaniyor."""
+        self.poll_quick()
+        self.process_urgent_commands()
+        self._cycle_monitor()
+        return self.running
+
     def cmd_analiz(self, args):
-        if not args and len(self.symbols()) > 2:
-            rows = []
-            for sym in self.symbols():
+        syms = [] if args else self.symbols()
+        if len(syms) > 2:
+            rows, net_fail = [], 0
+            for sym in syms:
+                if not self._between_coins():
+                    return
                 try:
-                    raw = self.md.ohlcv(self.venue(sym), sym, self.cfg.timeframe,
-                                        limit=max(1000, self.strategy.min_bars + 10))
-                    rows.append(self.strategy.analyze(sym, closed_candles(raw, self.cfg.timeframe_ms), None, None,
-                                                      require_market=False))
+                    rows.append(self.analyze_symbol(sym, with_market=False)[0])
+                    net_fail = 0
+                except ccxt.NetworkError as e:
+                    net_fail += 1
+                    log.warning("ozet %s: %s", sym, e)
+                    if net_fail >= 8:
+                        self.notify(f"📡 Borsaya ulaşılamıyor; analiz {len(rows)} coinde durdu.")
+                        break
                 except Exception as e:  # noqa: BLE001
                     log.warning("ozet %s: %s", sym, e)
             self.notify(fmt.summary_text(rows, self.cfg.timeframe))
             return
-        syms = [a.upper() if "/" in a else f"{a.upper()}/USDT" for a in args] or self.symbols()
-        for sym in syms:
+        for sym in [self._coin(a) for a in args] or syms:
             try:
                 an, snap, oi = self.analyze_symbol(sym)
                 self.notify(fmt.analysis_text(an, snap, oi, self.cfg.timeframe), silent=True)
@@ -236,7 +262,6 @@ class CommandsMixin:
             self.notify("Açık pozisyon yok." + note)
             return
         nonce = secrets.token_hex(4)
-        self.pending_close = {nonce: {"t": time.time(), "ids": {t.id for t in trades}, "used": set()}}
         rows = []
         for t in trades:
             try:
@@ -248,6 +273,8 @@ class CommandsMixin:
             rows.append([{"text": f"{icon} {t.symbol.split('/')[0]} {t.side}{upnl} · kapat",
                           "callback_data": f"close:{nonce}:{t.id}"}])
         rows.append([{"text": f"⚠️ Tümünü kapat ({len(trades)})", "callback_data": f"close:{nonce}:all"}])
+        # Sure menu gonderilirken baslar: fiyatlarin toplanmasi (27 pozisyon, yavas ag) onay suresinden yemesin
+        self.pending_close = {nonce: {"t": time.time(), "ids": {t.id for t in trades}, "used": set()}}
         self.notify(f"Hangi pozisyon piyasa fiyatından kapatılsın? ({self.CLOSE_CONFIRM_SEC} sn geçerli; "
                     "K/Z komisyon hariç)" + note, buttons=rows)
 
@@ -257,7 +284,7 @@ class CommandsMixin:
         if menu is None or not target:
             self.tg.answer_callback(cq["id"], "Bu menü geçersiz; /kapat ile yenisini isteyin")
             return
-        if time.time() - menu["t"] > self.CLOSE_CONFIRM_SEC:
+        if elapsed(menu["t"]) > self.CLOSE_CONFIRM_SEC:
             self.pending_close.pop(nonce, None)
             self.tg.answer_callback(cq["id"], "Onay süresi doldu; /kapat ile tekrar isteyin")
             return
@@ -350,11 +377,14 @@ class CommandsMixin:
         for k in self.SECRET_ARGS:  # parola: denetim kaydina girmez, bellekte tutulmaz
             if k in item["args"]:
                 item["args"][k] = "***"
-        self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
-                                {"ok": ok, "args": item["args"], "message": msg})
-        item["result"] = {"ok": ok, "message": msg,
-                          "messages": [re.sub(r"<[^>]+>", "", m) for m in captured][-6:]}
+        msg = scrub(msg)
+        item["result"] = {"ok": ok, "message": msg, "messages": [plain(m) for m in captured][-6:]}
         item["event"].set()
+        try:
+            self.storage.log_signal(str(item["args"].get("symbol") or "-"), None, f"panel:{item['action']}",
+                                    {"ok": ok, "args": item["args"], "message": msg})
+        except Exception as e:  # noqa: BLE001 - kayit hatasi yapilan isi ve paneldeki yaniti etkilemez
+            log.warning("panel komutu kaydedilemedi: %s", e)
 
     def _run_command(self, action: str, args: Dict[str, Any]) -> tuple:
         if action not in self.PANEL_ACTIONS:
@@ -396,18 +426,24 @@ class CommandsMixin:
         week = self.storage.closed_trades(now_ms() - 7 * 86_400_000, mode=self.broker.mode)
         self.notify(fmt.stats_text(week, "Son 7 gün") + "\n\n" + fmt.stats_text(allt, "Tüm zamanlar"))
 
+    BACKTEST_MAX = 5
+
     def cmd_backtest(self, args):
         from .backtest import backtest_symbol
 
-        syms = [a.upper() if "/" in a else f"{a.upper()}/USDT" for a in args if not a.isdigit()] or self.symbols()
+        syms = [self._coin(a) for a in args if not a.isdigit()] or self.symbols()
+        if len(syms) > self.BACKTEST_MAX:  # coin basina 10-30 sn: yuzlerce coin ana donguyu saatlerce tutardi
+            self.notify(f"Hangi coin? En çok {self.BACKTEST_MAX} coin yazın. Örnek: <code>/backtest ETH 365</code>")
+            return
         days = next((int(a) for a in args if a.isdigit()), 365)
         days = max(30, min(days, 1095))
         self.notify(f"⏳ Backtest: {esc(', '.join(syms))} · {days} gün · {self.cfg.timeframe}. "
                     f"Veri indiriliyor, sembol başına ~10-30 sn sürer…", silent=True)
-        ex = self.md.swap[self.cfg.exec_exchange]
         for sym in syms:
+            if not self._between_coins():
+                return
             try:
-                lines = backtest_symbol(self.cfg, ex, sym, days)
+                lines = backtest_symbol(self.cfg, self.md.swap[self.venue(sym)], sym, days)
                 self.notify(f"📊 <b>Backtest · {esc(sym)}</b>\n<pre>{esc(chr(10).join(lines))}</pre>")
             except Exception as e:  # noqa: BLE001
                 self.notify(f"{esc(sym)}: backtest yapılamadı ({esc(type(e).__name__)}: {esc(str(e)[:200])})")
@@ -513,7 +549,7 @@ class CommandsMixin:
 
     def cmd_dur(self, args):
         self.storage.set("paused", True)
-        self.notify("⏸ Yeni işlemler duraklatıldı. Açık pozisyon (varsa) borsadaki SL/TP ile korunmaya devam eder.")
+        self.notify("⏸ Yeni işlemler duraklatıldı. Açık pozisyonlar (varsa) " + fmt.guarded_by(self.broker.mode) + ".")
 
     def cmd_devam(self, args):
         self.storage.set("paused", False)
@@ -530,12 +566,12 @@ class CommandsMixin:
                     else "🖐 Otomatik işlem KAPALI: her sinyal onay ister.")
 
     def cmd_ayarlar(self, args):
-        c = self.cfg
+        c, g = self.cfg, fmt.g
         if c.auto_symbols and c.volume_symbols:
             ex = "/".join(e.upper() for e in self.venues.exchanges()) or c.exec_exchange
             n = sum(1 for r in self.venues.rows if r.total_volume >= c.volume_min_usd)
             head = "tüm vadeli çiftler" if c.volume_count >= 1000 else f"hacmi en yüksek {c.volume_count} vadeli çift"
-            uni = (f"{head} · {ex} (toplam hacim >= {c.volume_min_usd / 1e6:g}M$"
+            uni = (f"{head} · {ex} (toplam hacim >= {fmt.big(c.volume_min_usd)}"
                    + (f", şu an {n} coin" if n else "") + f") · fiyat doğrulama {c.min_price_sources} borsa")
         elif c.auto_symbols:
             uni = f"Top {c.universe_size} (CoinGecko hacmi)"
@@ -545,22 +581,22 @@ class CommandsMixin:
             "<b>Ayarlar</b> (değiştirmek: Termux'ta <code>python main.py ayar ANAHTAR=DEĞER</code> + yeniden başlatma)",
             f"Borsa {c.exec_exchange} · Mod {c.mode} · Testnet {c.use_testnet} · oto işlem {'açık' if self.auto else 'kapalı'}",
             f"Coinler: {esc(uni)} · {c.timeframe}",
-            f"Strateji: <b>{c.strategy}</b> · giriş: Supertrend({c.st_len},{c.st_mult:g}) dönüşü + EMA{c.ema_slow} yönü",
+            f"Strateji: <b>{c.strategy}</b> · giriş: Supertrend({c.st_len}/{fmt.g(c.st_mult)}) dönüşü + EMA{c.ema_slow} yönü",
         ]
         if c.fixed:
-            lines.append(f"Sabit şema: {esc(views.scheme_text(c))} (borsada stop-market; ayar değişince açık "
-                         "pozisyonların hedefi de güncellenir)")
+            lines.append(f"Sabit şema: {esc(views.scheme_text(c))} ({'borsada stop-market; ' if c.is_live else ''}ayar "
+                         "değişince açık pozisyonların hedefi de güncellenir)")
         elif c.trailing:
-            lines.append(f"Risk bazlı: işlem başı risk {c.risk_per_trade_usdt:g}$ · marjin {c.margin_usdt:g}$ x {c.leverage} · "
-                         f"stop ST∓{c.st_stop_atr:g}ATR (%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · çıkış: ST dönüşü")
+            lines.append(f"Risk bazlı: işlem başı risk {g(c.risk_per_trade_usdt)}$ · marjin {g(c.margin_usdt)}$ x {c.leverage} · "
+                         f"stop ST∓{g(c.st_stop_atr)}ATR (%{g(c.min_sl_pct)}–%{g(c.max_sl_pct)}) · çıkış: ST dönüşü")
         else:
-            lines.append(f"Risk bazlı: işlem başı risk {c.risk_per_trade_usdt:g}$ · SL {c.atr_sl_mult:g}×ATR "
-                         f"(%{c.min_sl_pct:g}–%{c.max_sl_pct:g}) · TP {c.tp_r_mult:g}R · BE {c.breakeven_at_r:g}R · "
+            lines.append(f"Risk bazlı: işlem başı risk {g(c.risk_per_trade_usdt)}$ · SL {g(c.atr_sl_mult)}×ATR "
+                         f"(%{g(c.min_sl_pct)}–%{g(c.max_sl_pct)}) · TP {g(c.tp_r_mult)}R · BE {g(c.breakeven_at_r)}R · "
                          f"maks. {c.max_hold_candles} mum")
         lines += [
-            f"Aynı anda en fazla {c.max_open_positions} pozisyon · günlük max kayıp {c.max_daily_loss_usdt:g}$ · "
-            f"üst üste kayıp limiti {c.max_consecutive_losses} · min bakiye {c.min_equity_usdt:g}$",
-            f"Funding limit %{c.funding_limit * 100:g} · komisyon %{c.fee_rate * 100:g} · kayma %{c.slippage_pct:g}",
+            f"Aynı anda en fazla {c.max_open_positions} pozisyon · günlük max kayıp {g(c.max_daily_loss_usdt)}$ · "
+            f"üst üste kayıp limiti {c.max_consecutive_losses} · min bakiye {g(c.min_equity_usdt)}$",
+            f"Funding limit %{g(c.funding_limit * 100)} · komisyon %{g(c.fee_rate * 100)} · kayma %{g(c.slippage_pct)}",
         ]
         self.notify("\n".join(lines))
 

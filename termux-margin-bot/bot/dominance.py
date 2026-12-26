@@ -16,6 +16,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from orion.features import dominance as DM  # saf python, ag/numpy yok
 
+from .fmt import g, num
+
 log = logging.getLogger("bot.dominance")
 
 RULE_OF = {"matris": "E041", "alt": "E042"}
@@ -117,8 +119,8 @@ def decide(cfg, st: Optional[Dict[str, Any]], side: str, symbol: str, now_ms: in
     return DM.allowed(rule, st.get("regime"), side, base_of(symbol))
 
 
-def _f(x, spec="+.2f", suf="") -> str:
-    return "—" if x is None else format(x, spec) + suf
+def _f(x, suf="", sign=True) -> str:
+    return "—" if x is None else num(x, 2, sign) + suf
 
 
 def text(cfg, st: Optional[Dict[str, Any]], now_ms: int) -> str:
@@ -133,8 +135,8 @@ def text(cfg, st: Optional[Dict[str, Any]], now_ms: int) -> str:
              f"Durum: <b>{reg or '—'}</b> {DM.REGIMES.get(reg, 'ölçü yok')}",
              f"BTC 24s: {_f(st.get('btc'), suf='%')} · alt sepeti 24s: {_f(st.get('alt'), suf='%')} "
              f"({st.get('n_alts', 0)} coin)",
-             f"Dominans vekili (BTC − alt): {_f(st.get('rel'), suf=' puan')} (bant ±{DM.DOM_BAND:g}; BTC bandı ±%{DM.BTC_BAND:g})",
-             f"Gerçek BTC.D (CoinGecko): {_f(st.get('btc_d'), '.2f', '%')} · 24s: {_f(st.get('btc_d_chg24'), suf=' puan')}",
+             f"Dominans vekili (BTC − alt): {_f(st.get('rel'), suf=' puan')} (bant ±{g(DM.DOM_BAND)}; BTC bandı ±%{g(DM.BTC_BAND)})",
+             f"Gerçek BTC.D (CoinGecko): {_f(st.get('btc_d'), '%', False)} · 24s: {_f(st.get('btc_d_chg24'), suf=' puan')}",
              f"Filtre: {mode}",
              f"<i>Ölçüm {age:.0f} dk önce. Karar vekille (geçmiş testle aynı tanım); gerçek BTC.D stablecoin payını da "
              "içerir, yalnız bilgi. Kâr garantisi yok.</i>"]

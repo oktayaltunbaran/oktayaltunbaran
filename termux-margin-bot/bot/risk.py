@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Callable, List, Optional
 
 from .config import Settings
+from .fmt import g, money, px, qty as qty_txt
 from .storage import Trade
 
 
@@ -93,27 +94,27 @@ def size_position(
         qty = 0.0
     if qty <= 0 or math.isnan(qty):
         raise RiskReject(
-            f"Hesaplanan miktar borsanın hassasiyetine göre 0'a yuvarlandı (nominal {notional_target:.2f} USDT)"
+            f"Hesaplanan miktar borsanın hassasiyetine göre 0'a yuvarlandı (nominal {money(notional_target)} USDT)"
         )
     notional = qty * contract_size * entry
     if min_amount is not None and qty < min_amount:
-        raise RiskReject(f"Miktar {qty} < borsa min {min_amount}")
+        raise RiskReject(f"Miktar {qty_txt(qty)} < borsa min {qty_txt(min_amount)}")
     if min_cost is not None and notional < min_cost:
         raise RiskReject(
-            f"Nominal {notional:.2f} USDT < borsa min {min_cost:g} USDT. "
-            f"Risk limiti ({cfg.risk_per_trade_usdt:g} USDT) bu sembol için çok düşük."
+            f"Nominal {money(notional)} USDT < borsa min {g(min_cost)} USDT. "
+            f"Risk limiti ({g(cfg.risk_per_trade_usdt)} USDT) bu sembol için çok düşük."
         )
 
     loss = notional * cost_frac
     # Yuvarlama sadece asagi oldugu icin loss <= risk olmali; yine de dogrula
     if loss > cfg.risk_per_trade_usdt * 1.0001:
-        raise RiskReject(f"Tahmini kayıp {loss:.2f} > risk limiti {cfg.risk_per_trade_usdt:g}")
+        raise RiskReject(f"Tahmini kayıp {money(loss)} > risk limiti {g(cfg.risk_per_trade_usdt)}")
 
     liq = liquidation_estimate(side, entry, cfg.leverage, cfg.maint_margin_rate)
     liq_dist = abs(entry - liq)
     if abs(entry - sl) >= 0.7 * liq_dist:
         raise RiskReject(
-            f"SL ({sl:.6g}) likidasyona ({liq:.6g}) çok yakın; stop likidasyondan önce çalışmayabilir"
+            f"SL ({px(sl)}) likidasyona ({px(liq)}) çok yakın; stop likidasyondan önce çalışmayabilir"
         )
 
     return SizePlan(
@@ -140,9 +141,8 @@ def size_fixed(
     min_cost: Optional[float],
     free_balance: Optional[float],
 ) -> SizePlan:
-    """Kullanici semasi: FIXED_MARGIN_USDT x LEVERAGE nominal; stop ve hedef fiyat
-    oranlari sabit (net 2.5$ zarar / net %25 ROI). Bakiye yetmezse nominal kuculur,
-    oranlar ayni kalir (zarar/kar orantili kuculur)."""
+    """Kullanici semasi: FIXED_MARGIN_USDT x LEVERAGE nominal; stopta net SL_LOSS_USDT zarar, hedefte marjinin net
+    %TP_ROI_PCT'si kar. Bakiye yetmezse nominal kuculur ama dolar tutarlari ayni kalir (stop ve hedef uzaklasir)."""
     if entry <= 0 or contract_size <= 0:
         raise RiskReject("Geçersiz fiyat/kontrat verisi")
     slf, tpf = cfg.fixed_fracs()
@@ -158,12 +158,12 @@ def size_fixed(
     except Exception:  # noqa: BLE001
         qty = 0.0
     if qty <= 0 or math.isnan(qty):
-        raise RiskReject(f"Bakiye/hassasiyet nedeniyle miktar 0 (hedef nominal {target:.2f} USDT)")
+        raise RiskReject(f"Bakiye/hassasiyet nedeniyle miktar 0 (hedef nominal {money(target)} USDT)")
     notional = qty * contract_size * entry
     if min_amount is not None and qty < min_amount:
-        raise RiskReject(f"Miktar {qty} < borsa min {min_amount}")
+        raise RiskReject(f"Miktar {qty_txt(qty)} < borsa min {qty_txt(min_amount)}")
     if min_cost is not None and notional < min_cost:
-        raise RiskReject(f"Nominal {notional:.2f} USDT < borsa min {min_cost:g} USDT")
+        raise RiskReject(f"Nominal {money(notional)} USDT < borsa min {g(min_cost)} USDT")
     # Stop/hedef GERCEK nominale gore: net zarar tam SL_LOSS_USDT, net kar en az
     # FIXED_MARGIN_USDT * TP_ROI_PCT (bakiye/komisyon nedeniyle nominal biraz kucuk olsa bile)
     cost = notional * (2 * cfg.fee_rate + cfg.slippage_pct / 100)
@@ -222,12 +222,12 @@ def check_guards(
         return GuardState(False, "Bot duraklatıldı (/devam ile sürdürün)")
     if equity is not None and equity < cfg.min_equity_usdt:
         return GuardState(
-            False, f"Bakiye {equity:.2f} < MIN_EQUITY_USDT {cfg.min_equity_usdt:g}: işlem durduruldu"
+            False, f"Bakiye {money(equity)} < MIN_EQUITY_USDT {g(cfg.min_equity_usdt)}: işlem durduruldu"
         )
     from .views import day_pnl as _day_pnl, loss_streak  # panel ile ayni hesap (P4)
     day_pnl = _day_pnl(closed_today)
     if day_pnl <= -cfg.max_daily_loss_usdt:
-        return GuardState(False, f"Günlük kayıp limiti doldu ({day_pnl:.2f} USDT). Türkiye saatiyle 03:00'te sıfırlanır")
+        return GuardState(False, f"Günlük kayıp limiti doldu ({money(day_pnl)} USDT). Türkiye saatiyle 03:00'te sıfırlanır")
     streak = loss_streak(recent_closed)
     if streak >= cfg.max_consecutive_losses:
         return GuardState(False, f"Üst üste {streak} kayıp: bot otomatik duraklatıldı (/devam)")

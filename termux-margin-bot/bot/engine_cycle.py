@@ -14,7 +14,7 @@ from dashboard.api import analysis_to_dict
 from . import dominance, fmt, views
 from .clock import now_ms
 from .coins import RISKY
-from .exchanges import MarketSnapshot, closed_candles, resolve_perp
+from .exchanges import MarketSnapshot, asof, closed_candles, resolve_perp
 from .risk import RiskReject, size_fixed, size_position
 from .strategy import Analysis
 from .telegram_api import esc
@@ -57,8 +57,10 @@ class CycleMixin:
     VOLUME_REFRESH_S = 1800
 
     def venue(self, symbol: str) -> str:
-        """Coinin mum/fiyat alinacagi borsa (EXEC_EXCHANGE'de varsa her zaman orasi)."""
-        return self.venues.venue(symbol)
+        """Coinin mum/fiyat alinacagi borsa (EXEC_EXCHANGE'de varsa her zaman orasi). Acik islem acildigi borsada kalir:
+        coin listeden duserse ya da sonradan baska borsada listelenirse (orada yeterli mum yok) islem yonetimsiz kalmaz."""
+        ex = self.storage.open_exchange(symbol, self.broker.mode)
+        return ex if ex in self.md.swap else self.venues.venue(symbol)
 
     def _volume_symbols(self) -> List[str]:
         """SYMBOLS=VOLn / ALL: Binance+OKX+Bybit USDT vadeli ciftlerinin birlesimi; toplam 24s
@@ -76,7 +78,7 @@ class CycleMixin:
     # ------------------------------------------------------------ analysis
     def analyze_symbol(self, symbol: str, record_oi: bool = False, with_market: bool = True):
         raw = self.md.ohlcv(self.venue(symbol), symbol, self.cfg.timeframe, limit=max(1000, self.strategy.min_bars + 10))
-        candles = closed_candles(raw, self.cfg.timeframe_ms)
+        candles = closed_candles(raw, self.cfg.timeframe_ms, asof(self.md, self.venue(symbol), symbol, self.cfg.timeframe))
         if not with_market:
             # Hizli tarama: yalnizca mumlar. Sinyal cikarsa cagiran taraf piyasa verisiyle tekrar degerlendirir.
             return self.strategy.analyze(symbol, candles, None, None, require_market=False), None, None
@@ -145,21 +147,60 @@ class CycleMixin:
     def run_cycle(self) -> None:
         """Bir tarama turu. Nasil biterse bitsin (tamam, ag yok, kapatma istegi, hata) turda bakilamayan acik islemleri
         `manage_due` ustlenir."""
+        if not self._clock_ok():
+            return
         self._tour_bar = self._closed_bar()
         if self.locked:  # canli, anahtar yok: tur atlanir; kasa acilinca acik islemlere yine `manage_due` bakar
             return
+        cand: List[tuple] = []  # bulunan, henuz acilmasi denenmemis sinyaller
         try:
-            self._tour()
+            self._tour(cand)
+        except Exception:
+            # Beklenmeyen hata: bakilamayan coinler bu mumu kaybetmesin; sinyal taze sayildigi surece yeniden denenir
+            if now_ms() - self._tour_bar - self.cfg.timeframe_ms <= self.cfg.timeframe_ms // 4:
+                self.next_cycle_ms = now_ms() + 120_000
+            raise
         finally:
             self._tour_left = set()
+            # Tur yarida kaldiysa (kapatma, ag yok, hata) bu sinyallerin "mum islendi" isaretini sil ki devam turunda /
+            # yeniden baslatmada (hala tazeyse) tekrar degerlendirilsin.
+            for an, _, _ in cand:
+                self.storage.set(f"last_bar:{an.symbol}", None)
 
-    def _tour(self) -> None:
+    CLOCK_TOLERANCE_S = 60
+
+    def _clock_ok(self) -> bool:
+        """Mumun kapandigina telefon saatiyle karar verilir. Saat ileriyse kapanmamis mumla islem yapilir; geriyse
+        simulasyon giristen onceki fiyatlara bakar. 60 sn'ye kadar sapmada mumun borsada da kapanmasi beklenir;
+        fazlasinda tur atlanir ve haber verilir."""
+        ahead = self.md.clock_ahead(self.cfg.exec_exchange) if hasattr(self.md, "clock_ahead") else None
+        if ahead is None:
+            if self._clock_bad:
+                self.next_cycle_ms = now_ms() + 120_000
+            return not self._clock_bad
+        bad = abs(ahead) > self.CLOCK_TOLERANCE_S
+        if bad != self._clock_bad:
+            self._clock_bad = bad
+            self.notify(f"🕰 <b>Telefonun saati yanlış</b>: borsa saatinden {fmt.dur(int(abs(ahead) * 1000))} "
+                        f"{'ileride' if ahead > 0 else 'geride'}. Yanlış saatle mumun kapandığı anlaşılamaz: tarama durdu, "
+                        "yeni işlem açılmaz. Android Ayarlar → Tarih ve saat → otomatik saati açın; bot 2 dakikada bir "
+                        "yeniden bakar." if bad else "🕰 Telefonun saati düzeldi; tarama sürüyor.")
+        if bad:
+            log.warning("telefon saati borsadan %.0f sn sapmis, tur atlandi", ahead)
+            self.next_cycle_ms = now_ms() + 120_000
+            return False
+        early = ahead * 1000 - (now_ms() - self._closed_bar() - self.cfg.timeframe_ms)
+        if early > 0:
+            self.next_cycle_ms = now_ms() + int(early) + 2000
+            return False
+        return True
+
+    def _tour(self, cand: List[tuple]) -> None:
         cfg = self.cfg
         if getattr(self.broker, "reset_pending", False):
             note = self.broker.apply_pending_reset()
             if note:
                 self.notify("ℹ️ " + esc(note))
-        cand: List[tuple] = []
         summary: List[str] = []
         bar_close_limit = cfg.timeframe_ms // 4  # mum kapanisindan sonra en fazla 30 dk (2s icin)
         t_start = time.time()
@@ -178,15 +219,12 @@ class CycleMixin:
                 elif cand:
                     log.info("hizli giris: %d hazir coinden %d sinyal, %.1f sn", fast_n, len(cand), time.time() - t_start)
                     self._open_candidates(cand)
-                    cand = []
+                    cand.clear()
             if self.running:
                 self._wait_prefetch(futs.get(sym))
             if not self.running:
-                # Kapatma istendi (sv restart / TERM): yuzlerce coinlik turu bitirmeyi bekleme; bu turda
-                # bulunan ama acilmamis sinyallerin "islendi" isaretini sil ki yeniden baslatmada (hala
-                # tazeyse) tekrar degerlendirilsin. Kapanirken yeni islem acilmaz.
-                for an, _, _ in cand:
-                    self.storage.set(f"last_bar:{an.symbol}", None)
+                # Kapatma istendi (sv restart / TERM): yuzlerce coinlik turu bitirmeyi bekleme. Kapanirken yeni
+                # islem acilmaz; bulunan sinyaller yeniden baslatmada islenir (run_cycle isaretlerini siler).
                 self.live = {**self.live, "cycle_progress": None}
                 self._cancel_prefetch()
                 log.info("tur %d/%d coinde durduruldu (kapatma istegi)", i, len(syms))
@@ -236,7 +274,7 @@ class CycleMixin:
             age = now_ms() - (an.bar_ts + cfg.timeframe_ms)
             fresh = age <= bar_close_limit
             summary.append(
-                f"{esc(sym)}: {fmt.px(an.close)} · {an.bias} · RSI {an.rsi:.0f} · ADX {an.adx:.0f}"
+                f"{esc(sym)}: {fmt.px(an.close)} · {an.bias} · RSI {fmt.num(an.rsi, 0)} · ADX {fmt.num(an.adx, 0)}"
                 + (f" → {fmt.side_label(an.signal.side)}" if an.signal else "")
             )
             self.storage.log_signal(sym, an.signal.side if an.signal else None, "analyzed",
@@ -253,9 +291,7 @@ class CycleMixin:
             elif an.signal and not fresh:
                 log.info("%s sinyali bayat (mum %ss once kapandi), atlandi", sym, age // 1000)
 
-        if not self.running:  # son coinde gelen kapatma: yine islem acma, sinyali koru
-            for an, _, _ in cand:
-                self.storage.set(f"last_bar:{an.symbol}", None)
+        if not self.running:  # son coinde gelen kapatma: yine islem acma
             self.live = {**self.live, "cycle_progress": None}
             return
         self.live = {**self.live, "analyses": analyses or self.live.get("analyses", {}),
@@ -265,6 +301,7 @@ class CycleMixin:
         self._addon_call("tick")  # F1b golge: yalniz olcer
         self._dominance_tick(syms)
         self._open_candidates(cand)
+        cand.clear()
         self._tol_tick(syms)  # E044 golge: gercek islemler acildiktan SONRA, yalniz olcer
 
     def _fast_first(self, syms: List[str]) -> tuple:
@@ -352,7 +389,11 @@ class CycleMixin:
         for k, (an, snap, oi) in enumerate(cand[:slots]):
             if k and self.cfg.is_live:
                 self._cycle_monitor()  # canlida her acilis saniyeler surer; oncekiler izlemesiz kalmaz
-            self.handle_signal(an, snap, oi)
+            try:
+                self.handle_signal(an, snap, oi)
+            except Exception as e:  # noqa: BLE001 - bir sinyalin hatasi sonrakileri dusurmesin
+                self.storage.log_signal(an.symbol, an.signal.side, "open_failed", type(e).__name__)
+                self.notify_error(f"sinyal {an.symbol}", e)
 
     # ------------------------------------------------------------ paralel mum on-cekimi
     def _start_prefetch(self, syms: List[str]) -> Dict[str, Any]:
@@ -414,11 +455,10 @@ class CycleMixin:
         """BTC + BTC.D durumu (vekil botun mum onbelleginden, ek borsa istegi yok; gercek BTC.D CoinGecko'dan turda
         bir, yalniz run() icinde). Hata islemi asla durdurmaz; durum yoksa filtre uygulanmaz."""
         try:
-            from .exchanges import closed_candles
             cache = getattr(self.md, "_candles", None) or {}
             tf = self.cfg.timeframe
-            candles = {s: closed_candles(list(cache.get((self.venue(s), s, tf)) or []), self.cfg.timeframe_ms)
-                       for s in syms}
+            candles = {s: closed_candles(list(cache.get((self.venue(s), s, tf)) or []), self.cfg.timeframe_ms,
+                                         asof(self.md, self.venue(s), s, tf)) for s in syms}
             dominance.update(self.storage, candles, self.cfg.timeframe_ms, now_ms(), self.dom_http)
         except Exception as e:  # noqa: BLE001
             log.warning("dominans olcumu: %s", e)

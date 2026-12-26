@@ -6,7 +6,9 @@ Ortam degiskenleri (os.environ) .env'deki degerleri EZER.
 
 from __future__ import annotations
 
+import math
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -27,8 +29,7 @@ class ConfigError(ValueError):
 
 def parse_env_file(path: Path) -> Dict[str, str]:
     """KEY=VALUE satirlari. ``#`` ile baslayan satirlar ve bos satirlar atlanir.
-    Degerin etrafindaki tek/cift tirnaklar soyulur. Satir sonu yorumlarina
-    (tirnaksiz degerde `` #``) izin verilir."""
+    Degerin etrafindaki tek/cift tirnaklar soyulur. Satir sonu yorumlarina (`` #``) izin verilir."""
     data: Dict[str, str] = {}
     if not path.exists():
         return data
@@ -43,8 +44,9 @@ def parse_env_file(path: Path) -> Dict[str, str]:
         key, val = line.split("=", 1)
         key = key.strip()
         val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
-            val = val[1:-1]
+        quoted = re.fullmatch(r"""(["'])(.*?)\1(\s*#.*)?""", val)
+        if quoted:
+            val = quoted[2]
         elif " #" in val:
             val = val.split(" #", 1)[0].rstrip()
         data[key] = val
@@ -341,6 +343,18 @@ class Settings:
             errs.append("EMA_FAST < EMA_MID < EMA_SLOW olmalı")
         if self.watchdog_min != 0 and not (5 <= self.watchdog_min <= 120):
             errs.append("WATCHDOG_MIN 0 (kapalı) veya 5..120 olmalı")
+        if self.max_consecutive_losses < 1:
+            errs.append("MAX_CONSECUTIVE_LOSSES en az 1 olmalı")
+        if self.confirm_timeout_min < 1:
+            errs.append("CONFIRM_TIMEOUT_MIN en az 1 olmalı")
+        if not (0 <= self.candle_close_delay_sec <= 300):
+            errs.append("CANDLE_CLOSE_DELAY_SEC 0..300 olmalı")
+        if min(self.fee_rate, self.slippage_pct, self.maint_margin_rate, self.volume_min_usd) < 0:
+            errs.append("FEE_RATE, SLIPPAGE_PCT, MAINT_MARGIN_RATE ve VOLUME_MIN_USD negatif olamaz")
+        if min(self.ema_fast, self.rsi_len, self.atr_len, self.adx_len) < 1:
+            errs.append("EMA_FAST, RSI_LEN, ATR_LEN ve ADX_LEN en az 1 olmalı")
+        if min(self.universe_refresh_min, self.meme_refresh_min, self.security_ttl_min) < 1:
+            errs.append("UNIVERSE_REFRESH_MIN, MEME_REFRESH_MIN ve SECURITY_TTL_MIN en az 1 olmalı (istek limiti)")
         if self.monitor_interval_sec < 10:
             errs.append("MONITOR_INTERVAL_SEC >= 10 olmalı (rate-limit)")
         if self.is_live and not self.vault_file.exists():  # kasa varsa anahtarlar acilista cozulur
@@ -447,20 +461,16 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
             s.data_exchanges = [x.strip().lower() for x in raw["DATA_EXCHANGES"].split(",") if x.strip()]
         if raw.get("SYMBOLS"):
             val = raw["SYMBOLS"].strip().upper()
+            auto = re.fullmatch(r"(VOL|TOP)(\d*)", val)  # tam eslesme: 'VOLT/USDT,...' sabit listedir
             if val == "ALL":  # uc borsadaki tum USDT vadeli ciftler (VOLUME_MIN_USD ustu)
                 s.auto_symbols = True
                 s.volume_symbols = True
                 s.volume_count = 1000
-            elif val.startswith("VOL"):
+            elif auto:
                 s.auto_symbols = True
-                s.volume_symbols = True
-                if val[3:].isdigit():
-                    s.volume_count = int(val[3:])
-            elif val.startswith("TOP"):
-                s.auto_symbols = True
-                s.volume_symbols = False
-                if val[3:].isdigit():
-                    s.universe_size = int(val[3:])
+                s.volume_symbols = auto[1] == "VOL"
+                if auto[2]:
+                    setattr(s, "volume_count" if s.volume_symbols else "universe_size", int(auto[2]))
             else:
                 s.auto_symbols = False
                 s.volume_symbols = False
@@ -472,7 +482,10 @@ def load_settings(env_path: Optional[Path] = None, validate: bool = True) -> Set
         s.coingecko_api_key = raw.get("COINGECKO_API_KEY", "").strip()
         for env, attr in _FLOAT_FIELDS.items():
             if env in raw and raw[env] != "":
-                setattr(s, attr, float(raw[env]))
+                v = float(raw[env])
+                if not math.isfinite(v):  # nan hicbir sinira takilmaz: kayip limiti sessizce kapanirdi
+                    raise ValueError(f"{env}={raw[env]}")
+                setattr(s, attr, v)
         for env, attr in _INT_FIELDS.items():
             if env in raw and raw[env] != "":
                 setattr(s, attr, int(raw[env]))

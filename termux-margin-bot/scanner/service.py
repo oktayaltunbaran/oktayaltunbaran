@@ -22,7 +22,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from bot.exchanges import closed_candles, resolve_perp
+from bot.exchanges import closed_candles, funding_8h, resolve_perp
+from bot.venues import quote_volume
 
 from . import scorecard
 from .detectors import BEAR, BULL, Params, detect_all, funding_hit, oi_hit
@@ -75,7 +76,7 @@ class Scanner:
             for sym, t in tick.items():
                 if not sym.endswith("/USDT:USDT"):
                     continue
-                qv = float(t.get("quoteVolume") or 0)
+                qv = quote_volume(t)
                 pairs.append({"symbol": sym.split(":")[0], "qv": qv, "last": t.get("last"),
                               "change_24h": t.get("percentage")})
             total = len(pairs)
@@ -90,11 +91,9 @@ class Scanner:
             funding: Dict[str, float] = {}
             try:
                 for sym, f in ex.fetch_funding_rates().items():
-                    r = f.get("fundingRate")
-                    if r is None or not sym.endswith("/USDT:USDT"):
-                        continue
-                    hours = float(str(f.get("interval") or "8h").rstrip("h") or 8)
-                    funding[sym.split(":")[0]] = float(r) * 8.0 / hours
+                    r = funding_8h(ex, f, sym)[0]
+                    if r is not None and sym.endswith("/USDT:USDT"):
+                        funding[sym.split(":")[0]] = r
             except Exception as e:  # noqa: BLE001
                 log.info("tarayici funding: %s", e)
 
@@ -234,12 +233,13 @@ class Scanner:
 
 
 def alert_text(rows: List[Dict[str, Any]], tf: str, n_total: int) -> str:
+    from bot.fmt import num
     from bot.telegram_api import esc
 
     lines = [f"🔍 <b>Tarayıcı</b> · {esc(tf)} · {n_total} güçlü bulgu"]
     for r in rows:
         arrow = "🟢" if r["bias"] == BULL else "🔴" if r["bias"] == BEAR else "⚪"
         labels = ", ".join(esc(h["label"]) for h in r["hits"][:4])
-        lines.append(f"{arrow} <b>{esc(r['symbol'].split('/')[0])}</b> skor {r['score']:.1f} · {labels}")
+        lines.append(f"{arrow} <b>{esc(r['symbol'].split('/')[0])}</b> skor {num(r['score'], 1)} · {labels}")
     lines.append("<i>Tarayıcı bulguları işlem sinyali değildir; ayrıntı: /tara veya panel.</i>")
     return "\n".join(lines)

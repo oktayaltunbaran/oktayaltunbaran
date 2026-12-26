@@ -9,8 +9,9 @@ from typing import Dict, List, Optional
 import ccxt
 
 from . import fmt
-from .clock import now_ms
+from .clock import elapsed, now_ms
 from .execution import EntryPending, ExecutionError, LiveBroker, UnprotectedPosition
+from .logger import scrub
 from .risk import RiskReject, fixed_tp_frac, implied_tp_roi
 from .storage import Trade
 from .strategy import Analysis
@@ -125,9 +126,9 @@ class TradesMixin:
             d = 1 if s.side == "long" else -1
             drift_r = d * (price - s.entry_ref) / s.sl_dist
             if drift_r > 0.5:
-                raise RiskReject(f"Fiyat sinyalden bu yana lehte {drift_r:.2f}R kaçtı; R:R bozuldu")
+                raise RiskReject(f"Fiyat sinyalden bu yana lehte {fmt.num(drift_r)}R kaçtı; R:R bozuldu")
             if drift_r < -0.5:
-                raise RiskReject(f"Fiyat sinyalden bu yana aleyhte {drift_r:.2f}R gitti; kurulum bozuldu")
+                raise RiskReject(f"Fiyat sinyalden bu yana aleyhte {fmt.num(drift_r)}R gitti; kurulum bozuldu")
             plan = self.plan_for(s.symbol, s.side, s.sl_dist, entry=price)
             if self.cfg.fixed:
                 sl_dist, tp_dist = abs(plan.entry - plan.sl), abs(plan.tp - plan.entry)
@@ -291,7 +292,7 @@ class TradesMixin:
     def monitor_tick(self) -> None:
         """Acik pozisyonlari en gec MONITOR_INTERVAL_SEC'te bir izler. Ana donguden ve tarama turunun icinden (coin
         aralarinda, mum beklerken) cagrilir; tur dakikalarca sursa da stop bekcisi ve simulasyon izleme durmaz."""
-        if self.locked or time.time() - self.last_monitor < self.cfg.monitor_interval_sec:
+        if self.locked or elapsed(self.last_monitor) < self.cfg.monitor_interval_sec:
             return
         self.last_monitor = time.time()
         self.monitor()
@@ -305,16 +306,16 @@ class TradesMixin:
             self.mark_alive()  # cok pozisyonda ag zaman asimlari bekciyi yaniltmasin
             if t.mode != self.broker.mode:
                 continue
-            try:
+            try:  # bir islemin hatasi (kapanisini kaydetmek dahil) digerlerinin izlenmesini durdurmaz
                 st = self.broker.check(t)
+                for n in st.notes:
+                    self.notify(esc(n))
+                if not st.open:
+                    self.finalize(t, st.exit_price, st.exit_reason or "?")
+                    self._lock_soon(st)
+                    continue
             except Exception as e:  # noqa: BLE001
                 self.notify_error(f"izleme {t.symbol}", e)
-                continue
-            for n in st.notes:
-                self.notify(esc(n))
-            if not st.open:
-                self.finalize(t, st.exit_price, st.exit_reason or "?")
-                self._lock_soon(st)
                 continue
             if t.tp <= 0:  # iz suren (supertrend) islem: stop/cikis mum kapanisinda yonetilir
                 self.storage.update_trade(t)
@@ -359,8 +360,9 @@ class TradesMixin:
         t.pnl_usdt = pnl
         t.fees_usdt = fees
         t.exit_reason = reason
-        self.storage.update_trade(t)
-        self.broker.on_closed(t)
+        with self.storage.atomic():  # islem kaydi + simulasyon bakiyesi birlikte: surec arada oldurulurse K/Z kaybolmasin
+            self.storage.update_trade(t)
+            self.broker.on_closed(t)
         self.notify(fmt.trade_close_text(t))
         guard, eq = self.guards()
         if not guard.allowed:
@@ -378,8 +380,8 @@ class TradesMixin:
         if p is None:
             return False, "Bu sinyal artık geçerli değil (onaylandı, geçildi veya süresi doldu)."
         an: Analysis = p["an"]
-        if time.time() - p["created"] > self.cfg.confirm_timeout_min * 60:
-            self.storage.log_signal(an.symbol, an.signal.side, "expired")
+        if elapsed(p["created"]) > self.cfg.confirm_timeout_min * 60:
+            self._expired(p)
             return False, "Onay süresi dolmuş."
         if p.get("msg_id"):
             self.tg.edit(p["msg_id"], f"⏳ {esc(an.symbol)} {an.signal.side} onaylandı, emir gönderiliyor…")
@@ -398,12 +400,14 @@ class TradesMixin:
 
     def expire_pending(self) -> None:
         lim = self.cfg.confirm_timeout_min * 60
-        for pid in [k for k, v in self.pending.items() if time.time() - v["created"] > lim]:
-            p = self.pending.pop(pid)
-            an = p["an"]
-            self.storage.log_signal(an.symbol, an.signal.side, "expired")
-            if p.get("msg_id"):
-                self.tg.edit(p["msg_id"], f"⌛ {esc(an.symbol)} {an.signal.side} sinyalinin onay süresi doldu.")
+        for pid in [k for k, v in self.pending.items() if elapsed(v["created"]) > lim]:
+            self._expired(self.pending.pop(pid))
+
+    def _expired(self, p: dict) -> None:
+        an: Analysis = p["an"]
+        self.storage.log_signal(an.symbol, an.signal.side, "expired")
+        if p.get("msg_id"):
+            self.tg.edit(p["msg_id"], f"⌛ {esc(an.symbol)} {an.signal.side} sinyalinin onay süresi doldu.")
 
     def _closable(self) -> List[Trade]:
         """Bu modda (paper/live) kapatilabilecek acik islemler; baska moddakiler bu broker'la kapatilamaz."""
@@ -430,7 +434,7 @@ class TradesMixin:
         except Exception as e:  # noqa: BLE001
             log.exception("kapatma %s", t.symbol)
             errs = (self.live.get("errors") or [])[-19:] + [{"ts": now_ms(), "where": f"kapatma {t.symbol}",
-                                                              "msg": f"{type(e).__name__}: {str(e)[:200]}"}]
+                                                              "msg": scrub(f"{type(e).__name__}: {str(e)}")[:200]}]
             self.live = {**self.live, "errors": errs}
             return False, f"{type(e).__name__}: {str(e)[:150]}", 0.0
 
@@ -476,7 +480,7 @@ class TradesMixin:
             "🚨 <b>ACİL DURDURMA</b>\n⏸ Yeni işlemler durduruldu · 🖐 oto işlem kapatıldı · "
             f"{n_pending} bekleyen onay iptal edildi"
             + (f"\n{open_before - left}/{open_before} pozisyon kapatıldı" if close_all else
-               f"\nAçık pozisyonlar ({open_before}) borsadaki stop emirleriyle korunuyor")
+               f"\nAçık pozisyonlar ({open_before}) {fmt.guarded_by(self.broker.mode)}")
             + ("\n⚠️ Kapatılamayan pozisyon var, borsayı kontrol edin!" if close_all and left else "")
             + (f"\n⏳ {waiting} giriş emrinin sonucu bekleniyor; pozisyon çıkarsa hemen kapatılacak" if waiting else "")
             + "\nSürdürmek için: /devam"

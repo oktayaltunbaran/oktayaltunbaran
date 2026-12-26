@@ -22,6 +22,7 @@ import sqlite3
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from .fmt import g, num
 from .risk import realized_pnl
 
 log = logging.getLogger("bot.addon_shadow")
@@ -39,12 +40,12 @@ def enabled_for(cfg) -> bool:
 
 def cache_source(md, venue: Callable[[str], str], cfg) -> Callable[[str], List[list]]:
     """Botun zaten cektigi 2s mumlar (MarketData._candles onbellegi): EK AG ISTEGI YOK. Onbellekte yoksa bos."""
-    from .exchanges import closed_candles
+    from .exchanges import asof, closed_candles
 
     def get(symbol: str) -> List[list]:
-        cache = getattr(md, "_candles", None) or {}
-        raw = cache.get((venue(symbol), symbol, cfg.timeframe)) or []
-        return closed_candles(list(raw), cfg.timeframe_ms)
+        cache, v = getattr(md, "_candles", None) or {}, venue(symbol)
+        raw = cache.get((v, symbol, cfg.timeframe)) or []
+        return closed_candles(list(raw), cfg.timeframe_ms, asof(md, v, symbol, cfg.timeframe))
     return get
 
 
@@ -203,7 +204,7 @@ def summary(conn: sqlite3.Connection, risk: float = 21.0, now_ms: Optional[int] 
            f"boşluk {gaps}, tetiklenmeyen işlem {no_trig}, tetik bekleyen açık işlem {waiting}"]
     if ready(conn, now):
         tot = sum(r["pnl"] or 0.0 for r in closed) / risk
-        out.append(f"TEK BAKIŞ hazır: toplam {tot:+.2f}R, ortalama {tot / len(closed):+.3f}R (1R = {risk:g} $); "
+        out.append(f"TEK BAKIŞ hazır: toplam {num(tot, 2, True)}R, ortalama {num(tot / len(closed), 3, True)}R (1R = {g(risk)} $); "
                    "karar için GA orion tarafında bir kez hesaplanır")
     else:
         out.append(f"hazırlık {len(closed)}/{READY_N} kapanan, {min(days, READY_DAYS)}/{READY_DAYS} gün")

@@ -5,13 +5,15 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Iterable, List, Optional
+from typing import TYPE_CHECKING, Iterable, List, Optional
 
-from .exchanges import MarketSnapshot
-from .risk import SizePlan
-from .storage import Trade
-from .strategy import Analysis
 from .telegram_api import esc
+
+if TYPE_CHECKING:  # calisirken bagimsiz: strateji, risk ve emir katmanlari da sayilarini buradan bicimler
+    from .exchanges import MarketSnapshot
+    from .risk import SizePlan
+    from .storage import Trade
+    from .strategy import Analysis
 
 
 # ---------------------------------------------------------------- Turkce sayi bicimi
@@ -83,6 +85,16 @@ def g(v: Optional[float]) -> str:
     return _strip(num(v, 4)) if v is not None else "—"
 
 
+def qty(v: Optional[float]) -> str:
+    """Miktar (coin adedi): 375000 -> '375.000', 0.0123 -> '0,0123' (3e+06 gibi yazilmaz)."""
+    return _strip(px(v))
+
+
+def guarded_by(mode: str) -> str:
+    """Yeni islem dururken / bot kapaliyken acik islemlerin stopunu kim izler."""
+    return "borsadaki stop emirleriyle korunuyor" if mode == "live" else "bot tarafından izlenmeye devam ediyor (simülasyon)"
+
+
 TR_TZ = timezone(timedelta(hours=3))  # Turkiye UTC+3 (yaz saati yok). Hesaplar UTC kalir; yalniz gosterim.
 
 
@@ -150,7 +162,7 @@ def analysis_text(an: Analysis, snap: Optional[MarketSnapshot], oi_change: Optio
         f"<b>{esc(an.symbol)}</b> · {tf} · {ts_str(an.bar_ts)} mumu",
         f"Fiyat <code>{px(an.close)}</code> · {bias}",
         f"EMA21 {px(an.ema_fast)} · EMA50 {px(an.ema_mid)} · EMA200 {px(an.ema_slow)}",
-        f"RSI {an.rsi:.1f} · ADX {an.adx:.1f} · ATR {pct(an.atr_pct, 2, False)}",
+        f"RSI {num(an.rsi, 1)} · ADX {num(an.adx, 1)} · ATR {pct(an.atr_pct, 2, False)}",
     ]
     if an.checks:
         lines.append("")
@@ -192,8 +204,7 @@ def plan_block(pl) -> list:
     ]
     if pl.waiting_for:
         lines.append("Beklenen: " + "; ".join(esc(w) for w in pl.waiting_for))
-    lines.append("<i>Koşullar oluşunca bot sinyal verir; oto modda kendisi girer, "
-                 "stop/hedef borsaya konur.</i>")
+    lines.append("<i>Koşullar oluşunca bot sinyal verir; oto modda kendisi girer.</i>")
     return lines
 
 
@@ -215,9 +226,9 @@ def signal_text(
     ]
     if plan.tp > 0:
         rr = abs(plan.tp - plan.entry) / abs(plan.entry - plan.sl)
-        lines.append(f"Hedef  <code>{px(plan.tp)}</code>  ({pct(tp_pct)})  R:R 1:{rr:.1f}")
+        lines.append(f"Hedef  <code>{px(plan.tp)}</code>  ({pct(tp_pct)})  R:R 1:{num(rr, 1)}")
         if cfg.fixed:
-            lines.append(f"Sabit şema: hedefte +%{cfg.tp_roi_pct:g} ROI · stopta -{cfg.sl_loss_usdt:g}$ (net)")
+            lines.append(f"Sabit şema: hedefte +%{g(cfg.tp_roi_pct)} ROI · stopta -{g(cfg.sl_loss_usdt)}$ (net)")
     else:
         lines += [
             "Stop takibi: her 2s kapanışta Supertrend çizgisine (lehte) taşınır",
@@ -232,14 +243,14 @@ def signal_text(
     ]
     if plan.capped_by_leverage:
         lines.append("<i>Nominal, kaldıraç/bakiye tavanına göre sınırlandı.</i>")
-    lines.append(f"RSI {an.rsi:.1f} · ADX {an.adx:.1f} · ATR {pct(an.atr_pct, 2, False)}")
+    lines.append(f"RSI {num(an.rsi, 1)} · ADX {num(an.adx, 1)} · ATR {pct(an.atr_pct, 2, False)}")
     lines.append("")
     lines += market_block(snap, oi_change)
     for n in an.notes:
         lines.append(f"ℹ️ {esc(n)}")
     if expires_min:
         lines.append(
-            f"\n⏳ Onay süresi {expires_min} dk. Fiyat girişten 0.5R'den fazla uzaklaşırsa sinyal geçersiz olur."
+            f"\n⏳ Onay süresi {expires_min} dk. Fiyat girişten 0,5R'den fazla uzaklaşırsa sinyal geçersiz olur."
         )
     return "\n".join(lines)
 
@@ -249,11 +260,11 @@ def trade_open_text(t: Trade, broker_name: str) -> str:
         [
             f"✅ <b>Pozisyon açıldı</b> · {side_label(t.side)} {esc(t.symbol)}",
             f"<i>{esc(broker_name)}</i>",
-            f"Giriş <code>{px(t.entry_price)}</code> · Miktar {t.base_qty:g}",
+            f"Giriş <code>{px(t.entry_price)}</code> · Miktar {qty(t.base_qty)}",
             f"Stop <code>{px(t.sl)}</code> · "
             + (f"Hedef <code>{px(t.tp)}</code>" if t.tp > 0 else "Çıkış: Supertrend dönüşü (iz süren stop)"),
             f"Likid. <code>{px(t.liq_price)}</code> · Nominal {money(t.notional_usdt)} USDT",
-            "Stop borsada (sunucu taraflı) tanımlı.",
+            "Stop borsada (sunucu taraflı) tanımlı." if t.mode == "live" else "Simülasyon: borsada emir yok, stopu bot izler.",
         ]
     )
 
@@ -291,11 +302,9 @@ def action_text(action: str, detail: object = None) -> str:
 
 
 def trade_close_text(t: Trade) -> str:
+    from .views import r_mult as _r  # panel ile ayni hesap
     icon = "🟩" if (t.pnl_usdt or 0) >= 0 else "🟥"
-    r_mult = None
-    risk = abs(t.entry_price - t.initial_sl) * t.base_qty
-    if risk > 0 and t.pnl_usdt is not None:
-        r_mult = t.pnl_usdt / risk
+    r_mult = _r(t, t.pnl_usdt)
     return "\n".join(
         [
             f"{icon} <b>Pozisyon kapandı</b> · {esc(exit_text(t.exit_reason))} · {side_label(t.side)} {esc(t.symbol)}",
@@ -338,7 +347,7 @@ def st_plan_block(pl) -> list:
         f"Tetik  : 2s mum <code>{px(pl.trigger)}</code> {where} kapanırsa "
         f"(fiyattan %{num(abs(pl.distance_pct))} uzakta)",
         "Giriş  : tetik mumunun kapanışı (piyasa emri)",
-        f"Stop   : ≈ <code>{px(pl.sl)}</code> ({pct(sl_pct)}) · borsada durur",
+        f"Stop   : ≈ <code>{px(pl.sl)}</code> ({pct(sl_pct)})",
         "Stop takibi: her 2s kapanışta yeni Supertrend çizgisine (yalnızca lehte) taşınır",
         "Çıkış  : 2s mum Supertrend'in ters tarafında kapanınca (sabit hedef yok, kazanan koşar)",
     ]
@@ -361,7 +370,7 @@ def summary_text(rows, tf: str) -> str:
         elif an.plan and an.plan.trigger is not None:
             pl = an.plan
             op = ">" if pl.side == "long" else "<"
-            nxt = f"{pl.side.upper():<5} {op} {px(pl.trigger)} ({pl.distance_pct:+.1f}%)"
+            nxt = f"{pl.side.upper():<5} {op} {px(pl.trigger)} ({pct(pl.distance_pct, 1)})"
             if pl.waiting_for:
                 nxt += " *"
         elif an.plan:
@@ -383,7 +392,7 @@ _vol = big
 
 
 def _chg(v) -> str:
-    return "—" if v is None else f"{v:+.1f}%"
+    return pct(v, 1)
 
 
 def top_text(coins, resolver, trading: set, source: str, exchange: str) -> str:
@@ -437,13 +446,13 @@ def meme_detail(m, rep) -> str:
     lines.append(f"<b>Güvenlik: {LEVEL_ICON[rep.level]}</b>")
     facts = []
     if rep.holders:
-        facts.append(f"holder {rep.holders:,}")
+        facts.append(f"holder {num(rep.holders, 0)}")
     if rep.top10_pct is not None:
-        facts.append(f"ilk 10 cüzdan %{rep.top10_pct:.0f}")
+        facts.append(f"ilk 10 cüzdan %{num(rep.top10_pct, 0)}")
     if rep.liquidity_usd is not None:
         facts.append(f"DEX likidite {_vol(rep.liquidity_usd)}")
     if rep.age_days is not None:
-        facts.append(f"yaş {rep.age_days:.0f} gün")
+        facts.append(f"yaş {num(rep.age_days, 0)} gün")
     if facts:
         lines.append(" · ".join(facts))
     for r in rep.reasons:

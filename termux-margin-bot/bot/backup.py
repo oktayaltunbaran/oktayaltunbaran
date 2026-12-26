@@ -96,9 +96,12 @@ def load_key(data_dir: Path) -> Optional[Dict]:
     p = key_path(data_dir)
     if not p.exists():
         return None
-    info = json.loads(p.read_text(encoding="utf-8"))
-    if info.get("format") != FORMAT + "-key":
-        raise BackupError("backup_key.json biçimi tanınmadı")
+    try:
+        info = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        info = None
+    if not isinstance(info, dict) or info.get("format") != FORMAT + "-key":
+        raise BackupError("backup_key.json bozuk ya da tanınmadı; yeniden kurun: python main.py yedek kur")
     return info
 
 

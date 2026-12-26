@@ -13,17 +13,20 @@ _SECRETS: list = []
 _TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 
 
-class _RedactFilter(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
-        red = _TOKEN_RE.sub("<telegram-token>", msg)
-        for s in _SECRETS:
-            if s and s in red:
-                red = red.replace(s, "<secret>")
-        if red != msg:
-            record.msg = red
-            record.args = ()
-        return True
+def scrub(text: str, keep: str = "") -> str:
+    """Kayitli anahtarlari ve Telegram token'ini siler. keep: bilerek gosterilen deger (/panel baglantisi)."""
+    text = _TOKEN_RE.sub("[gizli]", text)
+    for s in _SECRETS:
+        if s != keep:
+            text = text.replace(s, "[gizli]")
+    return text
+
+
+class _ScrubFormatter(logging.Formatter):
+    """Satirin tamami ayiklanir: hata izi (traceback) ve istisna metni dahil."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub(super().format(record))
 
 
 def register_secrets(values: Iterable[str]) -> None:
@@ -38,14 +41,12 @@ def setup_logging(log_dir: Path, level: int = logging.INFO) -> logging.Logger:
     root.setLevel(level)
     for h in list(root.handlers):
         root.removeHandler(h)
-    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
+    fmt = _ScrubFormatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
     fh = RotatingFileHandler(log_dir / "bot.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
     fh.setFormatter(fmt)
     sh = logging.StreamHandler()
     sh.setFormatter(fmt)
-    flt = _RedactFilter()
     for h in (fh, sh):
-        h.addFilter(flt)
         root.addHandler(h)
     # ccxt/urllib3 cok konusur; uyarilari tut
     for noisy in ("urllib3", "ccxt"):

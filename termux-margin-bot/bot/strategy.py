@@ -48,6 +48,7 @@ from typing import Dict, List, Optional, Tuple
 from . import indicators as ta
 from .config import Settings
 from .exchanges import MarketSnapshot
+from .fmt import g, num
 
 
 @dataclass
@@ -185,7 +186,7 @@ class Strategy:
         if snap is not None:
             div = snap.divergence_pct
             if div is not None and div > c.max_price_divergence_pct:
-                an.blocks.append(f"Borsalar arası fiyat sapması %{div:.2f} (> %{c.max_price_divergence_pct:g})")
+                an.blocks.append(f"Borsalar arası fiyat sapması %{num(div)} (> %{g(c.max_price_divergence_pct)})")
             if snap.sources_ok < max(1, getattr(c, "min_price_sources", 2)):
                 an.blocks.append(
                     f"Çapraz doğrulama için yetersiz borsa ({snap.sources_ok}/{len(snap.per_exchange)})"
@@ -193,23 +194,23 @@ class Strategy:
             fa = snap.funding_avg
             if fa is not None:
                 if long_ and fa > c.funding_limit:
-                    an.blocks.append(f"Funding %{fa * 100:.4f} -> long tarafı kalabalık")
+                    an.blocks.append(f"Funding %{num(fa * 100, 4)} -> long tarafı kalabalık")
                 if not long_ and fa < -c.funding_limit:
-                    an.blocks.append(f"Funding %{fa * 100:.4f} -> short tarafı kalabalık")
+                    an.blocks.append(f"Funding %{num(fa * 100, 4)} -> short tarafı kalabalık")
             b = snap.basis_pct
             if b is not None:
                 if long_ and b > c.max_basis_pct:
-                    an.blocks.append(f"Perp primi %{b:.2f} -> aşırı iyimserlik")
+                    an.blocks.append(f"Perp primi %{num(b)} -> aşırı iyimserlik")
                 if not long_ and b < -c.max_basis_pct:
-                    an.blocks.append(f"Perp iskontosu %{b:.2f} -> aşırı karamsarlık")
+                    an.blocks.append(f"Perp iskontosu %{num(b)} -> aşırı karamsarlık")
         elif require_market:
             an.blocks.append("Piyasa anlık verisi alınamadı")
         if oi_change_pct is not None:
             price_up = cl[i] > cl[i - 1]
             if price_up == (oi_change_pct > 0):
-                an.notes.append(f"OI %{oi_change_pct:+.2f}: fiyat ile aynı yönde (teyit)")
+                an.notes.append(f"OI %{num(oi_change_pct, 2, True)}: fiyat ile aynı yönde (teyit)")
             else:
-                an.notes.append(f"OI %{oi_change_pct:+.2f}: fiyatla ters (pozisyon kapanışı olabilir)")
+                an.notes.append(f"OI %{num(oi_change_pct, 2, True)}: fiyatla ters (pozisyon kapanışı olabilir)")
 
     def st_stop(self, st_line: float, atr: float, side: str) -> float:
         """Borsadaki felaket stopu seviyesi (Supertrend cizgisi -/+ k*ATR)."""
@@ -229,7 +230,7 @@ class Strategy:
         flipped = dr != pdr
         ema_ok = (close > esi) if long_ else (close < esi)
         an.checks = [
-            (f"Supertrend({c.st_len},{c.st_mult:g}) bu mumda {'yukarı' if long_ else 'aşağı'} döndü", flipped),
+            (f"Supertrend({c.st_len}/{g(c.st_mult)}) bu mumda {'yukarı' if long_ else 'aşağı'} döndü", flipped),
             (f"Fiyat EMA200'ün {'üstünde' if long_ else 'altında'}", ema_ok),
         ]
         self._market_filters(an, long_, snap, oi_change_pct, ind["c"], i, require_market)
@@ -239,7 +240,7 @@ class Strategy:
         sl_pct = sl_dist / close * 100
         if flipped and ema_ok and not an.blocks:
             if sl_pct > c.max_sl_pct and not c.fixed:  # sabit semada stop ST'den bagimsiz
-                an.blocks.append(f"Stop %{sl_pct:.2f} > max %{c.max_sl_pct:g} (volatilite çok yüksek)")
+                an.blocks.append(f"Stop %{num(sl_pct)} > max %{g(c.max_sl_pct)} (volatilite çok yüksek)")
             else:
                 d = 1 if long_ else -1
                 an.signal = Signal(an.symbol, side, ind["ts"][i], close, close - d * sl_dist, 0.0, ai, sl_pct)
@@ -290,7 +291,7 @@ class Strategy:
         recent_high = max(h[i], h[i - 1])
         an.checks = [
             ("Rejim (EMA50/EMA200 + fiyat)", True),
-            (f"ADX >= {c.adx_min:g}", di >= c.adx_min),
+            (f"ADX >= {g(c.adx_min)}", di >= c.adx_min),
             (
                 "EMA21'e geri çekilme",
                 recent_low <= efi + 0.25 * ai if long_ else recent_high >= efi - 0.25 * ai,
@@ -300,7 +301,7 @@ class Strategy:
                 (close > efi and close > o[i]) if long_ else (close < efi and close < o[i]),
             ),
             (
-                f"RSI {c.rsi_long_min:g}-{c.rsi_long_max:g}" if long_ else f"RSI {c.rsi_short_min:g}-{c.rsi_short_max:g}",
+                f"RSI {g(c.rsi_long_min)}-{g(c.rsi_long_max)}" if long_ else f"RSI {g(c.rsi_short_min)}-{g(c.rsi_short_max)}",
                 (c.rsi_long_min <= ri <= c.rsi_long_max) if long_ else (c.rsi_short_min <= ri <= c.rsi_short_max),
             ),
             ("Aşırı uzama yok (<=1 ATR)", abs(close - efi) <= 1.0 * ai),
@@ -320,10 +321,10 @@ class Strategy:
             return an
 
         if widened:
-            an.notes.append(f"SL mesafesi min %{c.min_sl_pct:g}'e genişletildi")
+            an.notes.append(f"SL mesafesi min %{g(c.min_sl_pct)}'e genişletildi")
         sl_pct = sl_dist / close * 100
         if sl_pct > c.max_sl_pct:
-            an.blocks.append(f"SL %{sl_pct:.2f} > max %{c.max_sl_pct:g} (volatilite çok yüksek)")
+            an.blocks.append(f"SL %{num(sl_pct)} > max %{g(c.max_sl_pct)} (volatilite çok yüksek)")
             return an
         if long_:
             sl, tp = close - sl_dist, close + c.tp_r_mult * sl_dist
@@ -351,7 +352,7 @@ class Strategy:
             if not ok:
                 plan.waiting_for.append(name)
         if sl_dist / entry * 100 > c.max_sl_pct:
-            plan.waiting_for.append(f"Volatilite düşmeli (SL > %{c.max_sl_pct:g})")
+            plan.waiting_for.append(f"Volatilite düşmeli (SL > %{g(c.max_sl_pct)})")
         plan.waiting_for += [f"Filtre: {b}" for b in an.blocks]
         return plan
 

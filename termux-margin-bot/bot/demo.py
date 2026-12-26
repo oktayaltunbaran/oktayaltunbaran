@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from .fmt import g, money, px as px_txt, usd
 from .risk import liquidation_estimate
 
 log = logging.getLogger("bot.demo")
@@ -137,7 +138,7 @@ class DemoAccount:
         if not (1 <= leverage <= MAX_LEVERAGE):
             raise DemoError(f"Kaldıraç 1-{MAX_LEVERAGE} arasında olmalı.")
         if margin < MIN_MARGIN:
-            raise DemoError(f"Marjin en az {MIN_MARGIN:g} USDT olmalı.")
+            raise DemoError(f"Marjin en az {g(MIN_MARGIN)} USDT olmalı.")
         sym = self.resolve(symbol)
         if not sym:
             raise DemoError(f"{symbol} için borsada USDT vadeli işlem çifti bulunamadı.")
@@ -153,14 +154,14 @@ class DemoAccount:
             qty = notional / entry
             fee = notional * cfg.fee_rate
             if margin + fee > self.free() + 1e-9:
-                raise DemoError(f"Yetersiz bakiye: kullanılabilir {self.free():,.2f} USDT, "
-                                f"gereken {margin + fee:,.2f} (marjin + komisyon). Bakiye ekleyebilirsiniz.")
+                raise DemoError(f"Yetersiz bakiye: kullanılabilir {money(self.free())} USDT, "
+                                f"gereken {money(margin + fee)} (marjin + komisyon). Bakiye ekleyebilirsiniz.")
             liq = liquidation_estimate(side, entry, leverage, cfg.maint_margin_rate)
             if sl is not None:
                 if d * (entry - sl) <= 0:
                     raise DemoError("Stop, girişin " + ("altında" if side == "long" else "üstünde") + " olmalı.")
                 if d * (sl - liq) <= MIN_LIQ_GAP:
-                    raise DemoError(f"Stop likidasyon fiyatının ({liq:.6g}) ötesinde; stop hiç çalışmaz.")
+                    raise DemoError(f"Stop likidasyon fiyatının ({px_txt(liq)}) ötesinde; stop hiç çalışmaz.")
             if tp is not None and d * (tp - entry) <= 0:
                 raise DemoError("Hedef, girişin " + ("üstünde" if side == "long" else "altında") + " olmalı.")
             ts = self._ms()
@@ -172,8 +173,8 @@ class DemoAccount:
             self._ledger("fee", -fee, f"#{cur.lastrowid} giriş komisyonu")
             self.conn.commit()
             return {"ok": True, "id": cur.lastrowid,
-                    "message": (f"Demo {side.upper()} {sym.split('/')[0]} açıldı: giriş {entry:.6g} · "
-                                f"{margin:g}$ x {leverage} = {notional:,.0f}$ · liq ~{liq:.6g}")}
+                    "message": (f"Demo {side.upper()} {sym.split('/')[0]} açıldı: giriş {px_txt(entry)} · "
+                                f"{g(margin)}$ x {leverage} = {g(round(notional))}$ · liq ~{px_txt(liq)}")}
 
     def close(self, pos_id: int, price: Optional[float] = None, reason: str = "manual") -> Dict[str, Any]:
         if reason == "manual":
@@ -205,7 +206,7 @@ class DemoAccount:
             self.conn.commit()
             name = p["symbol"].split("/")[0]
             msg = (f"Demo {p['side'].upper()} {name} kapandı ({REASONS.get(reason, reason)}): "
-                   f"çıkış {exit_:.6g} · net {pnl:+.2f} USDT")
+                   f"çıkış {px_txt(exit_)} · net {usd(pnl)} USDT")
             return {"ok": True, "message": msg, "pnl": pnl}
 
     # ------------------------------------------------------------ izleme

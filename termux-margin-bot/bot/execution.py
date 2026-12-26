@@ -28,6 +28,7 @@ import ccxt
 
 from .config import Settings
 from .exchanges import MarketData, make_client, perp_symbol
+from .fmt import g, money, px as px_txt
 from .risk import SizePlan, realized_pnl
 from .storage import Trade
 
@@ -113,7 +114,7 @@ def reset_paper_equity(st, new: float) -> str:
     st.set("paper_start", float(new))
     st.set("paper_reset_at", int(time.time() * 1000))
     st.log_signal("-", None, "paper_reset", {"from": prev, "to": float(new)})
-    return f"Simülasyon bakiyesi {prev:.2f} -> {float(new):g} USDT olarak yeniden başlatıldı."
+    return f"Simülasyon bakiyesi {money(prev)} -> {money(new)} USDT olarak yeniden başlatıldı."
 
 
 # Baslangici kaydetmeyen eski surumlerin tek degeri (varsayilan 3000'e cekilmeden once)
@@ -160,7 +161,7 @@ class PaperBroker:
             return
         if any(t.mode == "paper" for t in st.open_trades()):
             self.reset_pending = True
-            self.reset_note = (f"PAPER_START_EQUITY {new:g} oldu ama açık simülasyon pozisyonu var; "
+            self.reset_note = (f"PAPER_START_EQUITY {g(new)} oldu ama açık simülasyon pozisyonu var; "
                                "bakiye bu pozisyon kapanınca otomatik olarak yeniden başlatılacak.")
             return
         self.reset_pending = False
@@ -381,7 +382,7 @@ class LiveBroker:
         """Anahtar ve izin dogrulamasi (baslangicta)."""
         self.ex.load_markets()
         bal = self.free_balance()
-        return f"{self.name}: bağlantı OK, serbest USDT = {bal:.2f}"
+        return f"{self.name}: bağlantı OK, serbest USDT = {money(bal)}"
 
     def prepare(self, symbol: str) -> None:
         psym = perp_symbol(symbol)
@@ -1220,7 +1221,7 @@ class LiveBroker:
                 try:
                     t.sl_order_id = self._put(t.meta, self._place_stop, psym, t.side, qty, t.sl)
                     placed = True
-                    notes.append(f"🛡 {t.symbol}: borsada stop bulunamadı, yeniden kuruldu ({t.sl:.6g})")
+                    notes.append(f"🛡 {t.symbol}: borsada stop bulunamadı, yeniden kuruldu ({px_txt(t.sl)})")
                     break
                 except Exception as e:  # noqa: BLE001
                     last = e
@@ -1240,7 +1241,7 @@ class LiveBroker:
         elif t.tp > 0:
             try:
                 t.tp_order_id = self._put(t.meta, self._place_tp, psym, t.side, qty, t.tp)
-                notes.append(f"🎯 {t.symbol}: hedef emri yeniden kuruldu ({t.tp:.6g})")
+                notes.append(f"🎯 {t.symbol}: hedef emri yeniden kuruldu ({px_txt(t.tp)})")
             except Exception as e:  # noqa: BLE001
                 if _immediate_trigger(e):  # fiyat hedefi zaten gecti -> kar al
                     done, err = self._flatten(psym, t.side, qty, self._since(t), float(t.qty))

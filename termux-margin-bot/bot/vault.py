@@ -186,8 +186,9 @@ def scrub_env(path: Path) -> int:
     out, changed = [], 0
     for line in path.read_text(encoding="utf-8").splitlines():
         k, sep, v = line.partition("=")
-        if sep and not line.lstrip().startswith("#") and k.strip() in names and v.strip():
-            out.append(f"{k.strip()}=")
+        k = k.strip().removeprefix("export ").strip()  # parse_env_file ile ayni bicimler
+        if sep and k in names and v.strip():
+            out.append(f"{k}=")
             changed += 1
         else:
             out.append(line)

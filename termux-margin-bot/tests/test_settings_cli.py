@@ -99,7 +99,7 @@ class TestPaperEquityReset(unittest.TestCase):
         self.st.set("paper_equity", 27.5)
         b = self.broker(3000)
         self.assertEqual(b.equity(), 3000)
-        self.assertIn("3000", b.reset_note)
+        self.assertIn("3.000,00", b.reset_note)
         self.assertIsNotNone(self.st.get("paper_reset_at"))
         b = self.broker(3000)  # ayni deger: tekrar sifirlanmaz
         self.st.set("paper_equity", 2990)
@@ -116,7 +116,7 @@ class TestPaperEquityReset(unittest.TestCase):
         t = self.st.open_trades()[0]
         t.status, t.closed_at = "closed", 5
         self.st.update_trade(t)
-        self.assertIn("3000", b.apply_pending_reset())
+        self.assertIn("3.000,00", b.apply_pending_reset())
         self.assertEqual(b.equity(), 3000)
         self.assertIsNone(b.apply_pending_reset())
 
@@ -151,7 +151,7 @@ class TestPaperEquityReset(unittest.TestCase):
             self.assertEqual(cmd_paper_reset(["abc"], cfg=self.cfg), 2)
             self.assertEqual(cmd_paper_reset(["0"], cfg=self.cfg), 2)
         self.assertEqual(float(self.st.get("paper_equity")), 3000)
-        self.assertIn("3000", buf.getvalue())
+        self.assertIn("3.000,00", buf.getvalue())
 
 
 if __name__ == "__main__":

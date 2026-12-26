@@ -20,10 +20,11 @@ from typing import Any, Dict, List, Optional, Set
 import ccxt
 
 from . import fmt
-from .clock import now_ms
+from .clock import elapsed, now_ms
 from .coins import CoinUniverse
 from .config import Settings
 from .exchanges import MarketData, perp_symbol
+from .logger import register_secrets, scrub
 from .execution import LiveBroker, LockedBroker, PaperBroker
 from .risk import check_guards, utc_day_start_ms
 from .storage import Storage
@@ -134,6 +135,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         self._tour_bar = 0
         self._tour_left: Set[str] = set()
         self._manage_try: Dict[str, float] = {}
+        self._clock_bad = False  # telefon saati borsa saatinden saptiysa tarama durur (_clock_ok)
         # S3 servis bekcisi: yasam isareti (meta alive_ms, <= 60 sn'de bir) + takilma bekcisi (run'da baslar)
         self.wall_ms = now_ms  # testlerde sahte saat
         self.alive = AliveMark(self.storage, lambda: self.wall_ms())
@@ -150,6 +152,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         return bool(self.storage.get("paused", False))
 
     def notify(self, text: str, **kw) -> Optional[int]:
+        text = scrub(text, keep=getattr(self.dashboard, "token", ""))  # hata metninde anahtar olabilir; /panel baglantisi kalir
         if self._capture is not None:  # panel komutu suruyor: ayni mesaji panele de dondur
             self._capture.append(text)
         return self.tg.send(text, **kw)
@@ -157,17 +160,17 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
     def notify_error(self, where: str, e: Exception) -> None:
         log.exception("%s: %s", where, e)
         errs = (self.live.get("errors") or [])[-19:] + [{"ts": now_ms(), "where": where,
-                                                          "msg": f"{type(e).__name__}: {str(e)[:200]}"}]
+                                                          "msg": scrub(f"{type(e).__name__}: {str(e)}")[:200]}]
         self.live = {**self.live, "errors": errs}
         if isinstance(e, (ccxt.AuthenticationError, ccxt.PermissionDenied, ccxt.AccountSuspended)):
-            if time.time() - self._last_auth_notice > 3600:
+            if elapsed(self._last_auth_notice) > 3600:
                 self._last_auth_notice = time.time()
                 self.notify("🔑 <b>API anahtarı reddedildi</b> "
                             f"({esc(where)}): anahtar silinmiş, süresi dolmuş (IP kısıtlamasız anahtarlar "
                             "14-90 günde geçersizleşebilir) veya izinleri değişmiş olabilir. Yeni işlem açılamaz; "
                             "açık pozisyonların stopları borsada durur. Anahtarı yenileyip .env'yi güncelleyin.")
             return
-        if time.time() - self._last_err_notice > 600:  # en fazla 10 dk'da bir
+        if elapsed(self._last_err_notice) > 600:  # en fazla 10 dk'da bir
             self._last_err_notice = time.time()
             self.notify(f"⚠️ <b>Hata</b> ({esc(where)}): <code>{esc(type(e).__name__)}: {esc(str(e)[:300])}</code>")
 
@@ -243,7 +246,7 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 startup.append("ℹ️ " + esc(self.broker.reset_note))
         if self.cfg.auto_symbols and self.cfg.volume_symbols:
             mode_txt = ("tüm vadeli çiftler" if self.cfg.volume_count >= 1000 else f"VOL{self.cfg.volume_count}") \
-                + esc(f" ({'/'.join(e.upper() for e in self.venues.exchanges())}, >= {self.cfg.volume_min_usd / 1e6:g}M$)")
+                + esc(f" ({'/'.join(e.upper() for e in self.venues.exchanges())}, >= {fmt.big(self.cfg.volume_min_usd)})")
         elif self.cfg.auto_symbols and self.universe:
             mode_txt = f"TOP{self.cfg.universe_size} ({esc(self.universe.source_name)})"
         else:
@@ -255,12 +258,11 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
         if self.cfg.dashboard_enabled:
             try:
                 from dashboard.server import Dashboard
-
-                from .logger import register_secrets
                 self.dashboard = Dashboard(self.cfg, engine=self).start()
                 register_secrets([self.dashboard.token])
                 startup.append("🖥 Mobil panel hazır: /panel")
-            except OSError as e:
+            except Exception as e:  # noqa: BLE001 - panel acilmasa da bot calisir
+                log.exception("panel baslatilamadi")
                 startup.append(f"⚠️ Panel başlatılamadı (port {self.cfg.dashboard_port}: {esc(e)})")
         if self.cfg.scanner_enabled:
             try:
@@ -290,10 +292,12 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
                 for u in self.tg.get_updates(timeout=3):
                     self.on_update(u)
                 self.process_commands()
+                # Saat geri alindiysa eski hesap ileride kalmasin (bot saatlerce taramazdi)
+                self.next_cycle_ms = min(self.next_cycle_ms, now_ms() + 120_000 if self._clock_bad else self.compute_next_cycle())
                 if now_ms() >= self.next_cycle_ms:
                     self.next_cycle_ms = self.compute_next_cycle()
                     self.run_cycle()
-                since = time.time() - self._last_reconcile_try
+                since = elapsed(self._last_reconcile_try)
                 if not self.locked and ((not self.reconciled and since >= 60) or since >= 900):
                     self.reconcile()  # basarisizsa 1 dk, sonra 15 dk'da bir
                 self.monitor_tick()
@@ -314,7 +318,9 @@ class Engine(CycleMixin, TradesMixin, CommandsMixin, UpkeepMixin):
             self.scanner.stop()
         if self.dashboard is not None:
             self.dashboard.stop()
-        self.notify("🛑 Bot durduruldu. Açık pozisyonlar borsadaki SL/TP emirleriyle korunuyor.")
+        self.notify("🛑 Bot durduruldu. " + (
+            "Açık pozisyonlar borsadaki SL/TP emirleriyle korunuyor." if self.cfg.is_live else
+            "Simülasyon işlemleri açık kalır; bot açılınca stoplar kapalı kalınan sürenin fiyatlarıyla da kontrol edilir."))
         self.watchdog.stop()
         self.mark_alive(force=True)  # planli kapanis: yeniden acilista "kapaliydi" abartilmasin
         self.storage.close()

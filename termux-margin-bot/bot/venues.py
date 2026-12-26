@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from .clock import elapsed
 from .exchanges import split_multiplier
 
 log = logging.getLogger("bot.venues")
@@ -35,6 +36,17 @@ class CoinRow:
     listed: Dict[str, float] = field(default_factory=dict)  # borsa -> 24s hacim
 
 
+def quote_volume(t: dict) -> float:
+    """24s hacim (USDT). ccxt OKX vadelide bu alani bos birakir; borsa hacmi coin adedi verir (volCcy24h) -> x son fiyat."""
+    qv = t.get("quoteVolume")
+    try:
+        if qv is None:
+            qv = float((t.get("info") or {})["volCcy24h"]) * float(t["last"])
+        return float(qv)
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
 def build(tickers: Dict[str, Dict[str, dict]], exec_exchange: str, min_usd: float = 0.0,
           live: bool = False) -> List[CoinRow]:
     """tickers: {borsa: ccxt fetch_tickers() sonucu}. Hacme gore azalan sirali liste dondurur."""
@@ -47,7 +59,7 @@ def build(tickers: Dict[str, Dict[str, dict]], exec_exchange: str, min_usd: floa
             raw, _ = split_multiplier(base)
             if raw in STABLE or base in STABLE:
                 continue
-            qv = float(t.get("quoteVolume") or 0)
+            qv = quote_volume(t)
             prev = coins.setdefault(raw, {}).get(ex)
             if prev is None or qv > prev[1]:  # ayni borsada iki ad varsa hacimli olan
                 coins[raw][ex] = (f"{base}/USDT", qv, t.get("last"), t.get("percentage"))
@@ -69,6 +81,8 @@ class Venues:
     """Engine ve panelin ortak kullandigi coin -> borsa tablosu (30 dk onbellek)."""
 
     REFRESH_S = 1800
+    RETRY_S = 300        # bir borsa yanit vermediyse 5 dk sonra yeniden denenir
+    KEEP_S = 6 * 3600    # yanit vermeyen borsanin son listesi en cok bu kadar kullanilir (3 tur)
 
     def __init__(self, md, cfg, now=time.time):
         self.md = md
@@ -78,12 +92,13 @@ class Venues:
         self.map: Dict[str, str] = {}
         self.ts = 0.0
         self.errors: Dict[str, str] = {}
+        self._good: Dict[str, tuple] = {}   # borsa -> (alindigi an, sade liste)
 
     def exchanges(self) -> List[str]:
         return [e for e in self.cfg.data_exchanges if e in self.md.swap]
 
     def refresh(self, force: bool = False) -> List[CoinRow]:
-        if not force and self.rows and self.now() - self.ts < self.REFRESH_S:
+        if not force and self.rows and elapsed(self.ts, self.now()) < (self.RETRY_S if self.errors else self.REFRESH_S):
             return self.rows
         tickers: Dict[str, dict] = {}
         errors: Dict[str, str] = {}
@@ -91,10 +106,17 @@ class Venues:
             try:
                 cl = self.md.swap[ex]
                 self.md._ensure(cl)
-                tickers[ex] = cl.fetch_tickers()
+                got = {s: {"quoteVolume": quote_volume(t), "last": t.get("last"), "percentage": t.get("percentage")}
+                       for s, t in cl.fetch_tickers().items()}
+                if not got:
+                    raise ValueError("boş liste")
+                self._good[ex] = (self.now(), got)
             except Exception as e:  # noqa: BLE001 - bir borsa duserse digerleriyle devam
                 errors[ex] = f"{type(e).__name__}: {str(e)[:120]}"
                 log.warning("venues %s: %s", ex, e)
+            # Yanit vermeyen borsanin son listesi: coinleri kaybolmasin, baska borsaya (baska muma) kaymasin
+            if ex in self._good and elapsed(self._good[ex][0], self.now()) < self.KEEP_S:
+                tickers[ex] = self._good[ex][1]
         self.errors = errors
         if not tickers:
             return self.rows  # hepsi basarisiz: eski liste (varsa)

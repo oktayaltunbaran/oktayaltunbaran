@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import ccxt
 
+from .clock import elapsed
 from .config import SUPPORTED_EXCHANGES, ExchangeKeys
 
 log = logging.getLogger("bot.exchanges")
@@ -32,6 +33,9 @@ _COMMON = {"enableRateLimit": True, "timeout": 15_000}
 # 4 kanal: ~700 coin 2-3 dk; artimli istekte Binance agirligi 1 -> tur basina ~700 agirlik (sinir 2400/dk).
 PREFETCH_WORKERS = 4
 PREFETCH_TTL = 600.0
+MARKETS_TTL = 6 * 3600.0    # piyasa listesi ve funding araliklari bu surede bir yenilenir
+RETRY_S = 600.0             # yenileme basarisizsa eldeki liste kullanilir, 10 dk sonra yeniden denenir
+PAGE = {"binance": 1000, "bybit": 1000, "okx": 300}    # tek istekte istenen mum (borsa sinirlari 1500 / 1000 / 300)
 
 
 def perp_symbol(spot_symbol: str) -> str:
@@ -109,8 +113,8 @@ def make_client(name: str, kind: str, keys: Optional[ExchangeKeys] = None, testn
     return ex
 
 
-def _interval_hours(fr: Dict[str, Any]) -> float:
-    iv = fr.get("interval")
+def _hours(iv: Any) -> Optional[float]:
+    """'4h' -> 4.0; bilinmiyorsa None."""
     if isinstance(iv, str) and iv.endswith("h"):
         try:
             h = float(iv[:-1])
@@ -118,7 +122,30 @@ def _interval_hours(fr: Dict[str, Any]) -> float:
                 return h
         except ValueError:
             pass
-    return 8.0
+    return None
+
+
+def _special_intervals(ex) -> Dict[str, float]:
+    """Binance oran ucu araligi vermez; 8 saatten farkli coinler ayri uctadir (fundingInfo, tek istek). Alinamazsa son
+    bilinen tablo kalir. Tablo istemcinin ustunde durur: istemciler is parcaciklari arasinda paylasilmaz."""
+    at, got = getattr(ex, "_funding_hours", None) or (0.0, {})
+    fetch = getattr(ex, "fetch_funding_intervals", None)
+    if callable(fetch) and elapsed(at) > MARKETS_TTL:
+        try:
+            got = {s: h for s, h in ((s, _hours(r.get("interval"))) for s, r in fetch().items()) if h}
+            at = time.time()
+        except Exception as e:  # noqa: BLE001
+            at = time.time() - MARKETS_TTL + RETRY_S
+            log.warning("funding araliklari alinamadi (%s): %s", "eski tablo" if got else "8 saat varsayiliyor", e)
+        ex._funding_hours = (at, got)
+    return got
+
+
+def funding_8h(ex, fr: Dict[str, Any], psym: str) -> Tuple[Optional[float], float]:
+    """(8 saate normalize oran, aralik saat). Botun filtresi, panel ve tarayici ayni hesabi kullanir."""
+    h = _hours(fr.get("interval")) or _special_intervals(ex).get(psym, 8.0)
+    rate = fr.get("fundingRate")
+    return (None if rate is None else float(rate) * 8.0 / h), h
 
 
 @dataclass
@@ -200,10 +227,29 @@ class MarketData:
 
     def _ensure(self, ex: ccxt.Exchange) -> None:
         key = f"{ex.id}:{ex.options.get('defaultType', '')}"
-        last = self._loaded.get(key, 0)
-        if ex.markets is None or time.time() - last > 6 * 3600:  # 6 saatte bir tazele
+        if ex.markets is not None and elapsed(self._loaded.get(key, 0)) <= MARKETS_TTL:
+            return
+        try:
             ex.load_markets(reload=ex.markets is not None)
             self._loaded[key] = time.time()
+        except Exception as e:  # noqa: BLE001
+            if not ex.markets:
+                raise
+            # Yenileme hatasi mum/fiyat almayi durdurmasin: eldeki liste gecerli
+            self._loaded[key] = time.time() - MARKETS_TTL + RETRY_S
+            log.warning("%s piyasa listesi yenilenemedi, eldeki kullaniliyor: %s", key, e)
+
+    def clock_ahead(self, exchange: str) -> Optional[float]:
+        """Telefon saati borsadan kac sn ileride (eksi: geride). Istegin suresi kadar belirsizlik telefonun lehine
+        sayilir. Borsa saati alinamazsa None (tur zaten ag hatasini gorur)."""
+        try:
+            t0 = time.time()
+            srv = self.swap[exchange].fetch_time() / 1000
+            t1 = time.time()
+        except Exception as e:  # noqa: BLE001
+            log.warning("borsa saati alinamadi: %s", e)
+            return None
+        return t0 - srv if t0 > srv else min(0.0, t1 - srv)
 
     def ohlcv(self, exchange: str, symbol: str, timeframe: str, limit: int = 1000) -> List[List[float]]:
         """Son ``limit`` mumu sayfalayarak getirir.
@@ -215,7 +261,7 @@ class MarketData:
         key = (exchange, symbol, timeframe)
         t = self.__dict__.get("_prefetched", {}).pop(key, None)
         cached = self._candles.get(key)
-        if t is not None and time.time() - t < PREFETCH_TTL and cached and len(cached) >= limit // 2:
+        if t is not None and elapsed(t) < PREFETCH_TTL and cached and len(cached) >= limit // 2:
             return cached[-limit:]          # bu tur paralel on-cekimle zaten tazelendi: istek yok
         ex = self.swap[exchange]
         self._ensure(ex)
@@ -226,9 +272,8 @@ class MarketData:
         tf_ms = int(ex.parse_timeframe(timeframe) * 1000)
         now = ex.milliseconds()
         since = now - limit * tf_ms
-        # Tek istekte verilen en fazla mum: Binance 1500, Bybit 1000, OKX 300. Buyuk sayfa =
-        # ilk turda coin basina 1 istek (300'luk sayfada 4 istek; yuzlerce coinde dakikalar fark eder).
-        page = {"binance": 1000, "bybit": 1000}.get(exchange, 300)
+        # Buyuk sayfa = ilk turda coin basina 1 istek (300'luk sayfada 4 istek; yuzlerce coinde dakikalar fark eder).
+        page = PAGE.get(exchange, 300)
         key = (exchange, symbol, timeframe)
         cached = self._candles.get(key)
         out: List[List[float]] = []
@@ -238,19 +283,11 @@ class MarketData:
             # Binance agirligi limit < 100 iken 1 (1000'de 5); yuzlerce coinde fark eder.
             out = [c for c in cached if c[0] < cached[-1][0]]
             since = cached[-1][0]
-            lim = min(page, int((now - since) // tf_ms) + 3)
-        for _ in range(limit // page + 3):
-            raw = ex.fetch_ohlcv(psym, timeframe, since=since, limit=lim)
-            batch = [b for b in raw if b[0] > out[-1][0]] if out else raw
-            if not batch:
-                break
-            out.extend(batch)
-            since = int(batch[-1][0]) + tf_ms
-            if since > now or len(raw) < lim:  # kisa sayfa = guncel veriye ulasildi
-                break
-            lim = page
-        out = out[-limit:]
+            lim = min(page, max(2, int((now - since) // tf_ms) + 3))
+        got = pages(ex, exchange, psym, timeframe, since, now, page, limit // page + 3, first=lim)
+        out = (out + [c for c in got if not out or c[0] > out[-1][0]])[-limit:]
         self._candles[key] = out
+        self.__dict__.setdefault("_asof", {})[key] = now
         return out
 
     def prefetch(self, jobs, workers: int = PREFETCH_WORKERS) -> Dict[str, Any]:
@@ -324,10 +361,7 @@ class MarketData:
                 snap.errors.append(f"perp: {type(e).__name__}")
                 log.warning("%s perp %s: %s", n, psym, e)
             try:
-                fr = sw.fetch_funding_rate(psym)
-                rate = fr.get("fundingRate")
-                if rate is not None:
-                    snap.funding_8h = float(rate) * 8.0 / _interval_hours(fr)
+                snap.funding_8h = funding_8h(sw, sw.fetch_funding_rate(psym), psym)[0]
             except Exception as e:  # noqa: BLE001
                 snap.errors.append(f"funding: {type(e).__name__}")
                 log.warning("%s funding %s: %s", n, psym, e)
@@ -344,6 +378,32 @@ class MarketData:
                 log.warning("%s OI %s: %s", n, psym, e)
             out[n] = snap
         return MarketSnapshot(symbol=symbol, ts=int(time.time() * 1000), per_exchange=out)
+
+
+def pages(ex, exchange: str, psym: str, timeframe: str, since: int, now: int, page: int, max_pages: int,
+          first: Optional[int] = None) -> List[List[float]]:
+    """``since``'ten simdiye kadar mumlar, sayfa sayfa. Binance istenen andan sonraki ILK mumdan baslar: eksik sayfa = veri
+    bitti. Bybit/OKX yalniz istenen araligi verir: coin o tarihte listelenmemisse sayfa bos/kisa gelir ama devami vardir."""
+    tf_ms = int(ex.parse_timeframe(timeframe) * 1000)
+    out: List[List[float]] = []
+    lim = first or page
+    for _ in range(max_pages):
+        raw = ex.fetch_ohlcv(psym, timeframe, since=since, limit=lim)
+        batch = [b for b in raw if b[0] > out[-1][0]] if out else raw
+        out.extend(batch)
+        end = since + lim * tf_ms                       # istenen araligin sonu
+        done = len(raw) < lim and (exchange == "binance" or end >= now)
+        since = int(batch[-1][0]) + tf_ms if batch else end
+        if done or since > now:
+            break
+        lim = page
+    return out
+
+
+def asof(md, exchange: str, symbol: str, timeframe: str) -> Optional[int]:
+    """Eldeki mumlarin istendigi an (ms). Mum kapanisi buna gore belirlenir: kapanmadan once istenen mum, sonra bakilsa da
+    kesin degildir (tur mum sinirini gecerken ya da on-cekim onbellekte beklerken)."""
+    return (getattr(md, "_asof", None) or {}).get((exchange, symbol, timeframe))
 
 
 def closed_candles(ohlcv: List[List[float]], timeframe_ms: int, now_ms: Optional[int] = None) -> List[List[float]]:

@@ -368,7 +368,7 @@ class TestSummaryAndCli(unittest.TestCase):
         self.assertIn("hazırlık 100/100 kapanan, 89/90 gün", early)
         ready = A.summary(conn, 21.0, now_ms=T0 + 90 * day)
         self.assertIn("TEK BAKIŞ hazır", ready)
-        self.assertIn("ortalama +1.000R", ready)
+        self.assertIn("ortalama +1,000R", ready)
 
     def test_summary_empty_and_missing_table(self):
         conn = sqlite3.connect(":memory:")

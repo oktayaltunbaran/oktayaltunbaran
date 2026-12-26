@@ -5,6 +5,7 @@ WAL modu: Android'in sureci aniden oldurmesine karsi daha dayanikli.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import time
@@ -150,6 +151,25 @@ class Storage:
         st.path, st.conn = None, conn
         return st
 
+    _held = False   # atomic() icinde: yazimlar birlikte kaydedilir
+
+    @contextlib.contextmanager
+    def atomic(self):
+        """Icindeki yazimlar tek kayit: ya hepsi ya hicbiri (surec arada oldurulse ya da hata ciksa da)."""
+        self._held = True
+        try:
+            yield
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+        finally:
+            self._held = False
+
+    def _commit(self) -> None:
+        if not self._held:
+            self.conn.commit()
+
     def close(self) -> None:
         self.conn.close()
 
@@ -163,11 +183,11 @@ class Storage:
             "INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (key, json.dumps(value)),
         )
-        self.conn.commit()
+        self._commit()
 
     def unset(self, key: str) -> None:
         self.conn.execute("DELETE FROM kv WHERE key=?", (key,))
-        self.conn.commit()
+        self._commit()
 
     # ---------- trades ----------
     @staticmethod
@@ -188,7 +208,7 @@ class Storage:
         q = ",".join("?" for _ in d)
         sql = "INSERT INTO trades(" + cols + ") VALUES(" + q + ")"  # nosec B608 - sutunlar izin listesinden
         cur = self.conn.execute(sql, tuple(d.values()))
-        self.conn.commit()
+        self._commit()
         t.id = int(cur.lastrowid)
         return t.id
 
@@ -200,7 +220,7 @@ class Storage:
         sets = ",".join(f"{k}=?" for k in d)
         sql = "UPDATE trades SET " + sets + " WHERE id=?"  # nosec B608 - sutunlar izin listesinden
         self.conn.execute(sql, (*d.values(), tid))
-        self.conn.commit()
+        self._commit()
 
     @staticmethod
     def _row_to_trade(r: sqlite3.Row) -> Trade:
@@ -211,6 +231,12 @@ class Storage:
     def open_trades(self) -> List[Trade]:
         rows = self.conn.execute("SELECT * FROM trades WHERE status='open' ORDER BY id").fetchall()
         return [self._row_to_trade(r) for r in rows]
+
+    def open_exchange(self, symbol: str, mode: str) -> Optional[str]:
+        """Bu coindeki acik islemin borsasi (yoksa None)."""
+        row = self.conn.execute("SELECT exchange FROM trades WHERE status='open' AND symbol=? AND mode=? LIMIT 1",
+                                (symbol, mode)).fetchone()
+        return None if row is None else row["exchange"]
 
     def closed_trades(self, since_ms: int = 0, mode: Optional[str] = None) -> List[Trade]:
         q = "SELECT * FROM trades WHERE status='closed' AND closed_at>=?"
@@ -228,7 +254,7 @@ class Storage:
         )
         cutoff = ts - 14 * 24 * 3600 * 1000
         self.conn.execute("DELETE FROM oi_snapshots WHERE ts<?", (cutoff,))
-        self.conn.commit()
+        self._commit()
 
     def prev_oi(self, symbol: str, before_ts: int) -> Optional[float]:
         row = self.conn.execute(
@@ -243,7 +269,7 @@ class Storage:
             "INSERT INTO signals(ts,symbol,side,action,detail) VALUES(?,?,?,?,?)",
             (int(time.time() * 1000), symbol, side, action, json.dumps(detail, default=str)),
         )
-        self.conn.commit()
+        self._commit()
 
     ANALYZED_KEEP_DAYS = 90
 
@@ -252,5 +278,5 @@ class Storage:
         olaylar (acilan, elenen, sifirlama, panel komutlari) kalicidir. Donus: silinen satir."""
         cur = self.conn.execute("DELETE FROM signals WHERE ts<? AND action='analyzed' AND side IS NULL",
                                 (now_ms - self.ANALYZED_KEEP_DAYS * 86_400_000,))
-        self.conn.commit()
+        self._commit()
         return cur.rowcount

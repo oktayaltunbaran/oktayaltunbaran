@@ -13,6 +13,12 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
+from .fmt import num, usd
+
+
+def _r(v: float) -> str:
+    return num(v, 1, True)
+
 REF_PATH = Path(__file__).resolve().parent / "drift_ref.json"
 MIN_N = 5
 STATE_KEY = "drift:state"
@@ -62,16 +68,16 @@ def evaluate(ref: Optional[Dict], rs: Sequence[float]) -> Dict:
     out.update({"N": N, "window": w, "band": b})
     low = []
     if w["cum_r"] < b["cum_r"]["p05"]:
-        low.append(f"son {N} işlem {w['cum_r']:+.1f}R < geçmiş %5 ({b['cum_r']['p05']:+.1f}R)")
+        low.append(f"son {N} işlem {_r(w['cum_r'])}R < geçmiş %5 ({_r(b['cum_r']['p05'])}R)")
     if w["dd_r"] > b["dd_r"]["p95"]:
-        low.append(f"düşüş {w['dd_r']:.1f}R > geçmiş %95 ({b['dd_r']['p95']:.1f}R)")
+        low.append(f"düşüş {num(w['dd_r'], 1)}R > geçmiş %95 ({num(b['dd_r']['p95'], 1)}R)")
     if w["streak"] > b["streak"]["p95"]:
         low.append(f"kayıp serisi {w['streak']} > geçmiş %95 ({b['streak']['p95']:.0f})")
     if low:
         out["status"], out["reasons"] = "alt", low
     elif w["cum_r"] > b["cum_r"]["p95"]:
         out["status"] = "ust"
-        out["reasons"] = [f"son {N} işlem {w['cum_r']:+.1f}R > geçmiş %95 ({b['cum_r']['p95']:+.1f}R)"]
+        out["reasons"] = [f"son {N} işlem {_r(w['cum_r'])}R > geçmiş %95 ({_r(b['cum_r']['p95'])}R)"]
     else:
         out["status"] = "bant"
     return out
@@ -91,15 +97,15 @@ LABEL = {"bant": "✅ geçmiş bandın içinde", "alt": "⚠️ geçmiş bandın
 
 def text(r: Dict, esc=lambda s: s) -> str:
     L = [f"🧭 <b>Sapma bekçisi</b> (Supertrend modu, {esc(r['mode'])})",
-         f"Kapanan ST işlemi: {r['n']} · toplam {r['total_r']:+.1f}R ({r['total_usdt']:+.2f}$)",
+         f"Kapanan ST işlemi: {r['n']} · toplam {_r(r['total_r'])}R ({usd(r['total_usdt'])}$)",
          f"Durum: {LABEL.get(r['status'], r['status'])}"]
     if r["status"] == "az":
         L.append(f"Karşılaştırma {r['next_n']} işlemden sonra başlar.")
     if "window" in r:
         w, b = r["window"], r["band"]
-        L.append(f"Son {r['N']} işlem: {w['cum_r']:+.1f}R (geçmiş %5 {b['cum_r']['p05']:+.1f} · medyan "
-                 f"{b['cum_r']['p50']:+.1f} · %95 {b['cum_r']['p95']:+.1f}) · düşüş {w['dd_r']:.1f}R "
-                 f"(%95 {b['dd_r']['p95']:.1f}) · seri {w['streak']} (%95 {b['streak']['p95']:.0f})")
+        L.append(f"Son {r['N']} işlem: {_r(w['cum_r'])}R (geçmiş %5 {_r(b['cum_r']['p05'])} · medyan "
+                 f"{_r(b['cum_r']['p50'])} · %95 {_r(b['cum_r']['p95'])}) · düşüş {num(w['dd_r'], 1)}R "
+                 f"(%95 {num(b['dd_r']['p95'], 1)}) · seri {w['streak']} (%95 {b['streak']['p95']:.0f})")
     for x in r["reasons"]:
         L.append("• " + esc(x))
     L.append("<i>Yalnız uyarı: işlem/ayar değişmez. Bant içi = kârlılık kanıtı değil; bant altı = bozulma işareti, "
