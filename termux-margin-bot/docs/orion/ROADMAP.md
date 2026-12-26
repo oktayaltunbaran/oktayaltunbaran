@@ -1425,3 +1425,8 @@ Görülmüş 2021-03..2025-12, ≥ 20M$ (tüm arşiv), botun ST modu, tek tek, R
 - Ama sahte kırılımların bedeli bu kazancın tamamını ve fazlasını yiyor. Net: D tabandan −240R kötü; GA eğitimde ve
   doğrulamada tamamen sıfırın altında.
 - Kapı geçmedi → ön kayıt/gölge önerilmedi, bot değişmedi. Sınırlılık: slot/funding yok, telefon gecikmesi yok.
+- Ek betimleme (kullanıcı 26.12.2026: "sadece teyitli işlemlerde uygulayalım"): 2s teyidi ancak kapanışta bilinir; 1 dk teyit
+  anında "teyitli olacak" grup seçilemez (+706,3R bakış-ileri ayrımıdır). 1 dk teyidin geldiği dakikaya göre 2s teyit oranı
+  hep %28–39: 1–30. dk %33, 31–60 %30, 61–90 %28, 91–105 %29, 106–115 %33, 116–120 %39; D her dilimde A'dan kötü ya da
+  farksız (hiçbir dilimde GA alt > 0 değil). Mumun sonuna yakın girmek de sahte kırılımı ayırmıyor. Kural seçilmedi.
+  Teyitli işlemi en hızlı almanın gerçek yolu kapanıştan sonraki gecikmeyi kısaltmak: G2 hızlı giriş (`FAST_ENTRY`, telefonda açık).
