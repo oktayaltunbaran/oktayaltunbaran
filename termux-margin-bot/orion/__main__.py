@@ -53,7 +53,7 @@ def _coins(arg: str, conn=None):
 
 
 # Sayacak kaydi arsivde arayan komutlar -> tablo (bos arsivde Python dokumu yerine ne yapilacagi yazilir)
-_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
+_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "sahte", "k0", "k1", "k2", "k3", "portfoy", "seviye", "tetik", "usta"), "signals"),
           "esneme": "klines"}
 
 
@@ -145,6 +145,9 @@ def main(argv=None) -> int:
     e2.add_argument("--on-kayit", dest="on_kayit", action="store_true", help="on kaydi yaz (bir kez)")
     e2.add_argument("--karar", action="store_true", help="pencere bitip veri tamamsa TEK bakis karari yaz")
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
+    sh = sub.add_parser("sahte", help="E046: sahte kirilim tahmini + H yolu (docs/orion/SAHTE_PROMPT.md)")
+    sh.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
+    sh.add_argument("--kaydet", action="store_true", help="sonucu kayda yaz (tek bakis)")
     t1 = sub.add_parser("tetik1dk", help="T1: tetikte 1 dk kapanis teyidiyle piyasa girisi sayimi (1 dk arsivi indirir)")
     t1.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
     sub.add_parser("tetik", help="G1: tetikten giris (stop-giris / geri-test limiti) sayimi, salt okunur")
@@ -335,6 +338,8 @@ def main(argv=None) -> int:
         finally:
             cache.close()
         return 0
+    if a.cmd == "sahte":
+        return sahte_cmd(conn, a)
     if a.cmd == "tetik1dk":
         from .lab import tetik1dk
         cache = sqlite3.connect(a.onbellek)
@@ -650,6 +655,31 @@ def dom_cmd(conn, a) -> int:
         reg.add_result(eid, r)
         st, why = r["decision"]
         reg.set_status(eid, st, why, actor="motor")
+    return 0
+
+
+def sahte_cmd(conn, a) -> int:
+    from .lab import sahte
+    reg = Registry(REGISTRY)
+    if reg.get(sahte.EID)["status"] not in ("RESEARCHING", "TESTING"):
+        raise SystemExit(f"{sahte.EID} {reg.get(sahte.EID)['status']}: sonuc zaten kayitli; yeniden calistirma veri butcesini bozar")
+    t0 = time.time()
+    out = sahte.run(conn, sqlite3.connect(a.onbellek), progress=lambda m: print(m, flush=True))
+    print(sahte.text(out))
+    path = db_path().parent / "orion_sahte.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    if not a.kaydet:
+        print("Kayda yazilmadi (--kaydet yok).")
+        return 0
+    if reg.get(sahte.EID)["status"] == "RESEARCHING":
+        reg.set_status(sahte.EID, "TESTING", "sahte motoru", actor="motor")
+    st, why = out["decision"]
+    res = {"kind": "kural", "split": "dogrulama" if out["stage2"] else "egitim", "checks": out["checks"],
+           "stage1": out["stage1"], "stage2": out["stage2"], "decision": [st, why],
+           "rule": "H: 1 dk teyitte p >= esik ise erken gir, degilse 2s kapanisi bekle (L2 lojistik, 9 olcu b1)"}
+    reg.add_result(sahte.EID, res)
+    reg.set_status(sahte.EID, st, why, actor="motor")
     return 0
 
 

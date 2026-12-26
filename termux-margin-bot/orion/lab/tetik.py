@@ -81,7 +81,8 @@ def scan(candles: List[List[float]], qv_ok: Sequence[bool], cfg=None, lo: int = 
             continue                                  # tetige dokunulmadi
         fill = (max(o, T) if d == 1 else min(o, T)) * (1 + d * slip)
         sig = an.signal if an.signal is not None and an.signal.side == side else None
-        ev = {"bar_ts": ts, "side": side, "trigger": T, "fill": fill, "confirmed": sig is not None}
+        ev = {"bar_ts": ts, "side": side, "trigger": T, "fill": fill, "confirmed": sig is not None,
+              "plan_sl": pl.sl}                       # mumdan ONCE bilinen tahmini stop (E046 olcu x7)
         if sig is None:                               # sahte kirilim (ya da teyit var ama bot reddetti)
             stop = pl.sl
             hit = (lw <= stop) if d == 1 else (h >= stop)
