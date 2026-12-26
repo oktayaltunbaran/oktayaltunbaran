@@ -336,6 +336,19 @@ class TestLongCommands(unittest.TestCase):
 
 
 class TestHonestTexts(unittest.TestCase):
+    def test_open_interest_is_compared_only_with_a_recent_reading(self):
+        """Olcum yalniz sinyalde alinir: onceki kayit gunler oncesindense "OI %+40: teyit" yazilmaz."""
+        h = StHarness(symbols=["BTC/USDT"])
+        snap = h.md.snapshot("BTC/USDT")
+        tf = h.cfg.timeframe_ms
+        for ago, seen in ((tf * 36, False), (2 * tf + 1, False), (2 * tf, True), (tf // 2 + 1, True), (tf // 2, False)):
+            h.st.conn.execute("DELETE FROM oi_snapshots")
+            h.st.add_oi("BTC/USDT", snap.ts - ago, snap.oi_total / 1.4)
+            with mock.patch.object(h.md, "snapshot", return_value=snap):
+                an, _snap, chg = h.eng.analyze_symbol("BTC/USDT")
+            self.assertEqual(chg is not None, seen, ago)
+            self.assertEqual(any("OI %" in n for n in an.notes), seen, ago)
+
     def test_simulation_never_claims_orders_on_the_exchange(self):
         h = Harness(auto=True)
         h.eng.run_cycle()

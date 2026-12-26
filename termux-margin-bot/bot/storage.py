@@ -287,10 +287,11 @@ class Storage:
         self.conn.execute("DELETE FROM oi_snapshots WHERE ts<?", (cutoff,))
         self._commit()
 
-    def prev_oi(self, symbol: str, before_ts: int) -> Optional[float]:
+    def prev_oi(self, symbol: str, before_ts: int, after_ts: int) -> Optional[float]:
+        """[after_ts, before_ts) araligindaki son olcum; daha eskisi kiyas degildir (None)."""
         row = self.conn.execute(
-            "SELECT oi_usd FROM oi_snapshots WHERE symbol=? AND ts<? ORDER BY ts DESC LIMIT 1",
-            (symbol, before_ts),
+            "SELECT oi_usd FROM oi_snapshots WHERE symbol=? AND ts<? AND ts>=? ORDER BY ts DESC LIMIT 1",
+            (symbol, before_ts, after_ts),
         ).fetchone()
         return None if row is None else float(row["oi_usd"])
 

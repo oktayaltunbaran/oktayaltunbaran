@@ -90,7 +90,9 @@ class CycleMixin:
             snap = None
         oi_change = None
         if snap is not None and snap.oi_total:
-            prev = self.storage.prev_oi(symbol, snap.ts - self.cfg.timeframe_ms // 2)
+            # Son mumun fiyat yonuyle kiyaslanir (yalniz bilgi satiri): olcum yalniz sinyalde / istekte alindigi icin
+            # onceki kayit gunler oncesinden olabilir; iki mumdan eskisi kullanilmaz
+            prev = self.storage.prev_oi(symbol, snap.ts - self.cfg.timeframe_ms // 2, snap.ts - 2 * self.cfg.timeframe_ms)
             if prev:
                 oi_change = (snap.oi_total - prev) / prev * 100
             if record_oi:
