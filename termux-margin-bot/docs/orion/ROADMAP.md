@@ -1517,4 +1517,4 @@ Maliyet dökümü (l5, ≥ 20M$ eğitim): komisyon %16, kayma %14 (önce %10), f
   sürümden sonra yazılan işlemlerde kaymalı, öncekiler kaymasız (iki kol eşit; karar raporunda sınırlılık); E040 gerçek
   paper çıkış fiyatını kullanır (etkilenmez). Kayıtlara yöntem notu eklendi.
 - Kullanıcı 26.12.2026 "Gönder": telefon dalı `claude/telegram-margin-long-short-bot-w7fh3f` 7432f2e → 8358984 hızlı ileri
-  (13 commit; bot tarafında yalnız `bot/backtest.py`). Telefonda `guncelle` henüz görülmedi.
+  (13 commit; bot tarafında yalnız `bot/backtest.py`). Kullanıcı: "Güncelledim, testler geçti" (çıktı görülmedi).
