@@ -202,6 +202,12 @@ Kaynak: `bot/config.py` (`Settings`) = `.env.example`. Telefondaki `.env` bunlar
   `python -m orion maliyet` (sayım): maliyet brütün ≈ %29'u, komisyon düşürmek kaldıraç değil (%0,05 → +0,004R).
   `bot/backtest.py` ST dönüş çıkışında kayma yoktu (paper/canlıda var) → simülasyon ≈ 0,006R/işlem iyimserdi; §57'de düzeltildi.
   E047 F3 kesitsel momentum (`orion/lab/f3.py`, `python -m orion f3`): haftalık −0,147%, GA ∋ 0, düşüş %57 → FAILED.
+- İki yönlü tetik E048 (kullanıcı 26.12.2026, ME grafiği: "tetiğin altına inerse short, üstüne çıkarsa long; promtu yaz, ekibinle uygula"):
+  `docs/orion/KANAL_PROMPT.md`, `orion/lab/kanal.py` (K1 ST iki yönlü EMA200 süzgeçsiz, K2 84 mum kanal stop-giriş),
+  `orion/lab/kanal_run.py`, `python -m orion kanal --kaydet` (ROADMAP §58). Eğitim ≥ 20M$: K1 −0,021R, portföy 10.868 $ < ST
+  12.043 $; K2 −0,148R GA < 0, portföy 1.969 $ → **FAILED**. Bot değişmedi; tasarım `KANAL_ENTEGRASYON.md` uygulanmadı.
+  "Tetiğe geldi ama girmedi" sorusunda: panel tetiği bir sonraki işlemin seviyesi; long EMA200 süzgecinde ya da %6 stopta
+  elenir. EMA200 elemesi `blocks`'a YAZILMAZ (yalnız `checks[1]=False`); teşhis için `checks`'e bak (`~/me.py` betiği).
 - Kayma düzeltmesi (kullanıcı 26.12.2026: "simülasyondaki kayma hatasını düzelt"; ROADMAP §57): piyasa emriyle kapanan
   her simüle çıkış (ST dönüşü, zaman) artık kaymalı = paper `close_position`: `bot/backtest.py`, `orion/lab/labels.py`
   (**LABEL_VERSION l5**, `etiketle --tam` 283 sn), `paths.replay_st`, `exits.run_exit`; limit TP kaymasız kalır. Yeni bir

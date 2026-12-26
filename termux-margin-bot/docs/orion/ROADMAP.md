@@ -1518,3 +1518,27 @@ Maliyet dökümü (l5, ≥ 20M$ eğitim): komisyon %16, kayma %14 (önce %10), f
   paper çıkış fiyatını kullanır (etkilenmez). Kayıtlara yöntem notu eklendi.
 - Kullanıcı 26.12.2026 "Gönder": telefon dalı `claude/telegram-margin-long-short-bot-w7fh3f` 7432f2e → 8358984 hızlı ileri
   (13 commit; bot tarafında yalnız `bot/backtest.py`). Kullanıcı: "Güncelledim, testler geçti" (çıktı görülmedi).
+
+## 58. E048 iki yönlü tetik (26.12.2026) — FAILED
+
+Kullanıcı (ME grafiği): "Tetik fiyatını geçmiş verilerle önceden belirlemeli bot; tetiğin altına inerse short, üstüne
+çıkarsa long." Görev metni `docs/orion/KANAL_PROMPT.md`; kod `orion/lab/kanal.py` (k1), `orion/lab/kanal_run.py`,
+`python -m orion kanal --kaydet` (yalnız kayıtlı tek bakış); bot tasarımı `docs/orion/KANAL_ENTEGRASYON.md` (uygulanmadı).
+Ekip: kantitatif (üreticiler + bakış-ileri, K1 = st etiketleri 3.912/3.912 eşit), yazılım (tasarım), denetçi (1 engelleyici:
+K2 portföy karar anı j+1 yeniden girişini düşürüyordu → düzeltildi + test, yeniden denetim EVET). Bakış-ileri 0 hata.
+
+Eğitim (2021-01..2024-06), ≥ 20M$, 27 poz 10.000 $; taban botun ST modu: portföy 12.043 $ (1.688 işlem, +0,058R).
+
+| Kol | n | ort R | GA %97,5 | portföy bitiş | düşüş |
+|---|---|---|---|---|---|
+| K1 ST iki yönlü (EMA200 süzgeçsiz) | 2.875 | −0,021 | [−0,134, +0,111] | 10.868 $ | 2.523 $ |
+| K1 yalnız EMA200'e ters (betimleme) | 1.318 | −0,057 | [−0,221, +0,164] | — | — |
+| K2 7 gün kanal kırılımı (stop-giriş) | 23.373 | −0,148 | [−0,266, −0,029] | 1.969 $ (alt sınır) | 18.199 $ |
+
+≥ 5M$: K1 +0,034R (ters dönüşler +0,084R, GA ∋ 0), portföy 9.747 $; K2 −0,145R, portföy 1.936 $. İki kol da kapıyı geçmedi →
+**FAILED**, doğrulama açılmadı, 2026 kapalı. Bot değişmedi.
+
+Okuma: EMA200 süzgeci ME gibi düşüşten dönen coinleri kaçırıyor, ama süzgeçsiz dönüşler ortalamada kazandırmıyor (≥ 20M$).
+K2 (önceden belirlenmiş seviyeye stop-giriş) açıkça zararlı: kırılımların çoğu sahte (G1/E046 ile tutarlı), kazanma %19.
+Zayıflık (kayıtta): ST çıkışı dönüş mumunda olduğundan "çıkış mumunda giriş yok" kuralı K1'in aynı mumda ters yöne geçişini
+engeller; "aynı mumda ters yöne geçiş" ayrı soru, yeni ön kayıt ister. 49 deney; aday yok. Mainnet kapıları: hiçbiri.

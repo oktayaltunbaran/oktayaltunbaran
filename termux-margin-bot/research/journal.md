@@ -104,3 +104,9 @@ veriden yeni eşik seçmek yasak).
   dönüş çıkışı kaymasız (≈ 0,006R iyimser) — bulgu, kod değişmedi.
 - E047 F3: momentum long/short haftalık −0,147% (GA ∋ 0), düşüş %57 → FAILED. Short bacak kaybettiriyor.
 - 48 deney; aday yok. Mainnet kapıları: hiçbiri geçilmedi.
+
+### 26.12.2026 — E048 iki yönlü tetik (K1 ST süzgeçsiz, K2 kanal kırılımı)
+- Kullanıcı ME'nin "tetiğe gelip" alınmadığını sordu: panel tetiği bir sonraki (short) işlemin seviyesi; long büyük olasılıkla
+  EMA200 süzgecinde (dönüş EMA200 altında) ya da %6 stop sınırında elendi. Telefon teşhis betiği `~/me.py` verildi (sonuç görülmedi).
+- E048 eğitim: K1 −0,021R (GA ∋ 0, portföy 10.868 $ < ST 12.043 $); K2 −0,148R (GA < 0, portföy 1.969 $) → FAILED.
+- 49 deney; aday yok. Mainnet kapıları: hiçbiri geçilmedi.
