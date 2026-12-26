@@ -53,7 +53,7 @@ def _coins(arg: str, conn=None):
 
 
 # Sayacak kaydi arsivde arayan komutlar -> tablo (bos arsivde Python dokumu yerine ne yapilacagi yazilir)
-_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "sahte", "k0", "k1", "k2", "k3", "maliyet", "f3", "portfoy", "seviye", "tetik", "usta"), "signals"),
+_NEEDS = {**dict.fromkeys(("dakika", "e032", "tetik1dk", "sahte", "k0", "k1", "k2", "k3", "maliyet", "f3", "kanal", "portfoy", "seviye", "tetik", "usta"), "signals"),
           "esneme": "klines"}
 
 
@@ -148,6 +148,8 @@ def main(argv=None) -> int:
     sub.add_parser("k3", help="K3: evren bandi + kazanma orani haritasi (sayim, salt okunur)")
     f3p = sub.add_parser("f3", help="E047: kesitsel momentum (docs/orion/F3_MOMENTUM.md)")
     f3p.add_argument("--kaydet", action="store_true", help="sonucu kayda yaz (tek bakis)")
+    kn = sub.add_parser("kanal", help="E048: iki yonlu tetik K1/K2 (docs/orion/KANAL_PROMPT.md)")
+    kn.add_argument("--kaydet", action="store_true", help="sonucu kayda yaz (tek bakis)")
     sh = sub.add_parser("sahte", help="E046: sahte kirilim tahmini + H yolu (docs/orion/SAHTE_PROMPT.md)")
     sh.add_argument("--onbellek", default=str(ROOT / "data" / "orion_1m.sqlite3"), help="1 dk mum onbellek DB")
     sh.add_argument("--kaydet", action="store_true", help="sonucu kayda yaz (tek bakis)")
@@ -345,6 +347,8 @@ def main(argv=None) -> int:
         return sahte_cmd(conn, a)
     if a.cmd == "f3":
         return f3_cmd(conn, a)
+    if a.cmd == "kanal":
+        return kanal_cmd(conn, a)
     if a.cmd == "tetik1dk":
         from .lab import tetik1dk
         cache = sqlite3.connect(a.onbellek)
@@ -688,6 +692,33 @@ def f3_cmd(conn, a) -> int:
                             "checks": out["checks"], "stage1": out["stage1"], "stage2": out["stage2"],
                             "decision": [st, why], "rule": "haftalik 14 gun momentum ust/alt beste bir, piyasa notr"})
     reg.set_status(f3.EID, st, why, actor="motor")
+    return 0
+
+
+def kanal_cmd(conn, a) -> int:
+    from .lab import kanal_run as KR
+    reg = Registry(REGISTRY)
+    if reg.get(KR.EID)["status"] not in ("RESEARCHING", "TESTING"):
+        raise SystemExit(f"{KR.EID} {reg.get(KR.EID)['status']}: sonuc zaten kayitli; yeniden calistirma veri butcesini bozar")
+    if not a.kaydet:
+        raise SystemExit("E048 tek bakis: yalniz --kaydet ile calisir (sonuc gorulup kayit atlanamaz)")
+    t0 = time.time()
+    if reg.get(KR.EID)["status"] == "RESEARCHING":
+        reg.set_status(KR.EID, "TESTING", "kanal motoru", actor="motor")
+    out = KR.run(conn, progress=lambda m: print(m, flush=True))
+    print(KR.text(out))
+    path = db_path().parent / "orion_kanal.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, sort_keys=True, default=str), encoding="utf-8")
+    print(f"bitti {time.time() - t0:.0f} sn · ayrintili sonuc: {path}")
+    st, why = out["decision"]
+    keep = ("n", "mean", "ci", "total", "win", "top10", "fee2_mean", "long")
+    s1 = {arm: {k: {f: v.get(f) for f in keep} for k, v in out["arms"][arm].items() if isinstance(v, dict)}
+          for arm in KR.ARMS}
+    reg.add_result(KR.EID, {"kind": "kural", "split": "dogrulama" if out["stage2"] else "egitim",
+                            "checks": out["checks"], "stage1": s1,
+                            "stage2": {k: {f: v.get(f) for f in keep + ("quarters", "fails")} for k, v in out["stage2"].items()},
+                            "decision": [st, why], "rule": "K1 ST iki yonlu EMA200 suzgecsiz; K2 84 mum kanal kirilimi stop-giris"})
+    reg.set_status(KR.EID, st, why, actor="motor")
     return 0
 
 
